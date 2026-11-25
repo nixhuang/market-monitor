@@ -1,0 +1,142 @@
+name: 自动测试
+run-name: "自动测试 · ${{ github.event_name }}"
+
+# 生产文件的 main push 由 daily 调用本矩阵；生产+tests 混改时独立入口只做路径去重。
+# tests-only 变更仍自动跑，但不会触发 daily；PR、手动和 daily 调用始终保留全部门槛。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/**'
+      - '.github/workflows/tests.yml'
+  pull_request:
+    paths-ignore:
+      - 'index.html'
+      - 'status.json'
+      - 'run-receipt.json'
+      - 'position-costs.json'
+  workflow_call:
+    inputs:
+      called_by_daily:
+        description: '发布工作流调用时必须完整执行，不能因 push 路径重复判断而跳过'
+        type: boolean
+        default: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run_tests: ${{ steps.scope.outputs.run_tests }}
+    steps:
+      - name: 拉取完整变更范围
+        if: ${{ github.event_name == 'push' && inputs.called_by_daily != true }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 去重混合 push，保留非 push 与发布门槛
+        id: scope
+        env:
+          MM_CALLED_BY_DAILY: ${{ inputs.called_by_daily == true && 'true' || 'false' }}
+        run: |
+          if [ "$MM_CALLED_BY_DAILY" = true ] || [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "run_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            python tests/run_all.py --ci-should-run >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_tests == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安装依赖
+        run: python -m pip install -r requirements.txt
+
+      - name: 跑全部离线测试
+        run: python tests/run_all.py
+
+  browser:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_tests == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装运行依赖
+        run: python -m pip install -r requirements.txt
+      - name: 定位镜像预装浏览器
+        id: find-chrome
+        run: |
+          # 优先原生 Google Chrome，避免先选中 Ubuntu 的 Chromium/Snap 启动包装器。
+          # 本次日志证实 Chromium 启动已消耗大量60秒预算；仍保留原预算及全部页面门槛。
+          p=""
+          for c in google-chrome google-chrome-stable chrome chromium chromium-browser; do
+            if command -v "$c" >/dev/null 2>&1; then p="$(command -v "$c")"; break; fi
+          done
+          if [ -z "$p" ]; then
+            for c in /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chromium \
+                     /usr/bin/chromium-browser /opt/google/chrome/chrome /snap/bin/chromium; do
+              if [ -x "$c" ]; then p="$c"; break; fi
+            done
+          fi
+          if [ -z "$p" ]; then
+            echo "镜像未预装浏览器，候选路径扫描："
+            (ls /usr/bin 2>/dev/null | grep -i -E 'chrom|chrome') || echo "  /usr/bin 无 chrom*"
+            ls /opt/google 2>/dev/null || true
+          fi
+          echo "path=$p" >> "$GITHUB_OUTPUT"
+      - name: 安装 Chrome（镜像未预装时兜底）
+        if: ${{ steps.find-chrome.outputs.path == '' }}
+        uses: browser-actions/setup-chrome@v1
+      - name: Chromium 合成页面交互与离线隔离
+        timeout-minutes: 3
+        run: |
+          export MM_TEST_CHROME="${{ steps.find-chrome.outputs.path }}"
+          # 上一步安装兜底时由 setup-chrome 放入 PATH
+          if [ -z "$MM_TEST_CHROME" ]; then
+            export MM_TEST_CHROME="$(command -v chrome || command -v google-chrome || true)"
+          fi
+          # hosted Ubuntu AppArmor 禁用 userns；只对隔离合成内存页实例启用，网络仍阻断。
+          export MM_TEST_CHROME_NO_SANDBOX=1
+          if [ -z "$MM_TEST_CHROME" ]; then
+            echo "::error::runner 缺少 Chromium/Chrome，浏览器质量门槛不能跳过"
+            exit 1
+          fi
+          echo "使用浏览器：$MM_TEST_CHROME"
+          echo "实际入口：$(readlink -f "$MM_TEST_CHROME")"
+          "$MM_TEST_CHROME" --version
+          python tests/run_all.py --offline-python tests/mm_test_render.py --chrome

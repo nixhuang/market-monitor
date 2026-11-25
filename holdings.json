@@ -1,0 +1,417 @@
+{
+  "_说明": [
+    "positions = 持仓；focus = 重点关注；其余分类及顺序见 groups.json",
+    "note    = 备注，会显示在代码旁边",
+    "trigger = 加仓触发价，跌到这里会标红提醒；不需要就删掉这一行",
+    "cost    = 成本价，首页 52 周位置条上用白三角标出，不参与任何灯级判定；不需要就不写",
+    "改完直接 Commit，下次运行生效。数量不要写在这里（仓库是公开的）",
+    "同一代码首页按 groups.json 顺序只展示一次；编辑页各组保留独立清单"
+  ],
+  "group_monitoring": {
+    "positions": true,
+    "focus": true,
+    "index_funds": true,
+    "technology": true,
+    "healthcare": true,
+    "financials": true,
+    "energy": true,
+    "industrials": true,
+    "materials": true,
+    "utilities": true,
+    "consumer_staples": true,
+    "communications": true,
+    "consumer_discretionary": true,
+    "real_estate": false
+  },
+  "positions": {
+    "BRK-B": {
+      "note": "伯克希尔",
+      "hold": "long",
+      "cost": 505,
+      "sector": "financials"
+    },
+    "HII": {
+      "note": "亨廷顿工业",
+      "hold": "short",
+      "cost": 272,
+      "sector": "industrials"
+    },
+    "APH": {
+      "note": "安费诺",
+      "hold": "long",
+      "cost": 77.008,
+      "sector": "technology"
+    },
+    "AVGO": {
+      "note": "博通",
+      "hold": "long",
+      "cost": 364.9225,
+      "sector": "technology"
+    },
+    "CRSP": {
+      "note": "基因编辑",
+      "hold": "short",
+      "cost": 46.91833333333333,
+      "sector": "healthcare"
+    },
+    "GOOGL": {
+      "note": "谷歌",
+      "hold": "long",
+      "cost": 328.121,
+      "sector": "technology"
+    },
+    "LMT": {
+      "note": "洛克希德马丁",
+      "hold": "long",
+      "cost": 513,
+      "target": 680,
+      "target_at": "2026-10",
+      "sector": "industrials"
+    },
+    "NTNX": {
+      "note": "混合云",
+      "hold": "short",
+      "cost": 44.80846153846154,
+      "sector": "technology"
+    },
+    "UNH": {
+      "note": "联合健康",
+      "hold": "long",
+      "cost": 387.6,
+      "sector": "healthcare"
+    },
+    "UBER": {
+      "note": "优步",
+      "hold": "short",
+      "cost": 58.72,
+      "sector": "consumer_discretionary"
+    },
+    "DRAM": {
+      "note": "存储芯片",
+      "hold": "short",
+      "cost": 49.6575,
+      "sector": "technology"
+    },
+    "SPYM": {
+      "note": "标普",
+      "hold": "long",
+      "cost": 88.77836555758391,
+      "sector": "index_funds"
+    },
+    "SCHD": {
+      "note": "嘉信红利",
+      "hold": "long",
+      "cost": 32.88110513491993,
+      "sector": "index_funds"
+    },
+    "QQQM": {
+      "note": "纳指",
+      "hold": "long",
+      "cost": 296.8010053983034,
+      "sector": "index_funds"
+    },
+    "XLI": {
+      "note": "工业行业",
+      "hold": "long",
+      "cost": 167.9,
+      "sector": "industrials"
+    },
+    "VRT": {
+      "note": "维谛技术",
+      "hold": "short",
+      "cost": 208.98,
+      "sector": "industrials"
+    },
+    "AAPL": {
+      "note": "苹果",
+      "cost": 325.03,
+      "hold": "long",
+      "trigger": 315,
+      "sector": "technology"
+    },
+    "ANT": {
+      "note": "Anthropic",
+      "cost": 80,
+      "hold": "long",
+      "sector": "technology"
+    }
+  },
+  "focus": {
+    "ZS": {
+      "note": "云安全",
+      "sector": "technology"
+    },
+    "COST": {
+      "note": "好市多",
+      "sector": "consumer_staples"
+    },
+    "TSM": {
+      "note": "台积电",
+      "sector": "technology"
+    },
+    "MA": {
+      "note": "万事达",
+      "sector": "financials"
+    },
+    "V": {
+      "note": "支付",
+      "sector": "financials"
+    },
+    "MSFT": {
+      "note": "微软",
+      "sector": "technology"
+    },
+    "SYK": {
+      "note": "医疗机器人",
+      "sector": "healthcare"
+    },
+    "NXPI": {
+      "note": "恩智浦半导体",
+      "sector": "technology"
+    },
+    "GEHC": {
+      "note": "医疗影像",
+      "sector": "healthcare"
+    }
+  },
+  "index_funds": {
+    "IBIT": {
+      "note": "比特币"
+    }
+  },
+  "technology": {
+    "XLK": {
+      "note": "科技行业"
+    },
+    "SOXX": {
+      "note": "半导体行业"
+    },
+    "U": {
+      "note": "游戏引擎"
+    },
+    "SNOW": {
+      "note": "数据云"
+    },
+    "SKHY": {
+      "note": "海力士"
+    },
+    "MU": {
+      "note": "美光科技"
+    },
+    "SNDK": {
+      "note": "闪迪"
+    },
+    "STX": {
+      "note": "希捷科技"
+    },
+    "NOW": {
+      "note": "工作流软件"
+    },
+    "CRWD": {
+      "note": "终端安全"
+    },
+    "FTNT": {
+      "note": "防火墙"
+    },
+    "QCOM": {
+      "note": "高通"
+    },
+    "ANET": {
+      "note": "数据中心网络"
+    },
+    "COHR": {
+      "note": "光器件"
+    },
+    "INTC": {
+      "note": "英特尔"
+    },
+    "AMAT": {
+      "note": "应用材料"
+    },
+    "ARM": {
+      "note": "芯片架构"
+    },
+    "CIEN": {
+      "note": "光网络"
+    },
+    "LITE": {
+      "note": "光模块"
+    },
+    "MRVL": {
+      "note": "迈威尔科技"
+    },
+    "CRDO": {
+      "note": "高速互连"
+    },
+    "PANW": {
+      "note": "网络安全"
+    },
+    "TER": {
+      "note": "泰瑞达"
+    },
+    "PLTR": {
+      "note": "数据分析"
+    },
+    "LRCX": {
+      "note": "拉姆研究"
+    },
+    "NVDA": {
+      "note": "英伟达"
+    },
+    "WDC": {
+      "note": "西部数据"
+    },
+    "SPCX": {
+      "note": "商业航天"
+    }
+  },
+  "healthcare": {
+    "XLV": {
+      "note": "医疗保健行业"
+    },
+    "ABBV": {
+      "note": "艾伯维"
+    },
+    "TMO": {
+      "note": "赛默飞世尔科技"
+    },
+    "ISRG": {
+      "note": "直觉外科"
+    },
+    "LLY": {
+      "note": "礼来"
+    },
+    "JNJ": {
+      "note": "强生"
+    }
+  },
+  "financials": {
+    "XLF": {
+      "note": "金融行业"
+    },
+    "CB": {
+      "note": "安达保险"
+    },
+    "AXP": {
+      "note": "美国运通"
+    },
+    "BX": {
+      "note": "黑石"
+    },
+    "SPGI": {
+      "note": "标普全球"
+    },
+    "GS": {
+      "note": "高盛"
+    },
+    "CRCL": {
+      "note": "稳定币"
+    },
+    "HOOD": {
+      "note": "零售券商"
+    },
+    "JPM": {
+      "note": "摩根大通"
+    }
+  },
+  "energy": {
+    "XLE": {
+      "note": "能源行业"
+    },
+    "XOM": {
+      "note": "埃克森美孚"
+    }
+  },
+  "industrials": {
+    "AXON": {
+      "note": "执法科技"
+    },
+    "HEI": {
+      "note": "航空零部件"
+    },
+    "CAT": {
+      "note": "卡特彼勒"
+    },
+    "NOC": {
+      "note": "诺斯罗普格鲁曼"
+    },
+    "RTX": {
+      "note": "航空防务"
+    },
+    "DD": {
+      "note": "杜邦"
+    }
+  },
+  "materials": {
+    "XLB": {
+      "note": "原材料行业"
+    },
+    "LIN": {
+      "note": "林德-工业气体"
+    }
+  },
+  "utilities": {
+    "XLU": {
+      "note": "公用事业行业"
+    },
+    "CEG": {
+      "note": "核电"
+    },
+    "NEE": {
+      "note": "新纪元能源"
+    }
+  },
+  "consumer_staples": {
+    "XLP": {
+      "note": "必需消费行业"
+    },
+    "WMT": {
+      "note": "沃尔玛"
+    },
+    "PG": {
+      "note": "宝洁"
+    },
+    "KO": {
+      "note": "可口可乐"
+    }
+  },
+  "communications": {
+    "XLC": {
+      "note": "通信服务行业"
+    },
+    "TTWO": {
+      "note": "游戏"
+    },
+    "META": {
+      "note": "社交广告"
+    },
+    "NFLX": {
+      "note": "奈飞"
+    }
+  },
+  "consumer_discretionary": {
+    "XLY": {
+      "note": "非必需消费行业"
+    },
+    "PDD": {
+      "note": "拼多多"
+    },
+    "BKNG": {
+      "note": "在线旅游"
+    },
+    "AMZN": {
+      "note": "亚马逊"
+    },
+    "MCD": {
+      "note": "麦当劳"
+    },
+    "TSLA": {
+      "note": "特斯拉"
+    }
+  },
+  "real_estate": {
+    "XLRE": {
+      "note": "房地产行业"
+    }
+  }
+}

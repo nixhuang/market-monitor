@@ -1,0 +1,544 @@
+<style>
+/* 动态仓位组件；页面外框和主表网格由 PAGE_CSS 统一管理。 */
+:root {
+  --cost-edit-bg: #1b2434;
+  --cost-edit-border: #33415a;
+  --cost-edit-text: #cfd8e6;
+  --cost-edit-on: #22314c;
+  --cost-edit-hover: #dfeaff;
+  --cost-input-bg: #0d121b;
+  --cost-input-border: #2a3342;
+  --cost-placeholder: #5a6473;
+  --cost-ok: #7fbf7f;
+  --cost-warning-bg: #2a2313;
+  --cost-warning-border: #5a4a1f;
+  --cost-track: #121924;
+  --cost-track-border: #1d2635;
+  --cost-track-axis: #33405a;
+  --cost-long: #2ea043;
+  --cost-short: #7ee787;
+  --cost-cash: #4dd0e1;
+  --cost-bond: #f0883e;
+  --cost-day-line: rgba(255,255,255,.07);
+  --cost-rule-magenta: #ef8de4;
+}
+.cost-manage, .dual-body {
+  /* 当日收益清单与行业权重、盈亏明细同一种平铺法：名称｜金额｜盈亏比｜比例条 四块，起点间距随页面宽度等比伸缩，
+     不写死像素列宽；名称块至少容得下最长的「代码＋中文名」（一行不换行），其余块平分剩下的宽度。 */
+  --cost-contrib-cols: minmax(max-content,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);
+  --cost-contrib-gap: 8px;
+}
+/* 五列交易编辑器：交易只改草稿，保存/取消沿真实事务链执行。 */
+#costManage.cost-manage {
+  display: none;
+  min-height: 0;
+  box-sizing: border-box;
+  width: min(100%,720px);
+  max-width: 720px;
+  margin: 8px auto 10px 0;
+  padding: 10px;
+  border: 1.5px solid var(--signal-border);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: none;
+}
+#costManage.cost-manage.cost-edit-open { display: block; }
+#costManage > summary, #costManage > .group-bottom { display: none; }
+#costManage .cost-body { display: flex; flex-direction: column; padding: 0; margin: 0; }
+#costMembers { order: 1; margin: 0; }
+#costManage .ep-grid { display: block; }
+#costManage .ep-editor-head, #costManage .ep-editor-row {
+  display: grid;
+  box-sizing: border-box;
+  width: 100%;
+  grid-template-columns: 54px 58px 58px 92px 88px;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 0;
+  min-width: 0;
+}
+#costManage .ep-editor-head { margin-bottom: 4px; font-size: 13px; color: var(--dim); }
+#costManage .ep-editor-row { padding: 4px 0; }
+#costManage .ep-h { font-size: 13px; color: var(--dim); }
+#costManage .ep-h:nth-child(2), #costManage .ep-h:nth-child(3) { text-align: center; }
+/* 代码保持16px/原五列轨道；跨平台字体略宽时可用空列距，不把GOOGL裁成省略号。 */
+#costManage .ep-code { min-width: max-content; overflow: visible; font-size: 16px; color: var(--text); white-space: nowrap; text-align: left; }
+#costManage .ep-trade {
+  box-sizing: border-box; width: 55px; height: 31px; padding: 4px 5px;
+  border: 1px solid var(--cost-edit-border); border-radius: 4px;
+  background: var(--cost-edit-bg); color: var(--cost-edit-text); font-size: 16px; line-height: 1.2;
+  cursor: pointer; touch-action: manipulation;
+}
+#costManage .ep-trade[data-trade-action="sell"] { color: var(--lamp-red); }
+#costManage .ep-trade:disabled { opacity: .45; cursor: default; }
+@media(min-width:601px) {
+  #costManage .ep-editor-head, #costManage .ep-editor-row { grid-template-columns: 58px 58px 58px 112px 90px; }
+}
+#costManage [data-trade-destination][hidden], #costManage [data-trade-fill-all][hidden] { display: none; }
+/* 卖出弹框数量行：输入框占满剩余宽度，「清仓」贴右、只填数量不提交；按钮高度对齐 33px 输入框，
+   下外距与 label 的 10px 一致，flex-end 对齐后两者底边齐平，不撑高弹框。 */
+#costManage .cost-trade-dialog .cost-trade-qty-row { display: flex; align-items: flex-end; gap: 8px; }
+#costManage .cost-trade-dialog .cost-trade-qty-row label { flex: 1 1 auto; min-width: 0; }
+#costManage .cost-trade-dialog .cost-trade-fill {
+  flex: 0 0 auto; box-sizing: border-box; height: 33px; margin-bottom: 10px; padding: 0 10px;
+  border: 1px solid var(--cost-edit-border); border-radius: 4px;
+  background: var(--cost-edit-bg); color: var(--cost-edit-text); font-size: 14px; cursor: pointer;
+}
+#costManage .cost-trade-dialog input:not([type="radio"]) {
+  box-sizing: border-box; width: 100%; margin-top: 5px; padding: 6px 8px;
+  background: var(--cost-input-bg); color: var(--text); border: 1px solid var(--cost-input-border);
+  border-radius: 4px; font: inherit; font-size: 16px;
+}
+#costManage .cost-clear-dialog {
+  box-sizing: border-box; width: min(360px,calc(100vw - 24px)); padding: 16px;
+  background: var(--card); color: var(--text); border: var(--frame-w) solid var(--signal-border); border-radius: 6px;
+}
+#costManage .cost-clear-dialog::backdrop { background: var(--cost-track); opacity: .65; }
+#costManage .cost-clear-dialog h3 { margin: 0 0 12px; font-size: 18px; }
+#costManage .cost-clear-dialog label { display: block; margin: 10px 0; font-size: 16px; }
+#costManage .cost-clear-dialog p { margin: 12px 0; font-size: 15px; line-height: 1.5; }
+#costManage .cost-add-hold, #costManage .cost-clear-choice { display: flex; align-items: center; gap: 16px; }
+#costManage .cost-add-hold label, #costManage .cost-clear-choice label { display: inline-flex; align-items: center; gap: 4px; }
+#costManage .cost-clear-dialog .cost-acts { margin: 12px 0 0; }
+#costManage [data-cost-add] {
+  align-self: center; margin: 0 auto 0 0; padding: 4px 12px; font-size: 16px;
+  border: 1px solid var(--cost-edit-border); border-radius: 4px;
+  background: var(--cost-edit-bg); color: var(--cost-edit-text); cursor: pointer;
+}
+#costManage .cost-add-dialog input:not([type="radio"]) {
+  box-sizing: border-box; width: calc(100% - 42px); padding: 4px 6px;
+  border: 1px solid var(--cost-input-border); border-radius: 3px;
+  background: var(--cost-input-bg); color: var(--text); font-size: 16px;
+}
+/* 三个字的标签（加仓价/减仓价/目标价）比两个字的多占约 16px，输入框相应收窄，避免弹框内横向溢出 */
+#costManage .cost-add-dialog input[data-add-trigger], #costManage .cost-add-dialog input[data-add-reduce], #costManage .cost-add-dialog input[data-add-target] { width: calc(100% - 58px); }
+#costManage .ep-grid input, #costManage .ep-cash input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--cost-input-bg);
+  border: 1px solid var(--cost-input-border);
+  color: var(--text);
+  font-size: 16px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  text-align: right;
+}
+#costManage input:focus { outline: 1px solid var(--head-blue-on); outline-offset: 1px; }
+#costManage input:invalid { border-color: var(--lamp-red); }
+#costManage input::placeholder { color: var(--cost-placeholder); }
+#costManage .ep-cash {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#costManage .ep-cash label {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+#costManage .ep-cash-total { display: flex; align-items: center; min-width: 0; white-space: nowrap; font-size: 16px; color: var(--white); }
+.cost-acts {
+  order: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.cost-acts .cost-notice { flex: 1 1 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cost-acts button {
+  font-size: 16px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.cost-acts .primary { border-color: var(--head-blue-on); color: var(--head-blue-on); }
+#costCancel { order: 1; }
+#costSave { order: 2; }
+#costFoot { order: 3; }
+#costFoot .cost-bar, #costFoot .cost-footrow { display: none; }
+.cost-state { font-size: 11px; white-space: nowrap; color: var(--dim); }
+.sub .cost-state { margin-left: auto; flex: none; font-size: inherit; }
+.sub .cost-state .warn, .sub .cost-state .ok, .sub .cost-state .dim { font-size: inherit; }
+.cost-state .warn, .cost-state .ok, .cost-state .dim {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  font-size: 11px;
+  line-height: inherit;
+  display: inline;
+}
+.cost-state .warn { color: var(--lamp-yellow); }
+.cost-state .ok { color: var(--cost-ok); }
+.cost-state .dim { color: var(--dim); }
+.cost-notice { margin-top: 6px; font-size: 12px; color: var(--lamp-yellow); white-space: normal; }
+.cost-notice button {
+  margin-left: 6px;
+  background: var(--cost-edit-bg);
+  border: 1px solid var(--cost-edit-border);
+  color: var(--cost-edit-text);
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.cost-nocloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--cost-warning-border);
+  border-radius: 7px;
+  background: var(--cost-warning-bg);
+  color: var(--lamp-yellow);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.cost-nocloud .nb-acts { display: flex; gap: 6px; flex: none; }
+.cost-nocloud button {
+  background: var(--cost-edit-bg);
+  border: 1px solid var(--cost-edit-border);
+  color: var(--cost-edit-text);
+  border-radius: 7px;
+  padding: 3px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cost-edit-btn {
+  flex: none;
+  background: var(--cost-edit-bg);
+  border: 1px solid var(--cost-edit-border);
+  color: var(--cost-edit-text);
+  border-radius: 7px;
+  padding: 6px 13px;
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.cost-edit-btn:hover, .cost-nocloud button:hover, .cost-acts button:hover {
+  border-color: var(--head-blue-on);
+  color: var(--cost-edit-hover);
+}
+.cost-edit-btn.on { background: var(--cost-edit-on); border-color: var(--head-blue-on); color: var(--cost-edit-hover); }
+.runbar .cost-edit-btn { align-self: center; box-sizing: border-box; height: 34px; }
+.cost-edit-btn[hidden], .cost-acts[hidden], .cost-notice[hidden], #costManage [data-cost-add][hidden] { display: none; }
+/* 当日收益清单：金额在第二列、百分比第三列，灯色取主表等级。 */
+.cost-contrib { list-style: none; margin: 0; padding: 0 16px 0 16px; display: grid;
+  grid-template-columns: var(--cost-contrib-cols); column-gap: var(--cost-contrib-gap); }
+.cost-contrib li {
+  display: grid;
+  align-items: center;
+  grid-column: 1 / -1;
+  column-gap: var(--cost-contrib-gap);
+  padding: 3px 0;
+  font-size: 12px;
+  grid-template-columns: subgrid;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.cost-contrib li + li { border-top: 1px solid var(--cost-day-line); padding-top: 5px; margin-top: 3px; }
+.cost-contrib li::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 3px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--name-lamp,var(--dim));
+  transform: translateY(-50%);
+}
+.cost-contrib li.lv-red { --name-lamp: var(--red); }
+.cost-contrib li.lv-yellow { --name-lamp: var(--yellow); }
+.cost-contrib li.lv-green { --name-lamp: var(--green); }
+.cost-contrib li.lv-gray { --name-lamp: var(--text); }
+/* 名称盒随链接自然高度容纳底边；不再用15.75px锁高裁掉16px文字下的虚线。 */
+.cost-contrib .cn-name { color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; order: 1; }
+.cost-contrib .cnsym { font-weight: 600; }
+.cost-contrib .cncn { color: var(--dim); }
+.cost-contrib .ca { order: 2; }
+.cost-contrib .cv { order: 3; }
+.cost-contrib .cv, .cost-contrib .ca { text-align: left; white-space: nowrap; justify-self: stretch; }
+.cost-contrib .cv.up, .cost-contrib .ca.up { color: var(--up); }
+.cost-contrib .cv.down, .cost-contrib .ca.down { color: var(--down); }
+#dayPnlCard > summary .dp-amt, #dayPnlCard > summary .dp-pct { font-size: 16px; font-weight: 400; }
+.dual-body > ul.cost-contrib[data-owner="day"] .cnsym { font-size: 16px; }
+.dual-body > ul.cost-contrib[data-owner="day"] .cncn,
+.dual-body > ul.cost-contrib[data-owner="day"] .cv,
+.dual-body > ul.cost-contrib[data-owner="day"] .ca { font-size: 15px; }
+.dual-body > ul.cost-contrib[data-owner="day"] .signal-member-jump { display: inline-block; max-width: 100%; vertical-align: top; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--list-border); }
+.cost-contrib .cbar {
+  order: 4;
+  position: relative;
+  height: 7px;
+  background: var(--cost-track);
+  border: 1px solid var(--cost-track-border);
+  border-radius: 3px;
+  overflow: hidden;
+  width: auto;
+  justify-self: stretch;
+  margin: 0;
+}
+.cost-contrib .cbar::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--cost-track-axis); }
+.cost-contrib .cbar i { position: absolute; top: 0; bottom: 0; display: block; }
+.cost-contrib .cbar i.up { background: var(--up); left: 50%; }
+.cost-contrib .cbar i.down { background: var(--down); right: 50%; }
+.dual-body > ul.cost-contrib { padding-top: 12px; padding-bottom: 12px; }
+/* 资产比例条和图例；外层在持仓板块静态生成。 */
+.cost-foot { font-size: 11.5px; color: var(--dim); margin: 8px 0 0; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.cost-bar { display: flex; height: 9px; border-radius: 5px; overflow: hidden; background: var(--cost-track); border: 1px solid var(--cost-track-border); }
+.cost-bar .seg { min-width: 0; height: 100%; }
+.cost-manage .s-long { background: var(--cost-long); }
+.cost-manage .s-short { background: var(--cost-short); }
+.cost-manage .s-cash { background: var(--cost-cash); }
+.cost-manage .s-bond { background: var(--cost-bond); }
+.cost-footrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 5px; }
+.cost-legend { display: flex; flex-wrap: wrap; flex: 1 1 100%; justify-content: space-evenly; gap: 3px 0; font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.cost-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cost-legend i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.cost-legend .seg-all { display: inline-flex; gap: 0; flex: none; }
+.cost-legend .seg-all i:first-child { border-radius: 2px 0 0 2px; }
+.cost-legend .seg-all i:last-child { border-radius: 0 2px 2px 0; }
+.cost-legend b { color: var(--text); font-weight: 600; text-align: center; }
+.quiet-list[hidden] { display: none; }
+.quiet-list[open] > summary { background: none; box-shadow: none; color: var(--head-blue); }
+/* 终稿静态持仓资产行；不再克隆旧成本卡或靠脚本回补布局。 */
+#group_positions .asset-row { margin: 6px 0 3px; padding: 0; }   /* 2026-11-24 用户：仓位里各行间距整体缩小一点点（约 1~2px） */
+#group_positions .cashbond-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0 0;
+  padding: 0;
+  font-size: 15px;
+  line-height: 21px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#group_positions .cashbond-row .cb-item {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+}
+#group_positions .cashbond-row .cb-total {
+  display: flex;
+  align-items: baseline;
+  flex: 0 0 auto;
+  gap: 6px;
+  white-space: nowrap;
+}
+.cashbond-row .cb-cash .cb-name, .cashbond-row .cb-cash .cb-amt { color: var(--cost-cash); }
+.cashbond-row .cb-bond .cb-name, .cashbond-row .cb-bond .cb-amt { color: var(--cost-bond); }
+.cb-total .cb-total-amt { color: var(--text); }
+.cb-total .cb-total-pnl.is-up { color: var(--up); }
+.cb-total .cb-total-pnl.is-down { color: var(--down); }
+/* 2026-11-20：清单搬进 .zone-panel，用 data-zone 认长短持仓（标题仍是原来的两个 id）。 */
+[data-zone="long"] td.cost-line > span:last-child,
+[data-zone="short"] td.cost-line > span:last-child {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+/* 共用说明文本，不含已退役交互。 */
+#signalRules.rules-body { padding: 2px 0 8px; }
+.rules-body h4 { margin: 10px 0 4px; font-size: 12.5px; color: var(--head-blue); font-weight: 600; }
+.rules-body h4:first-child { margin-top: 4px; }
+.rules-body h5 { margin: 8px 0 3px; font-size: 12px; color: var(--head-blue-on); font-weight: 600; }
+#glossaryRulesBody h4 { text-align: center; }
+.rules-body ul { margin: 0 0 2px; padding-left: 18px; }
+.rules-body li { font-size: 12px; line-height: 1.65; color: var(--dim); margin: 0 0 2px; }
+.rules-body ul ul { margin: 1px 0 3px; padding-left: 14px; }
+.rules-body ul ul li { font-size: 11.5px; line-height: 1.6; }
+.rules-body li b { color: var(--text); font-weight: 600; }
+.rules-body .lamp-red, .rules-body .lamp-sig-red { color: var(--lamp-red); font-weight: 600; }
+.rules-body .lamp-yellow, .rules-body .lamp-sig-yellow { color: var(--lamp-yellow); font-weight: 600; }
+.rules-body .lamp-purple { color: var(--purple); font-weight: 600; }
+.rules-body .lamp-green { color: var(--up); font-weight: 600; }
+.rules-body .lamp-magenta { color: var(--cost-rule-magenta); font-weight: 600; }
+.rules-body .lamp-cyan { color: var(--cost-cash); font-weight: 600; }
+.rules-body .lamp-none { color: var(--dim); font-weight: 600; }
+.rules-body li.rule-setting { margin-left: 6px; border-left: 2px solid var(--line); padding-left: 8px; }
+@media(max-width:600px) {
+  .cost-manage, .dual-body {
+    /* 手机档：列距收到 6px，其余同桌面（等比平铺，不再写死 78px 列宽）。 */
+    --cost-contrib-gap: 6px;
+  }
+  .cost-edit-btn { padding: 8px 13px; font-size: 16px; line-height: 1.08; }
+  .runbar .cost-edit-btn { height: 40px; }
+  .cost-legend { font-size: 12px; }
+  .cost-contrib { padding-left: 12px; padding-right: 12px; }
+  .cost-contrib li { font-size: 13px; line-height: 15.75px; }
+  .cost-contrib li > .cv, .cost-contrib li > .ca { height: 15.75px; }
+  .cost-contrib .cbar { height: 12px; }
+  .cost-foot { font-size: 12px; }
+  /* v18 仓位展开明细：手机档仍只用这一个 ≤600 断点，不新增第二档 */
+  .pi-body { padding: 2px 8px 9px; }
+  .pi-wlist { --pi-wgap: 6px; }
+  /* 盈亏明细手机档：列距 6；每列至少容得下自己最长的内容（名称一行：代码＋行业＋中文名），余宽按权重分 */
+  .pi-wshare { grid-template-columns: 48px minmax(0,1fr); }
+  .pi-kpis { gap: 4px; }
+  .pi-kpi { gap: 3px; }
+  #group_positions .cashbond-row .cb-item, #group_positions .cashbond-row .cb-total { gap: 3px; }
+  #group_positions .cashbond-row { gap: 4px; }
+  #costManage .cost-add-dialog { margin: 8px auto auto; }
+  #group_positions .asset-row .cost-legend b { line-height: 18px; }
+}
+
+/* ===== 2026-11-19 v18 仓位展开明细（已验收样张落地） =====
+   沿用线上 .asset-row（比例条）与 .cashbond-row（资金排）的 DOM 与填值脚本，
+   只重排外观并追加「三项汇总 / 行业权重 / 交易记录入口」三块。
+   两组标签文字统一 14px + 仅文字灰，金额与数字的字号、颜色一律不动。 */
+/* 资金排沿用线上 .cashbond-row 的盒模型（margin / padding / 底色一律不动，守线上布局），
+   只改三项：隐藏重复的总盈亏、标签变灰并缩小 1px、金额跟 --pos-num-fs（与标题「-4.7%」同号）。 */
+#group_positions .cashbond-row .cb-total-pnl { display: none; }
+/* ID 前缀压过 .cashbond-row .cb-cash .cb-name 的 Cash / 固收色，让三个标签都是说明文字灰 */
+#group_positions .cashbond-row .cb-name,
+#group_positions .cashbond-row .pi-cname { font-size: 14px; color: var(--dim, #8b93a1); }
+#group_positions .cashbond-row .cb-total-amt,
+#group_positions .cashbond-row .cb-amt { font-size: var(--pos-num-fs,15px); font-weight: 600; }
+.pi-body { padding: 2px 10px 8px; color: var(--text); font-size: 15px; line-height: 1.4; min-width: 0;
+  font-variant-numeric: tabular-nums; }
+.pi-body * { box-sizing: border-box; min-width: 0; }
+.pi-block.pi-first { margin-top: 0; padding-top: 0; border-top: 0; }
+.pi-funds { display: flex; flex-direction: column; gap: 7px; }
+/* 比例条下百分比与行业权重表数字同号 15px；行高锁回原值，不撑高图例 */
+#group_positions .asset-row .cost-legend b { font-size: 15px; line-height: 21px; }
+/* 仓位标题：总资产后面跟总盈亏（涨跌色），灯圈已搬到长/短持仓标题栏 */
+#group_positions > summary .pos-pnl { white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-size: var(--pos-num-fs,14px); line-height: 24px; }
+#group_positions > summary .pos-pnl.up { color: var(--up); }
+#group_positions > summary .pos-pnl.down { color: var(--down); }
+.pi-block { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+/* 2026-11-24 用户：删除「今年」盈亏，交易记录入口放在它的位置（已实现｜交易记录｜清仓）；仓位底部是固定的向上折叠按钮。 */
+.pi-kpis { display: flex; align-items: baseline; justify-content: space-between;
+  gap: 8px; font-size: 15px; line-height: 21px; white-space: nowrap; min-width: 0; height: 21px; }
+.pi-kpi { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.pi-kname { font-size: 14px; color: var(--dim, #8b93a1); }
+.pi-kval { font-size: var(--pos-num-fs,16px); font-weight: 600; }
+.pi-body .up { color: var(--up); }
+.pi-body .down { color: var(--down); }
+/* 行业权重四块：名称 | 盈亏比（涨跌色） | 市值（无美元符号） | 占比（数字＋柱条同属一块）；数字都不加粗。
+   四块起点等距平铺（1fr/1fr/1fr/2.05fr），随页面宽度自动伸缩。市值与占比之间的灰色竖线画在两块间隙正中、
+   绝对定位，不占任何横向空间（线左右不留 padding／margin）。 */
+.pi-wlist { display: flex; flex-direction: column; gap: 4px; --pi-wgap: 8px; }
+.pi-wrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,2.05fr);
+  align-items: center; gap: var(--pi-wgap); min-width: 0; }
+.pi-wname, .pi-wpnl, .pi-wmv, .pi-wpct { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pi-wname { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-wpnl, .pi-wmv, .pi-wpct { font-weight: 400; white-space: nowrap; text-align: left; }
+.pi-wcur { color: var(--dim, #8b93a1); font-weight: 400; }   /* 市值前的美元符号：灰色，数字仍是正文色 */
+.pi-wshare { position: relative; display: grid; grid-template-columns: 52px minmax(0,1fr);
+  align-items: center; gap: var(--pi-wgap); min-width: 0; }
+.pi-wshare::before { content: ""; position: absolute; left: calc(var(--pi-wgap) / -2); top: -2px; bottom: -2px;
+  width: 1px; background: var(--section-line, rgba(139,147,161,.32)); pointer-events: none; }
+.pi-wbar { display: block; height: 9px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.pi-wbar i { display: block; height: 100%; min-width: 2px; border-radius: 5px; }
+/* 2026-11-23 仓位里默认折叠的「盈亏明细」（每只个股的总盈亏；标题右侧不放合计；左边展开小三角 12×12 的 CSS 实心三角）。
+   行＝代码+名称 | 金额 | 盈亏比 | 市值 四块等距平铺（1fr×4，随页面宽度伸缩），数字不加粗；金额带涨跌色，
+   市值前灰色美元符号，与行业权重同一套写法。 */
+/* 整张名单共用一套列轨：名称列至少容得下最长的「代码＋中文名」（一行不换行），四列起点间距随页面宽度等比伸缩
+   （与行业权重一致，不写死间距）；每行用 subgrid 继承列轨，所以各行竖向对齐、最右列也铺到页面边。 */
+/* 2026-11-24 用户：名称列最宽只到「BRK-B 伯克希尔（金融）」，超出的缩写中文名；余宽平分给右边四个数值列之间的空隙。
+   列位：1 名称｜3 盈亏金额（左对齐）｜5 盈亏比（右对齐）｜7 市值｜9 仓位（右对齐）；2/4/6/8 是等分余宽的弹性空隙（不用 justify-content，
+   所以最右列一定贴到容器右边，各浏览器一致）。 */
+.pi-plist { --pi-name-w: 146px; --pi-pad: 10px; --pi-gapmin: 6px; display: grid; margin-top: 4px;
+  grid-template-columns: minmax(0,max-content) minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content; }
+.pi-prow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
+  align-items: center; min-width: 0; padding: 3px 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pi-prow + .pi-prow { border-top: 1px solid var(--line); }
+/* 名称一行显示：代码＋灰色中文名同排，不换行、不省略 */
+/* 2026-11-24 盈亏达到 ±10% 门槛的行加淡底色（盈绿、亏红，与主表成本行同色同判法）；
+   左右各外延 3px 的同色阴影，让文字不贴着色块边（阴影只画在框外，不占版面、不撑宽、不叠色）。 */
+.pi-prow[data-pnl="gain"] { --tint: var(--pnl-gain-bg, rgba(63,185,80,.12)); }
+.pi-prow[data-pnl="loss"] { --tint: var(--pnl-loss-bg, rgba(248,81,73,.12)); }
+.pi-prow[data-pnl] { position: relative; isolation: isolate; }
+.pi-prow[data-pnl]::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--pi-pad) * -1); right: calc(var(--pi-pad) * -1); background: var(--tint); }   /* 底色左右铺满外框内（越过内容区内边距，不占版面、不撑宽） */
+/* 抬头行：与数据行同一套列轨（subgrid），四个列名各在自己那一列的左边（金额、仓位列与数字同向）；
+   「盈亏」「仓位」是可点的排序钮，选中的蓝色加下划线；不改变行高之外的任何版面。 */
+.pi-prow.pi-phead { padding: 2px 0 3px; font-size: 13px; color: var(--dim, #8b93a1); border-bottom: 1px solid var(--line); }
+.pi-prow.pi-phead + .pi-prow { border-top: 0; }
+.pi-ph { min-width: 0; white-space: nowrap; line-height: 1.25; }
+.pi-ph-n { grid-column: 1; }
+.pi-ph-a { grid-column: 3; text-align: left; }
+.pi-ph-r { grid-column: 5; text-align: right; }
+.pi-ph-m { grid-column: 7; text-align: left; }
+.pi-ph-w { grid-column: 9; text-align: right; }
+
+.pi-psort { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.pi-psort[aria-pressed="true"] { color: var(--head-blue-on); text-decoration: underline; text-underline-offset: 3px; }
+.pi-psort:focus-visible { outline: 2px solid var(--head-blue-on); outline-offset: 2px; border-radius: 3px; }
+.pi-pname { display: flex; align-items: baseline; color: var(--text); min-width: 0; white-space: nowrap; line-height: 1.25; }
+/* 名称放不下时：代码、（行业）永远完整，只把灰色中文备注名从末尾省略 */
+.pi-pnm { display: flex; align-items: baseline; min-width: 0; flex: 0 1 auto; }
+.pi-psym { flex: none; }
+.pi-pname .pi-pcn { color: var(--dim, #8b93a1); margin-left: 4px; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pi-pname .pi-psec { flex: none; color: var(--text); font-size: 13px; }   /* （行业前两个字）白字（2026-11-24 用户定），与备注名同号 */
+/* 全角括号的字形只占半个字宽、另半个是空白：「（」空白在左、「）」空白在右，各自用 -0.5em 间距把空白边收掉，
+   括号贴着文字，不占全角位置；文字内容仍是「SNDX闪迪（IT）」。 */
+.pi-pname .pi-pp { display: inline; }
+.pi-pname .pi-pp:first-child { margin-left: -.5em; }
+.pi-pname .pi-pp:last-child { margin-right: -.5em; }
+.pi-pname a { color: inherit; text-decoration: none; }
+.pi-pamt, .pi-ppct, .pi-pmv, .pi-pw { font-weight: 400; white-space: nowrap; }
+.pi-pname { grid-column: 1; max-width: var(--pi-name-w); }
+.pi-pamt { grid-column: 3; text-align: left; }
+.pi-ppct { grid-column: 5; text-align: right; }
+.pi-pmv { grid-column: 7; text-align: left; }
+
+.pi-pw { grid-column: 9; text-align: right; }   /* 最右的仓位列右边缘 = 容器右边缘 = 上面「清仓」数字的右边缘 */
+.pi-pmv .pi-wcur { color: var(--dim, #8b93a1); }
+.pi-log-link { display: inline-flex; align-items: center; gap: 5px; color: var(--head-blue-on);
+  font-size: 16px; font-weight: 600; text-decoration: none; }
+.pi-log-text { text-decoration: underline; text-underline-offset: 3px; }   /* 2026-11-24 用户：「交易记录」四个字常驻下划线；右边的「↗」不加下划线（所以下划线放在文字 span 上，不放在整条链接上） */
+.pi-arrow { font-size: 13px; font-weight: 400; }
+
+/* 新增仓位弹窗压矮（键盘弹出也放得下）：代码｜长短持仓、数量｜成本、加仓价｜减仓价、目标价｜分类标签各并一排；
+   每格文字在上、控件满宽，字段一个不少。弹窗贴顶且超高可滚动，底部按钮不会被输入法吃掉。 */
+#costManage .cost-add-dialog { padding: 12px 14px; max-height: calc(100dvh - 16px); overflow-y: auto; }
+#costManage .cost-add-dialog h3 { margin: 0 0 6px; }
+#costManage .cost-add-dialog .add-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 10px; margin: 5px 0; }
+#costManage .cost-add-dialog .add-pair > label { display: block; margin: 0; min-width: 0; font-size: 16px; }
+#costManage .cost-add-dialog .add-pair > label > span,
+#costManage .cost-add-dialog .add-hold-cell > span { display: block; margin: 0 0 2px; font-size: 13px; color: var(--dim); }
+#costManage .cost-add-dialog .add-hold-cell { min-width: 0; }
+#costManage .cost-add-dialog .add-hold-cell .cost-add-hold { display: flex; align-items: center; gap: 6px; height: 30px; }
+#costManage .cost-add-dialog .add-hold-cell .cost-add-hold label { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; white-space: nowrap; margin: 0; }
+#costManage .cost-add-dialog .add-hold-cell .cost-add-hold input[type="radio"] { width: 13px; height: 13px; margin: 0; flex: none; }
+#costManage .cost-add-dialog .add-pair input:not([type="radio"]),
+#costManage .cost-add-dialog .add-pair select {
+  box-sizing: border-box; display: block; width: 100%; height: 30px; padding: 3px 6px;
+  background: var(--cost-input-bg); color: var(--text); border: 1px solid var(--cost-input-border);
+  border-radius: 3px; font: inherit; font-size: 16px; }
+#costManage .cost-add-dialog > label.add-note { display: block; margin: 5px 0; }
+#costManage .cost-add-dialog > label.add-note input { box-sizing: border-box; display: inline-block; width: calc(100% - 42px); height: 30px; padding: 3px 6px; }
+#costManage .cost-add-dialog > p { margin: 5px 0; }
+#costManage .cost-add-dialog > .cost-acts { margin: 6px 0 0; }
+#costManage .cost-add-dialog select.add-must { border-color: var(--lamp-red); }
+/* 卖出弹窗只留一个「分组」下拉（清仓后归属分组） */
+#costManage .cost-trade-dialog .cost-trade-group { margin: 10px 0; }
+#costManage .cost-trade-dialog .cost-trade-group label { display: block; margin: 0; font-size: 16px; }
+#costManage .cost-trade-dialog .cost-trade-group select {
+  box-sizing: border-box; width: 100%; margin-top: 5px; padding: 6px 8px;
+  background: var(--cost-input-bg); color: var(--text); border: 1px solid var(--cost-input-border);
+  border-radius: 4px; font: inherit; font-size: 16px; }
+#costManage .cost-trade-dialog [data-trade-destination][hidden] { display: none; }
+</style>
