@@ -183,66 +183,6 @@ monitor.EARN_CROSS_CHECK = False    # 第三来源（Yahoo）
 monitor.EARN_SA_PRIMARY = False     # 主源（stockanalysis）
 
 
-class TestPriceDecimalBoundaries(unittest.TestCase):
-    def check_price(self, kind, target, price, expected):
-        # 预期独立列举，不在测试内重算生产公式；双向边界均以现价为分母。
-        output = monitor.level_note(target if kind == 'add_price' else None,
-                                    target if kind == 'reduce_price' else None, price)
-        self.assertIn(f'data-near="{int(expected)}"', output)
-        self.assertIn(f'data-lv="{target}"', output)
-        self.assertNotIn('data-ack', output)
-        self.assertFalse(hasattr(monitor, '_rule_add_price'))
-        self.assertFalse(hasattr(monitor, '_rule_reduce_price'))
-
-    def test_three_percent_exact_boundary_and_adjacent_values(self):
-        cases = ((102.999999999999, True), (103, True), (103.000000000001, False),
-                 (97.000000000001, True), (97, True), (96.999999999999, False))
-        for kind in ('add_price', 'reduce_price'):
-            for target, expected in cases:
-                with self.subTest(kind=kind, target=target):
-                    self.check_price(kind, target, 100, expected)
-
-    def test_noninteger_price_target_and_threshold_boundaries(self):
-        cases = ((127.1534, True), (127.1535, True), (127.1536, False),
-                 (119.7466, True), (119.7465, True), (119.7464, False))
-        for kind in ('add_price', 'reduce_price'):
-            for target, expected in cases:
-                with self.subTest(kind=kind, target=target):
-                    self.check_price(kind, target, 123.45, expected)
-
-    def test_legacy_zero_threshold_cannot_disable_fixed_symmetric_hint(self):
-        with patch.object(monitor, 'S', dict(monitor.S, trigger_gap_pct=0, reduce_gap_pct=0)):
-            for kind in ('add_price', 'reduce_price'):
-                for target, expected in ((100, True), (97, True), (103, True), (96.9, False), (103.1, False)):
-                    with self.subTest(kind=kind, target=target):
-                        self.check_price(kind, target, 100, expected)
-
-    def test_scientific_notation_boundaries_do_not_expand(self):
-        cases = ((1.029999999999e-7, True), (1.03e-7, True), (1.030000000001e-7, False),
-                 (0.970000000001e-7, True), (0.97e-7, True), (0.969999999999e-7, False))
-        for kind in ('add_price', 'reduce_price'):
-            for target, expected in cases:
-                with self.subTest(kind=kind, target=target):
-                    self.check_price(kind, target, 1e-7, expected)
-
-    def test_analysis_includes_only_the_expected_price_mark_at_boundary(self):
-        for field, price in (('trigger', 103), ('reduce', 97)):
-            for hold in ('short', 'long'):
-                closes = [100.0] * 59 + [price]
-                data = dict(closes=closes, highs=closes[:], lows=closes[:], volumes=[1000] * 60,
-                            price=price, prev_close=100, dates=['2026-10-08'] * 60)
-                with self.subTest(field=field, hold=hold), \
-                        patch.object(monitor, 'S', dict(monitor.DEFAULT_SETTINGS, trigger_gap_pct=3,
-                            reduce_gap_pct=3, near_52w_low_pct=0, ma_short=0, ma_long=0)), \
-                        patch.object(monitor, 'calc_rsi', return_value=50), \
-                        patch.object(monitor, 'boll', return_value=(None, None, None)):
-                    row = monitor.analyze_symbol('TEST', {field: 100, 'hold': hold}, data, 'position')[2]
-                kind = 'add_price' if field == 'trigger' else 'reduce_price'
-                self.assertNotIn((kind, 'red'), row['signal_marks'])
-                self.assertEqual(row['trigger' if field == 'trigger' else 'reduce'], 100)
-                self.assertTrue(row['foldable'])
-                self.assertRegex(monitor._stock_row(row, {}), r'data-lv="100(?:\.0+)?"')
-
 
 class TestGroups(unittest.TestCase):
     def setUp(self):
@@ -1809,107 +1749,11 @@ class TestGroups(unittest.TestCase):
             level, signals, detail = monitor.analyze_symbol('TEST', cfg, data, group=group)
         return level, [x for x in signals if '减仓价' in x], detail
 
-    def test_reduce_price_red_when_crossed_or_within_gap(self):
-        # 现价 100：已涨到减仓价以上（不管高出多少）→ 红；还没到但差距 ≤3% → 红
-        for reduce, text in [(100, '已涨到减仓价 100.00（高出 0.0%）'),      # 刚好等于
-                             (99, '已涨到减仓价 99.00（高出 1.0%）'),
-                             (90, '已涨到减仓价 90.00（高出 11.1%）'),       # 已越过很多，照样报
-                             (50, '已涨到减仓价 50.00（高出 100.0%）'),
-                             (101, '距减仓价 101.00 还差 1.0%'),
-                             (103, '距减仓价 103.00 还差 2.9%')]:
-            with self.subTest(reduce=reduce):
-                level, hit, detail = self._reduce_signals({'reduce': reduce})
-                self.assertEqual(level, self._reduce_signals({})[0])
-                self.assertEqual(hit, [])
-                self.assertNotIn(('reduce_price', 'red'), detail['signal_marks'])
-                self.assertEqual(detail['reduce'], reduce)
-                tag = monitor.level_note(None, reduce, 100)
-                self.assertIn('data-near="' + ('1' if abs(100-reduce)<=3 else '0') + '"', tag)
-        for reduce in (104, 120, 200):                                      # 还差超过 3%：不报
-            with self.subTest(far=reduce):
-                _, hit, detail = self._reduce_signals({'reduce': reduce})
-                self.assertEqual(hit, [])
-                self.assertEqual(detail['reduce'], reduce)
-        # 旧版遗留的 reduce_dir 不再起作用
-        self.assertEqual(self._reduce_signals({'reduce': 99, 'reduce_dir': 'down'})[0], self._reduce_signals({})[0])
-        self.assertEqual(self._reduce_signals({'reduce': 120, 'reduce_dir': 'up'})[1], [])
-        self.assertNotIn('reduce_dir', self._reduce_signals({'reduce': 99})[2])
 
-    def test_reduce_price_threshold_setting_and_boundary(self):
-        # 已批准：价位提示固定现价分母±3%，不再由旧红灯阈值制造技术信号。
-        for old_limit in (0,3,5):
-            with patch.dict(monitor.S, {'reduce_gap_pct': old_limit}):
-                for target, near in ((96.999999999,False),(97,True),(100,True),(103,True),(103.000000001,False),(50,False)):
-                    self.assertEqual(self._reduce_signals({'reduce': target})[1], [])
-                    self.assertIn('data-near="'+str(int(near))+'"', monitor.level_note(None,target,100))
-        self.assertEqual(monitor.DEFAULT_SETTINGS['reduce_gap_pct'], 3.0)
-        self.assertEqual(monitor.SETTING_LIMITS['reduce_gap_pct'], (0, 100))
 
-    def test_trigger_price_reports_both_within_gap_and_already_crossed(self):
-        def hit(trigger, price=100):
-            closes = [100 + (0.5 if i % 2 else -0.5) for i in range(60)]
-            closes[-2:] = [100, 100]
-            data = dict(closes=closes, highs=[101] * 60, lows=[99] * 60, volumes=[1000] * 60,
-                        price=price, prev_close=100, dates=['2026-10-08'] * 60, source='test')
-            with patch.object(monitor, 'log'):
-                with patch.dict(monitor.S, {'trigger_gap_pct': 5.0}):
-                    _, sigs, _ = monitor.analyze_symbol('TEST', {'trigger': trigger}, data, group='position')
-            return [x for x in sigs if '加仓价' in x]
-        for target, near in ((104,False),(100,True),(110,False),(97,True),(90,False)):
-            self.assertEqual(hit(target), [])
-            self.assertIn('data-near="'+str(int(near))+'"',monitor.level_note(target,None,100))
 
-    def test_level_note_under_symbol_only_when_set(self):
-        for trigger, reduce, count in ((325,None,1),(None,400.5,1),(325,400,2),(12.3456,None,1)):
-            output = monitor.level_note(trigger,reduce)
-            self.assertEqual(output.count('class="lvtag '), count)
-            self.assertEqual(output.count('data-near="0"'), count)
-            for label,value in (('加仓价',trigger),('减仓价',reduce)):
-                if value is not None:
-                    self.assertIn(f'data-lv="{value}"',output)
-                    self.assertIn(f'{label} {value} · 需 —',output)
-            self.assertNotIn('class="lvs"',output)
-        for bad in (None, '', 0, -1, 'abc', True, float('nan'), float('inf')):
-            self.assertEqual(monitor.level_note(bad, bad), '')
 
-    def test_level_note_gap_follows_setting_price_direction(self):
-        """2026-11-15：幅度按 (设置价 − 现价)/现价 带符号，不再写无方向的「需±N%」。
 
-        加仓价也可能高于现价、减仓价也可能低于现价，一律只看设置价相对现价的方向。
-        """
-        for value, want in ((90, '需-10.0%'), (97, '需-3.0%'), (100, '需+0.0%'),
-                            (103, '需+3.0%'), (110, '需+10.0%')):
-            with self.subTest(value=value):
-                self.assertIn(want, monitor.level_note(value, None, 100))
-                self.assertIn(want, monitor.level_note(None, value, 100))
-        both = monitor.level_note(97, 103, 100)
-        self.assertIn('加仓价 97 · 需-3.0%', both)
-        self.assertIn('减仓价 103 · 需+3.0%', both)
-        self.assertNotIn('需±', both)
-        # 幅度四舍五入归零时不写「需-0.0%」这种方向自相矛盾的写法。
-        self.assertNotIn('需-0.0%', monitor.level_note(99.99, None, 100))
-
-    def test_page_shows_level_note_under_name_and_clearing_removes_it(self):
-        def page_for(trigger, reduce):
-            d = dict(symbol='AAPL', note='苹果', price=100.0, chg=0.0, level='green', signals=[],
-                     group='position', data_date='2026-10-08', trigger=trigger, reduce=reduce)
-            snap = monitor.build_snapshot({}, [d], {'positions': {'AAPL': {'note': '苹果'}}})
-            return monitor.render({}, [d], 1, snapshot=snap)
-        with patch.object(monitor, 'global_dca', return_value=None):
-            both = page_for(325, 400)
-            # 加／减仓价胶囊随价格区（px-main 内），代码那一列只剩代码、中文名与仓位跳转
-            sym_td = both.split('<td class="sym">', 1)[1].split('</td>', 1)[0]
-            px_td = both.split('<td class="num px">', 1)[1].split('</td>', 1)[0]
-            self.assertIn('<span class="px-main">', px_td)
-            sig_td = both.split('<td class="sig">',1)[1].split('</td>',1)[0]
-            self.assertIn('加仓价 325', sig_td)
-            self.assertIn('减仓价 400', sig_td)
-            self.assertNotIn('lvtag', sym_td)
-            # 2026-11-19：持仓 / 重点个股代码右边多一个行业标签（分组名前两字），中文名紧随其后
-            self.assertIn('AAPL<span class="sec-tag">IT</span><span class="note" data-full="苹果">苹果</span>', sym_td)
-            cleared = page_for(None, None)                                  # 设置页清空后：不再显示
-            self.assertNotIn('class="lvs"', cleared)
-            self.assertNotIn('class="lvtag', cleared)
 
     def test_released_earnings_keep_previously_fetched_timing(self):
         """2026-11-20：发布后数据源清掉下一次财报，重抓回来的同日事件没有时段——取到过的沿用，没取到过的保持没有。"""
@@ -1991,7 +1835,7 @@ class TestGroups(unittest.TestCase):
         self.assertEqual(page.count('id="pageNotes"'), 1)
         self.assertNotIn('class="card rule-card"', page)
         self.assertEqual(page.count('id="btnReturnBoard"'), 1)
-        self.assertIn('id="btnReturnBoard" href="">返回看板</a>', page)
+        self.assertIn('id="btnReturnBoard" href="#">返回顶部</a>', page)
         self.assertNotIn('id="runMsg"', page)
         self.assertIn('id="runLightTxt"', page)
         self.assertIn('id="ruleLightTxt"', page)
@@ -2020,22 +1864,7 @@ class TestGroups(unittest.TestCase):
         self.assertNotIn('marketRiskNotes', notes)
         self.assertNotIn(' open', notes)
 
-    def test_reduce_price_only_applies_to_positions_and_bad_values_are_ignored(self):
-        for group in ('focus', 'technology', 'index_funds'):
-            self.assertEqual(self._reduce_signals({'reduce': 100}, group=group)[1], [])
-            self.assertIsNone(self._reduce_signals({'reduce': 100}, group=group)[2]['reduce'])
-        for bad in (0, -5, 'abc', '100', True, False, float('nan'), float('inf'), None, '', [], {}):
-            with self.subTest(reduce=bad):
-                level, hit, detail = self._reduce_signals({'reduce': bad})
-                self.assertEqual(hit, [])
-                self.assertIsNone(detail['reduce'])
 
-    def test_snapshot_counts_valid_reduce_prices_only_for_positions(self):
-        cfg = {'positions': {'AAPL': {'reduce': 90}, 'MSFT': {'reduce': 'x'}, 'NVDA': {'reduce': 120, 'reduce_dir': 'up'},
-                             'TSLA': {}}, 'technology': {'AMD': {'reduce': 50}}}
-        with patch.object(monitor, 'log'):
-            snap = monitor.build_snapshot({}, [], cfg)
-        self.assertEqual(snap['list_counts']['reduces'], 2)
 
     def test_us_style_colors_green_up_red_down_but_risk_lights_unchanged(self):
         with patch.object(monitor, 'TARGET_DATE', '2026-10-07'), patch.object(monitor, 'global_dca', return_value=None):
@@ -4699,7 +4528,7 @@ class TestMaCrossConflict(unittest.TestCase):
         icons = monitor._member_icons(mixed, 'ma_cross', 'yellow')
         self.assertNotIn('▲', icons)
         self.assertNotIn('▼', icons)
-        self.assertIn('短均线上穿，长均线跌破', icons)
+        self.assertIn('上穿60均线，跌破250均线', icons)
         self.assertNotIn(' / ', icons)
         self.assertNotRegex(icons, r'\d+日(?:弱)?均线')
 
@@ -4707,7 +4536,7 @@ class TestMaCrossConflict(unittest.TestCase):
         up = self.row([{'shape': '▲', 'tone': 'cyan', 'label': '上穿250日均线'}])
         self.assertEqual(monitor._member_icons(up, 'ma_cross', 'yellow'),
                          '<span class="signal-member-icon tone-cyan arrow-band-up" role="img" '
-                         'aria-label="上穿长均线">▲</span>')
+                         'aria-label="上穿250均线">▲</span>')
 
     def test_other_kinds_keep_icons(self):
         # 只有均线穿越做这条防冲突处理；布林/RSI 本身不会产生同格反向标记
@@ -6395,8 +6224,9 @@ class TestMaMergedStatistics(unittest.TestCase):
         page = monitor._signal_counts_card(snapshot)
         self.assertEqual(page.count('data-kind="ma"'), 1)
         self.assertEqual(page.count('href="#s-brk-b"'), 1)
-        self.assertIn('长均线上穿', page)
-        self.assertIn('触及长均线', page)
+        self.assertIn('上穿250均线', page)           # 2026-11-27 用户定稿的六种标题：上穿＝换边且当天到过带
+        self.assertNotIn('跳空上穿250均线', page)
+        self.assertNotIn('触及长均线', page)
         self.assertEqual(member['ma_settings'], {'ma_short': 0, 'ma_long': 250})
         self.assertNotIn('明细待下次更新', page)
         self.assertEqual(row, before)
@@ -6436,12 +6266,13 @@ class TestMaMergedStatistics(unittest.TestCase):
         self.assertEqual(snapshot['signal_counts']['ma']['red'], 1)
         page = monitor._signal_counts_card(snapshot)
         self.assertEqual(page.count('href="#s-brk-b"'), 1)
-        self.assertIn('长均线跌破', page)
-        self.assertIn('触及长均线', page)
+        self.assertIn('跌破250均线', page)
+        self.assertNotIn('跳空跌破250均线', page)
+        self.assertNotIn('触及长均线', page)
         data = self.filters(page)
         self.assertEqual([m['id'] for m in data['ma']['members']], ['BRK-B'])
         self.assertEqual(data['ma']['members'][0]['l'], 'red')
-        self.assertIn('长均线跌破', data['ma']['members'][0]['d'][0]['t'])
+        self.assertIn('跌破250均线', data['ma']['members'][0]['d'][0]['t'])
         self.assertNotIn(' / ', data['ma']['members'][0]['d'][0]['t'])
         self.assertEqual(rows, before)
 
@@ -6456,12 +6287,12 @@ class TestMaMergedStatistics(unittest.TestCase):
         self.assertEqual(snapshot['signal_counts']['ma']['yellow'], 1)
         page = monitor._signal_counts_card(snapshot)
         self.assertEqual(page.count('href="#s-brk-b"'), 1)
-        self.assertIn('<span class="arrow-band-up">▲</span> 短均线上穿', page)
-        self.assertIn('<span class="arrow-band-down">▼</span> 均线（归属待确认）跌破', page)
+        self.assertIn('<span class="arrow-band-up">▲</span> 上穿50均线', page)
+        self.assertIn('<span class="arrow-band-down">▼</span> 跌破120均线（归属待确认）', page)
         detail = self.filters(page)['ma']['members'][0]['d'][0]['t']
-        for fact in member['indicators']:
-            # 与分组标题同一套措辞：穿越倒装，且同一指标内部不再出现白色「 / 」。
-            self.assertIn(monitor._ma_stat_label(fact['label'], member['ma_settings']), detail)
+        # 与分组标题同一套措辞，且同一指标内部不再出现白色「 / 」。
+        for words in ('上穿250均线', '上穿50均线', '跌破120均线（归属待确认）'):
+            self.assertIn(words, detail)
         self.assertNotIn(' / ', detail)
         self.assertNotRegex(detail, r'\d+日(?:弱)?均线')
 
@@ -6531,11 +6362,11 @@ class TestMaMergedStatistics(unittest.TestCase):
                        '统计': monitor._signal_counts_card(snapshot)}
             for name, output in outputs.items():
                 with self.subTest(exit=name):
-                    self.assertIn('短均线', output)
-                    self.assertIn('长均线', output)
+                    self.assertIn('50均线', output)
+                    self.assertIn('250均线', output)
                     self.assertNotRegex(output, r'\d+日(?:弱)?均线')
-            self.assertIn('现价在长均线上方', outputs['筛选详情'])
-            self.assertIn('现价在长均线上方', outputs['图标'])
+            self.assertIn('上穿250均线', outputs['筛选详情'])
+            self.assertIn('现价在250均线上方', outputs['图标'])
             self.assertEqual(snapshot, snapshot_before)
         self.assertEqual(row, before)
         self.assertTrue(all(re.search(r'\d+日(?:弱)?均线', f['text']) for f in member['ma_facts']))
@@ -6547,40 +6378,40 @@ class TestMaMergedStatistics(unittest.TestCase):
         for side in ('现价在均线上方', '现价在均线下方', '现价与均线相等'):
             text = '日内触及250日均线，' + side
             output = monitor._ma_display_text(text, config)
-            self.assertTrue(output.startswith('触及长均线，'), output)
+            self.assertTrue(output.startswith('触及250均线，'), output)
             self.assertNotIn('日内触及长均线', output)
-            self.assertIn(side.replace('均线', '长均线'), output)
+            self.assertIn(side.replace('均线', '250均线'), output)
         self.assertEqual(monitor._ma_display_text('日内触及60日均线', config),
-                         '日内触及短均线')
+                         '触及60均线')
         self.assertEqual(monitor._ma_display_text('现价贴近250日均线', config),
-                         '现价贴近长均线')
+                         '现价贴近250均线')
         self.assertEqual(config, before)
 
     def test_ma_display_same_disabled_unknown_period_and_weak_line_names(self):
         cases = (
             ({'ma_short': 60, 'ma_long': 120}, '上穿60日弱均线 / 日内触及120日均线',
-             '上穿短均线 / 触及长均线'),
-            ({'ma_short': 60, 'ma_long': 60}, '上穿60日均线', '上穿短均线/长均线'),
+             '上穿60均线 / 触及120均线'),
+            ({'ma_short': 60, 'ma_long': 60}, '上穿60日均线', '上穿60均线'),
             ({'ma_short': 0, 'ma_long': 120}, '上穿60日均线 / 跌破120日均线',
-             '上穿均线（归属待确认） / 跌破长均线'),
+             '上穿60均线（归属待确认） / 跌破120均线'),
             ({'ma_short': 60, 'ma_long': 0}, '上穿60日均线 / 跌破120日均线',
-             '上穿短均线 / 跌破均线（归属待确认）'),
-            ({'ma_short': 0, 'ma_long': 0}, '上穿60日均线', '上穿均线（归属待确认）'),
-            ({}, '上穿60日均线', '上穿均线（归属待确认）'),
-            ({'ma_short': 50, 'ma_long': 200}, '上穿120日均线', '上穿均线（归属待确认）'),
+             '上穿60均线 / 跌破120均线（归属待确认）'),
+            ({'ma_short': 0, 'ma_long': 0}, '上穿60日均线', '上穿60均线（归属待确认）'),
+            ({}, '上穿60日均线', '上穿60均线（归属待确认）'),
+            ({'ma_short': 50, 'ma_long': 200}, '上穿120日均线', '上穿120均线（归属待确认）'),
         )
         for config, text, expected in cases:
             with self.subTest(config=config, text=text):
                 self.assertEqual(monitor._ma_display_text(text, config), expected)
         with patch.dict(monitor.S, {'ma_short': 60, 'ma_long': 120}):
-            self.assertEqual(monitor._ma_display_text('上穿60日均线'), '上穿短均线')
-            self.assertEqual(monitor._ma_display_text('跌破120日均线'), '跌破长均线')
+            self.assertEqual(monitor._ma_display_text('上穿60日均线'), '上穿60均线')
+            self.assertEqual(monitor._ma_display_text('跌破120日均线'), '跌破120均线')
         _, _, same = TestMaConfirm.run_sym(TestMaConfirm.flat(last=(99.9, 100.05)), shorts=50, longs=50)
         same['ma_settings'] = {'ma_short': 50, 'ma_long': 50}
         snapshot = monitor.build_snapshot({}, [same], {}, group_counts={})
         self.assertEqual(same['signal_marks'], [('ma_cross', 'yellow')])
         self.assertEqual(snapshot['signal_counts']['ma']['yellow'], 1)
-        self.assertIn('短均线与长均线', _row_signals(same))
+        self.assertIn('上穿50均线', _row_signals(same))
         self.assertNotIn('signal-separator', _row_signals(same))
 
     def test_legacy_effective_ma_settings_override_current_settings_and_generic_touch(self):
@@ -6602,12 +6433,12 @@ class TestMaMergedStatistics(unittest.TestCase):
             self.assertIn('日内触及120日均线，现价在均线上方±1%',
                           [m['label'] for m in member['indicators']])
             output = monitor._signal_counts_card(legacy)
-            self.assertIn('短均线上穿', output)
-            self.assertIn('触及长均线', output)
+            self.assertIn('上穿60均线', output)
+            self.assertIn('进120均线带，在上方', output)
             detail = self.filters(output)['ma']['members'][0]['d'][0]['t']
             # 多选组合清单与统计分组标题同一套措辞（穿越倒装），同指标内部用「，」。
-            self.assertIn('短均线上穿', detail)
-            self.assertIn('触及长均线，现价在长均线上方', detail)
+            self.assertIn('上穿60均线', detail)
+            self.assertIn('进120均线带，在上方', detail)
             self.assertNotIn(' / ', detail)
             self.assertNotRegex(output, r'\d+日(?:弱)?均线')
             self.assertEqual(normalized['signal_counts']['ma']['yellow'], 1)
@@ -6623,7 +6454,7 @@ class TestMaMergedStatistics(unittest.TestCase):
             levels['yellow'][0]['ma_settings'] = {'ma_short': 120, 'ma_long': 60}
         member, = monitor._sanitize_snapshot(override)['signal_members']['ma']['yellow']
         self.assertEqual(member['ma_settings'], {'ma_short': 120, 'ma_long': 60})
-        self.assertIn('长均线上穿', monitor._member_block(member, 'ma')[1])
+        self.assertIn('上穿60均线', monitor._member_block(member, 'ma')[1])
         # 分组标题与筛选详情不再一个倒装一个不倒装：去掉方向前缀后逐字相同。
         title = monitor._member_block(member, 'ma')[1]
         self.assertEqual(re.sub(r'^[▲▼■]\s*', '', title),
@@ -6641,7 +6472,7 @@ class TestMaMergedStatistics(unittest.TestCase):
             member, = normalized['signal_members']['ma']['yellow']
             self.assertEqual(member['ma_settings'], {'ma_short': 50, 'ma_long': 250})
             # sanitize 已由完整事实恢复成员；原始缺名单快照仍应保持待更新，不临时猜名单。
-            self.assertIn('触及长均线', monitor._signal_counts_card(normalized))
+            self.assertIn('上穿250均线', monitor._signal_counts_card(normalized))
             self.assertIn('明细待下次更新', monitor._signal_counts_card(legacy))
         self.assertEqual(legacy, before)
 
@@ -6659,10 +6490,9 @@ class TestMaMergedStatistics(unittest.TestCase):
                     self.assertEqual(monitor._member_direction_markers(row, 'ma'), expected)
                     member = {'indicators': expected, 'ma_settings': row['ma_settings']}
                     for kind in ('ma', 'ma_band'):
-                        self.assertIn(('触及' if prefix == '日内触及' else prefix) + '长均线',
-                                  monitor._member_block(member, kind)[1])
-                        self.assertIn('长均线', monitor._filter_detail(member, kind, '均线'))
-                        self.assertIn('长均线', monitor._member_icons(member, kind, 'yellow'))
+                        self.assertIn('120均线', monitor._member_block(member, kind)[1])
+                        self.assertIn('120均线', monitor._filter_detail(member, kind, '均线'))
+                        self.assertIn('120均线', monitor._member_icons(member, kind, 'yellow'))
 
     def test_real_frontend_functions_accept_new_ma_and_old_aliases(self):
         import shutil
@@ -6691,8 +6521,8 @@ class TestMaMergedStatistics(unittest.TestCase):
         result = json.loads(subprocess.run([node, '-e', code], capture_output=True, text=True,
                                           encoding='utf-8', check=True).stdout)
         self.assertEqual([m['id'] for m in result['current']['members']], ['BRK-B'])
-        self.assertIn('长均线上穿', result['current']['members'][0]['details'][0]['t'])
-        self.assertIn('触及长均线', result['current']['members'][0]['details'][0]['t'])
+        self.assertIn('上穿250均线', result['current']['members'][0]['details'][0]['t'])
+        self.assertNotIn('触及长均线', result['current']['members'][0]['details'][0]['t'])
         self.assertNotIn(' / ', result['current']['members'][0]['details'][0]['t'])
         member, = result['old']['members']
         self.assertEqual(member['id'], 'BRK-B')
@@ -8243,25 +8073,6 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
 
 
 
-    def test_add_and_reduce_price_members_print_the_price(self):
-        """终稿价位常驻主表，不再伪装红灯统计；无效价不占位。"""
-        rows = [self.member_row('AAA', 'position', 'green', ('add_price', 'red')),
-                self.member_row('BBB', 'position', 'green', ('reduce_price', 'red')),
-                self.member_row('CCC', 'position', 'green', ('add_price', 'red'))]
-        rows[0].update(trigger=325, price=325)
-        rows[1].update(reduce=400.5, price=400.5)
-        rows[2].update(trigger='写坏了', price=100)
-        members = monitor.signal_count_members(rows)
-        counts = monitor.signal_counts(rows)
-        for kind in ('add_price', 'reduce_price'):
-            self.assertNotIn(kind, members)
-            self.assertNotIn(kind, counts)
-        output = monitor._signal_counts_card({'signal_counts': counts, 'signal_members': members})
-        self.assertNotIn('加仓价', output)
-        self.assertNotIn('减仓价', output)
-        self.assertIn('加仓价 325 · 需+0.0%', monitor._signals_html(rows[0]))
-        self.assertIn('减仓价 400.5 · 需+0.0%', monitor._signals_html(rows[1]))
-        self.assertNotIn('lvtag add', monitor._signals_html(rows[2]))
 
     def test_low52_members_print_the_52_week_low_price(self):
         """52周低位那一栏把低点价本身写出来：只说「距低点 +2.6%」看不见价格。"""
@@ -8278,23 +8089,6 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             {'signal_counts': monitor.signal_counts(old),
              'signal_members': monitor.signal_count_members(old)}), 'low52', 'red')
         self.assertNotIn('52周低', old_panel)
-
-    def test_add_and_reduce_price_stay_two_rows_so_buy_and_sell_never_mix(self):
-        """终稿加仓固定左末、减仓固定右末，两端同时接近也不新增统计或交易灯。"""
-        import copy
-        row = self.member_row('AAA', 'position', 'green', ('add_price', 'red'), ('reduce_price', 'red'))
-        row.update(trigger=97, reduce=103, price=100)
-        before = copy.deepcopy(row)
-        output = monitor._signals_html(row)
-        left, right = output.split('<div class="sig-col">')[1:]
-        self.assertIn('加仓价 97 · 需-3.0%', left)
-        self.assertNotIn('减仓价', left)
-        self.assertIn('减仓价 103 · 需+3.0%', right)
-        self.assertNotIn('加仓价', right)
-        self.assertEqual(output.count('data-near="1"'), 2)
-        self.assertNotIn('data-signal-level="red"', output)
-        self.assertTrue(all(c['red'] == c['yellow'] == 0 for c in monitor.signal_counts([row]).values()))
-        self.assertEqual(row, before)
 
 
     def test_member_panels_are_toned_so_bullets_follow_the_light(self):
@@ -8403,9 +8197,9 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                     self.assertIn(title, panel)
             self.assertNotIn('signal-member-icon', panel)
         # 均线合并一栏：同一成员的穿越与触及事实都写在标题里，不重复名单。
-        for kind, titles in (('ma', [f'<span class="grp-arrow arrow-band-up">▲</span> 短均线上穿，触及长均线，现价在长均线上方',
-                                   f'<span class="grp-arrow arrow-band-down">▼</span> 长均线跌破，现价贴近长均线，现价在长均线下方',
-                                   '■ 触及长均线，现价与长均线相等']),):
+        for kind, titles in (('ma', [f'<span class="grp-arrow arrow-band-up">▲</span> 上穿60均线，进120均线带，在上方',
+                                   f'<span class="grp-arrow arrow-band-down">▼</span> 跌破120均线',
+                                   '■ 与120均线相等']),):
             panel = self.panel(output, kind, 'yellow')
             with self.subTest(kind=kind):
                 self.assertEqual(panel.count('class="signal-member-block"'), len(titles))
@@ -8739,9 +8533,9 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         output = monitor._signal_counts_card({'signal_counts': monitor.signal_counts(rows),
                                               'signal_members': monitor.signal_count_members(rows)})
         panel = self.panel(output, 'ma', 'yellow')
-        for title in ('<span class="grp-arrow arrow-band-up">▲</span> 长均线上穿', '<span class="grp-arrow arrow-band-down">▼</span> 短均线跌破',
-                      '<span class="grp-arrow arrow-band-up">▲</span> 触及长均线，现价在长均线上方',
-                      '<span class="grp-arrow arrow-band-down">▼</span> 触及长均线，现价在长均线下方'):
+        for title in ('<span class="grp-arrow arrow-band-up">▲</span> 跳空上穿250均线', '<span class="grp-arrow arrow-band-down">▼</span> 跌破120均线',
+                      '<span class="grp-arrow arrow-band-up">▲</span> 进250均线带，在上方',
+                      '<span class="grp-arrow arrow-band-down">▼</span> 进250均线带，在下方'):
             self.assertIn(f'<h5>{title}</h5>', panel)
         for group in ('长持', '重点', '短持', '金融'):
             self.assertIn(f'<span class="signal-member-belong">（{group}）</span>', panel)
@@ -8916,7 +8710,8 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                 self.member_row('BRK-B', 'position', 'yellow', ('chg', 'yellow'), note='后来备注')]
         members = monitor.signal_count_members(rows)
         expected = [{'symbol': 'BRK-B', 'note': '持仓备注', 'group': 'position', 'hold': '',
-                     'level': 'yellow', 'ma_settings': {key: monitor.S.get(key) for key in ('ma_short', 'ma_long')}}]
+                     'level': 'yellow', 'price': 100.0,
+                     'ma_settings': {key: monitor.S.get(key) for key in ('ma_short', 'ma_long')}}]
         self.assertEqual(members['ma']['yellow'], expected)
         for kind in ('boll', 'rsi', 'chg'):
             self.assertEqual(members[kind]['yellow'], [])
@@ -9482,7 +9277,7 @@ class TestSignalDescriptionLamps(unittest.TestCase):
                     with self.subTest(level=level, foldable=foldable, target=target_price):
                         row = dict(symbol='STRIPE', group='position', hold='long', note='备注 <b>安全</b>',
                                    level=level, price=100.123, prev_close=101.456, chg=-1.31,
-                                   unit='单位&', trigger=90, reduce=130, foldable=foldable,
+                                   unit='单位&', foldable=foldable,
                                    data_date='2026-10-20', signals=['异动 -6%', '量比 2.8x'],
                                    signal_marks=[('chg', 'red'), ('vol_ratio', 'yellow')],
                                    earnings={'status': 'ok', 'date': '2026-10-22', 'timing': 'post'},
@@ -9492,8 +9287,10 @@ class TestSignalDescriptionLamps(unittest.TestCase):
                             row['target'] = monitor.evaluate_target(row['price'], row['prev_close'],
                                 {'kind': 'manual', 'price': target_price, 'failed': False}, 'position', 3)
                         before = copy.deepcopy(row)
+                        # 固定开工基准里的 _stock_row 会调 level_note；该功能已删，基准里按「没有加减价」处理。
                         with patch.object(monitor, '_signal_lamps',
-                                          side_effect=lambda d: namespace['_signal_lamps'](renderer, d)):
+                                          side_effect=lambda d: namespace['_signal_lamps'](renderer, d)), \
+                                patch.object(monitor, 'level_note', create=True, return_value=''):
                             old = namespace['_stock_row'](renderer, row, {}, '2026-10-20')
                         # 只剥掉固定开工基准的名称前圆点；不随当前分支或提交变更预期。
                         self.assertEqual('signal-dot red' in old, bool(head_lamp_calls))
@@ -9508,6 +9305,8 @@ class TestSignalDescriptionLamps(unittest.TestCase):
                         expected = _migrate_row_layout(expected)
                         with patch.object(monitor, '_signal_lamps', side_effect=AssertionError('主表不能调用旧灯接口')) as lamps:
                             current = monitor._stock_row(row, {}, '2026-10-20')
+                        self.assertNotIn('lvtag add', current)   # 2026-11-27 加减仓价功能已删除
+                        self.assertNotIn('lvtag cut', current)
                         lamps.assert_not_called()
                         self.assertNotIn('signal-dot', current)
                         # 新发布页新增基础灯元数据，布局对照单独剥离并精确验值。
@@ -9666,7 +9465,7 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         self.assertEqual(sorted(map(int, re.findall(r'data-signal-order="(\d+)"', output))), [0, 1, 3, 4, 5])
         self.assertNotIn('data-signal-kind="add_price"', output)
         self.assertEqual(monitor._signal_description_groups(row), groups)
-        self.assertEqual(output.count('触及长均线±1%'), 1)
+        self.assertEqual(output.count('进200均线带'), 1)
         self.assertNotIn('手填目标价', output)
         self.assertIn('&lt;img onerror=x&gt;', output)
         self.assertIn('&amp; 未触发', output)
@@ -9697,7 +9496,7 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         self.assertEqual(re.findall(r'<span class="signal-item" data-signal-kind="([^"]*)"'
                                    r'(?: data-signal-level="([^"]*)")?[^>]*>', result),
                          [('ma', 'yellow'), ('', '')])
-        self.assertIn('上穿长均线<span class="cm">，</span>触及长均线±1%', result)
+        self.assertIn('上穿250均线<span class="cm">，</span>进250均线带', result)
         self.assertIn('&lt;img onerror=x&gt;<span class="cm">，</span>说明', result)
         self.assertNotIn('<img', result)
 
@@ -9876,15 +9675,15 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                'signal_marks': [('ma_band', 'yellow')], 'ma_settings': {'ma_short': 60, 'ma_long': 120},
                'ma_values': {'60': 1234.567, '120': 1567.894}}
         with patch.dict(monitor.S, {'ma_short': 120, 'ma_long': 60}):
-            self.assert_main_only(row, '日内触及短均线 ±1%区间（均线价：1,234.57），'
-                                       '触及长均线 ±1%区间（均线价：1,567.89）')
+            self.assert_main_only(row, '进60均线带，在上方（均线价：1,234.57），'
+                                       '进120均线带，在上方（均线价：1,567.89）')
         self.assertIn('日内 1,230.00~2,223.00，现价偏离 +0.1%',
                       monitor._signal_description_groups(row)[0]['texts'][0])
         row['price'] = 9999.99
-        self.assert_main_only(row, '日内触及短均线 ±1%区间（均线价：1,234.57），'
-                                   '触及长均线 ±1%区间（均线价：1,567.89）')
+        self.assert_main_only(row, '进60均线带，在上方（均线价：1,234.57），'
+                                   '进120均线带，在上方（均线价：1,567.89）')
         cross = dict(row, signals=['上穿60日均线', '现价贴近120日均线 +0.1%（日内高低缺失，仅按现价）'])
-        self.assert_main_only(cross, '上穿短均线，现价贴近长均线 +0.1%（日内高低缺失，仅按现价）')
+        self.assert_main_only(cross, '上穿60均线，进120均线带，在上方（均线价：1,567.89）')
 
     def test_ma_missing_zero_nan_and_wrong_key_never_reverse_calculated(self):
         for values in (None, {}, {'120': None}, {'120': 0}, {'120': -1}, {'120': float('nan')},
@@ -9894,9 +9693,9 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                        'signals': ['日内触及120日均线 ±1%区间（日内 1,234.00~1,240.00，现价偏离 +0.1%）'],
                        'signal_marks': [('ma_band', 'yellow')], 'ma_settings': {'ma_short': 60, 'ma_long': 120},
                        'ma_values': values}
-                self.assert_main_only(row, '触及长均线 ±1%区间（均线价：—）')
+                self.assert_main_only(row, '进120均线带，在上方（均线价：—）')
         del row['ma_values']
-        self.assert_main_only(row, '触及长均线 ±1%区间（均线价：—）')
+        self.assert_main_only(row, '进120均线带，在上方（均线价：—）')
 
     def test_analysis_ma_values_are_this_round_averages_and_zero_settings_disable_them(self):
         closes = [1234.567] * 129 + [1290.123]
@@ -9919,7 +9718,7 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
             self.assertEqual(row['signals'], signals)
             if long:
                 self.assertTrue(any(text.startswith(f'日内触及{long}日均线') for text in signals), signals)
-                self.assertIn(f'触及长均线 ±1%区间（均线价：{expected[str(long)]:,.2f}）', plain_text(output))
+                self.assertIn(f'进{long}均线带，在上方（均线价：{expected[str(long)]:,.2f}）', plain_text(output))
                 self.assertNotIn('现价偏离', output)
             else:
                 self.assertNotIn('均线价：', output)
@@ -10422,7 +10221,7 @@ class NewListingTests(unittest.TestCase):
         self.assertEqual(vr, ["H1", "T2", "P2", "F1", "P1", "T1", "F2", "T3"])
 
     def test_new_listing_applies_change_rules_and_consensus_target_like_other_stocks(self):
-        # 2026-11-24 用户：新股不需要多日线的部分（涨跌幅红黄灯、共识价/目标价紫灯、成本、加减价）与别的股一致
+        # 2026-11-24 用户：新股不需要多日线的部分（涨跌幅红黄灯、共识价/目标价紫灯、成本）与别的股一致
         self._seed([95.0, 100.0], ["2026-11-18", "2026-11-19"])        # +5.26%，超过黄线
         item = monitor.new_listing_quote("ANT", {"note": "Anthropic"}, "focus")
         self.assertIn(item["level"], ("yellow", "red"))
@@ -10439,9 +10238,9 @@ class NewListingTests(unittest.TestCase):
         self.assertTrue(item2["purple"])
         self.assertEqual(item2["level"], item["level"])
         self.assertEqual(item2["target"]["kind"], "consensus")
-        # 手填加减价、成本照常带出
-        item3 = monitor.new_listing_quote("ANT", {"trigger": 90, "cost": 80}, "focus")
-        self.assertEqual(item3["trigger"], 90)
+        # 成本照常带出
+        item3 = monitor.new_listing_quote("ANT", {"cost": 80}, "focus")
+        self.assertNotIn("trigger", item3)
         self.assertIsNotNone(item3["cost"])
 
     def test_new_listing_is_not_counted_as_missing(self):

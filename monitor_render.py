@@ -150,7 +150,7 @@ _SIGNAL_DESCRIPTION_RULES = (
     ("boll_rsi", re.compile(r"^布林\s*\+\s*RSI")),
     ("chg", re.compile(r"^(?:异动|波动)\s*[+-]?\d")),
     ("vol_ratio", re.compile(r"^(?:盘中|最近完整日)?量比")),
-    ("ma", re.compile(r"^(?:日内触及|现价贴近|贴近|触及|上穿|跌破)\d+日(?:弱)?均线")),
+    ("ma", re.compile(r"^(?:日内触及|现价贴近|贴近|触及|上穿|跌破|偏离)\d+日(?:弱)?均线")),
     ("low52", re.compile(r"^(?:触及52周新低|仍在52周低位|距52周低点)")),
     ("target", re.compile(r"^(?:距目标价|目标价|手填目标价|今日上穿目标价|今日跌破目标价|在目标价|现价[超低]\d|(?:上穿|跌破)\s+\d[\d.,]*\s+[+-]\d)")),
 )
@@ -160,6 +160,14 @@ POSITION_ZONES = (("long", "长持仓"), ("short", "短持仓"))
 
 
 _GRAY_RSI_RE = re.compile(r"RSI ([123])条\s*[↑↓]?(超买|超卖)")
+
+# 2026-11-28 用户：紫灯「达到」清单不再写「现价超／现价低」；
+# 旧快照的 detail 里可能仍带这两个词，渲染前统一剥掉，数字口径不变。
+_TARGET_REACHED_WORDS_RE = re.compile(r"现价[超低](?=\d)")
+
+
+def _strip_target_reached_words(text):
+    return _TARGET_REACHED_WORDS_RE.sub("", str(text))
 
 
 def _reverse_rsi_description(text, side):
@@ -318,31 +326,6 @@ class PageRenderer:
                 f'{num}</span>')
 
 
-    def level_note(self, trigger, reduce, price=None):
-        """常驻加减价描述；data-lv保留数值精度，只在现价分母的±3%内点亮，不参与判灯。"""
-        parts = []
-        valid_price = self._context._pos_num(price)
-        for kind, label, value in (("add", "加仓价", trigger), ("cut", "减仓价", reduce)):
-            text = self._context._level_num(value)
-            if text is None:
-                continue
-            # 2026-11-15 用户「改加减仓价方向文案」：不再写无方向的「需±N%」，
-            # 改成 (设置价 − 现价)/现价 的有符号幅度：+ 表示要涨到价，- 表示要跌到价。
-            # 加仓价也可能高于现价、减仓价也可能低于现价，一律按设置价相对现价的方向写。
-            # 没有有效现价时幅度未知，只写「需 —」。
-            near, suffix = "0", "需 —"
-            if valid_price is not None:
-                p, level = Decimal(str(price)), Decimal(str(value))
-                delta = (level - p) * 100 / p
-                magnitude = f"{abs(delta):.1f}"
-                sign = "-" if delta < 0 and magnitude != "0.0" else "+"
-                near = "1" if abs(level - p) * 100 <= p * 3 else "0"
-                suffix = f"需{sign}{magnitude}%"
-            parts.append(f'<span class="lvtag {kind} signal-item" data-lv="{value}" data-near="{near}">'
-                         f'{label} {text} · {suffix}</span>')
-        return "".join(parts)
-
-
     def target_tag(self, t):
         """目标标签：低/中/高空心，达到实心，失败灰虚线且不显示旧空间。"""
         if not t:
@@ -428,7 +411,8 @@ class PageRenderer:
             if side and type(hits) is int and hits in (2, 3):
                 return ("▲" if side == "上轨" else "▼", self._context.boll_rsi_text(state, hits))
             return ("", "方向待下次更新")
-        if kind == "ma":
+        if kind in ("ma", "ma_band"):
+            # 旧「触及」别名成员与统一的 ma 同一套标题（只带触及事实时写「进长均线带」）。
             settings = d.get("ma_settings")
             markers = [m for m in d.get("indicators") or [] if isinstance(m, dict)
                        and m.get("shape") in ("▲", "▼", "■") and m.get("label")]
@@ -436,12 +420,10 @@ class PageRenderer:
                 facts = [f.get("text") for f in d.get("ma_facts") or []
                          if isinstance(f, dict) and isinstance(f.get("text"), str)]
                 return ("", self._context._ma_stat_text(facts, settings) or "方向待下次更新")
-            shapes = {m["shape"] for m in markers}
-            labels = []
-            for m in markers:
-                label = self._context._ma_stat_label(m["label"], settings)
-                labels.append((f'{m["shape"]} ' if len(shapes) > 1 else "") + label)
-            return (markers[0]["shape"] if len(shapes) == 1 else "", "，".join(dict.fromkeys(labels)))
+            items = self._context._ma_titles(markers, settings)
+            shapes = {shape for shape, _ in items}
+            labels = [(f"{shape} " if len(shapes) > 1 and shape else "") + text for shape, text in items]
+            return (next(iter(shapes)) if len(shapes) == 1 else "", "，".join(dict.fromkeys(labels)))
         if kind in ("ma_cross", "ma_band"):
             # 旧成员仍可读取；对外统计统一使用 ma。
             for marker in d.get("indicators") or []:
@@ -452,7 +434,7 @@ class PageRenderer:
                 if match:
                     # 标题说「250日均线上穿」，跟用户口头说法一致
                     label = f"{match.group(2)}日均线{match.group(1)}"
-                return (marker["shape"], self._context._ma_display_text(label, d.get("ma_settings")) or ("均线穿越" if kind == "ma_cross" else "触及长均线"))
+                return (marker["shape"], self._context._ma_display_text(label, d.get("ma_settings")) or ("均线穿越" if kind == "ma_cross" else "触及均线"))
             return ("", "方向待下次更新")
         if kind == "chg":
             for marker in d.get("indicators") or []:
@@ -515,6 +497,12 @@ class PageRenderer:
             if side and type(hits) is int and hits in (2, 3):
                 return self._context.boll_rsi_text(state, hits)
             return "条数待下次更新"
+        if kind == "ma":
+            # 2026-11-28 用户：清单只留「距±x.x%」(黄)／「偏离±x.x%」(红)；
+            # 现价与长均线价仍写在主表个股描述里，清单不再重复。
+            is_red = bool(d.get("ma_dev"))
+            dist = d.get("ma_distance") or d.get("ma_dev")
+            return f"{'偏离' if is_red else '距'}{dist}" if isinstance(dist, str) and dist else ""
         if kind == "low52":
             # 52周低位把低点价本身写出来：只说「距低点 +2.6%」看不见价格
             price = d.get("low52_price")
@@ -799,7 +787,12 @@ class PageRenderer:
             levels.setdefault(member["kind"], "gray")
         combo = "boll_rsi" in levels or self._context._text_only_kind(signals) == "boll_rsi"
         groups = {}
+        # 均线整组事实一起投影：同一只股票的「上穿＋进带」才知道该不该写「跳空」。
+        ma_texts = [t for t in signals
+                    if next((k for k, p in self._context._SIGNAL_DESCRIPTION_RULES if p.match(t)), "") == "ma"]
+        ma_row_labels = dict(zip(ma_texts, self._context._ma_row_texts(ma_texts, d.get("ma_settings"))))
         for index, text in enumerate(signals):
+            raw = text
             kind = next((kind for kind, pattern in self._context._SIGNAL_DESCRIPTION_RULES if pattern.match(text)), "")
             if combo and kind in ("rsi", "boll"):
                 kind = "boll_rsi"
@@ -811,8 +804,8 @@ class PageRenderer:
             if text != "新股 · 数据积累中":
                 text = re.sub(r"\s*·\s*", "，", text)
             if kind == "ma":
-                text = (self._context._ma_display_text(text, d.get("ma_settings"))
-                        .replace(" / ", "，").replace("短均线/长均线", "短均线与长均线"))
+                text = ma_row_labels.get(raw) or (self._context._ma_display_text(text, d.get("ma_settings"))
+                        .replace(" / ", "，"))
             key = kind or f"context-{index}"
             entry = groups.setdefault(key, {"kind": kind, "level": levels.get(kind), "texts": []})
             if text not in entry["texts"]:
@@ -845,15 +838,16 @@ class PageRenderer:
                 state = ("跌破布林下轨▼，下轨外" if price < lower
                          else "盘中跌破布林下轨▼后收回")
                 text = re.sub(r"(?:盘中)?跌破布林下轨▼(?:后收回|，下轨外)?", lambda _: state, text)
-        if kind == "ma" and "触及" in text and "均线" in text:
+        if kind == "ma" and ("触及" in text or "均线带" in text or "偏离" in text) and "均线" in text:
             settings = d.get("ma_settings") or {}
-            period = settings.get("ma_long") if "长均线" in text else settings.get("ma_short") if "短均线" in text else None
-            numeric = re.search(r"(\d+)日(?:弱)?均线", text)
-            if period is None and numeric:
-                period = int(numeric[1])
+            numeric = re.search(r"(\d+)均线", text) or re.search(r"(\d+)日(?:弱)?均线", text)
+            period = int(numeric[1]) if numeric else settings.get("ma_long")
             values = d.get("ma_values") or {}
             value = values.get(str(period)) if isinstance(values, dict) else None
-            label = f"（均线价：{value:,.2f}）" if valid_price(value) else "（均线价：—）"
+            # 固定 200 日长均线写「长均线价」；自定义周期仍写「均线价」，避免名实不符。
+            long_only = not settings.get("ma_short") and settings.get("ma_long") == 200
+            prefix = "长均线价" if long_only else "均线价"
+            label = f"（{prefix}：{value:,.2f}）" if valid_price(value) else f"（{prefix}：—）"
             if re.search(r"（日内 [^）]*，现价偏离 [^）]*）", text):
                 text = re.sub(r"（日内 [^）]*，现价偏离 [^）]*）", label, text)
             elif valid_price(value) and "均线价：" not in text:
@@ -914,6 +908,10 @@ class PageRenderer:
                     combo_level = level or "gray"
             else:
                 body = self._squeeze_punct(pct_html(self._context.arrow_html(html_lib.escape("，".join(display)))))
+                if kind == "ma":
+                    # 括号里的均线价整段单独成行：手机上不再被随机折到半行（2026-11-28 用户）。
+                    body = re.sub(r'(<span class="pl">（</span>[^<]*均线价：[^<]*<span class="pr">）</span>)',
+                                  r'<span class="ma-price-line">\1</span>', body)
                 if kind in ("boll", "rsi"):
                     columns[kind == "rsi"].append(f'<span class="signal-item"{attrs}>{body}</span>')
                 else:
@@ -922,8 +920,6 @@ class PageRenderer:
         # 静态首屏保持确定性；前端只按实际列高重排auto描述，不重建文本或业务状态。
         for item in flowing:
             columns[0 if len(columns[0]) <= len(columns[1]) else 1].append(item)
-        columns[0].append(self._context.level_note(d.get("trigger"), None, d.get("price")))
-        columns[1].append(self._context.level_note(None, d.get("reduce") if d.get("group") == "position" else None, d.get("price")))
         if stale:
             columns[0].append(stale)
         if not any(any(col) for col in columns):
@@ -1217,7 +1213,7 @@ class PageRenderer:
         def sector_anchor(d):
             return sector_etf is not None and self._context.normalize_symbol(d["symbol"]) == sector_etf
         def text_note(d):
-            # 2026-11-18 用户：描述区有可见文字（含仅灰字技术事实、加减仓价提示）的个股，
+            # 2026-11-18 用户：描述区有可见文字（含仅灰字技术事实）的个股，
             # 哪怕整行绿灯也常驻主表，不收进「无异动 N 只」；只有描述区全空的才折叠。
             return bool(self._signals_html(d).strip())
         shown = [d for d in g if d["level"] in ("red", "yellow", "gray")
@@ -1436,7 +1432,7 @@ class PageRenderer:
                 return ' <span class="signal-member-direction">方向待下次更新</span>'
             if kind in ("ma", "ma_cross") and {"▲", "▼"} <= {m.get("shape") for m in markers
                                                      if isinstance(m, dict)}:
-                # 不同周期均线方向相反（如站上短均线却跌破长均线）：同格上下箭头会互相打架，
+                # 不同周期均线方向相反（如站上50均线却跌破200均线）：同格上下箭头会互相打架，
                 # 跟布林+RSI 方向不一致时一样改成文字，不画三角。
                 labels = [self._context._ma_stat_label(m["label"], d.get("ma_settings")) for m in markers
                           if isinstance(m, dict) and isinstance(m.get("label"), str) and m["label"]]
@@ -1492,8 +1488,18 @@ class PageRenderer:
         marks = [m.get("label") for m in d.get("indicators") or []
                  if isinstance(m, dict) and isinstance(m.get("label"), str) and m.get("label")]
         if kind in ("ma", "ma_cross", "ma_band"):
-            # 与分框标题同一套措辞（穿越倒装），同一指标内部用「，」而不是「 / 」。
-            return self._context._ma_stat_text(marks, d.get("ma_settings")) or label
+            # 与分框标题同一套措辞，同一指标内部用「，」而不是「 / 」；偏离红灯把百分比补在后面
+            # （多选里「均线」有红黄两种意思，靠文字分清）。
+            text = self._context._ma_stat_text(marks, d.get("ma_settings")) or label
+            if isinstance(d.get("ma_dev"), str) and d["ma_dev"]:
+                dev = d["ma_dev"]
+                cfg = d.get("ma_settings") or {}
+                tag = "长均线" if not cfg.get("ma_short") and (cfg.get("ma_long") or 200) == 200 else f"{cfg.get('ma_long') or 200}均线"
+                text = f"偏离{tag}{dev}"
+                price = d.get("ma_price")
+                if isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0:
+                    text += f"（长均线价：{price:,.2f}）"
+            return text
         return " / ".join(marks) if marks else label
 
 
@@ -1737,7 +1743,7 @@ class PageRenderer:
             purple_entries = self._context._target_overlay_union(overlays)
             if purple_entries:
                 add_overlay_filter("target_purple", "空间 / 达到", purple_entries, len(purple_entries),
-                                   lambda d: str(d.get("detail") or "空间 / 达到"))
+                                   lambda d: _strip_target_reached_words(str(d.get("detail") or "空间 / 达到")))
 
         earnings = snapshot.get("earnings_week")
         if isinstance(earnings, dict):
@@ -1817,13 +1823,10 @@ class PageRenderer:
             for key, name, n in totals]
         parts.insert(len(parts) - 1, self._context.dca_badge(snapshot.get("dca_reminder")))   # 「总 N」之前
         stats = "".join(parts)
-        pnl_blocks = "".join(
-            f'<div class="signal-member-block" hidden><h5>{label}</h5>'
-            f'<ul class="signal-member-list" data-g="{key}"></ul></div>'
-            for key, label in (("cut", "减仓价"), ("add", "加仓价")))   # 2026-11-24：浮盈／浮亏不再进统计，改在仓位「盈亏明细」行上加红绿底色
+        # 2026-11-27 用户：加仓价／减仓价功能整体删除，「到价」分组先保留一个空壳（用途待定）；
+        # 没有任何来源，整栏恒隐藏、不计数。
         pnl_panel = ('<div class="signal-extra-row pnl-extra" hidden><span class="pnl-chip">到价</span>'
-                     '<details class="text-only pnl-detail"><summary>到价 · 0 只</summary>'
-                     f'{pnl_blocks}</details></div>')
+                     '<details class="text-only pnl-detail"><summary>到价 · 0 只</summary></details></div>')
         return (f'<details class="card group-card" id="signalCounts" open><summary class="grp"><span class="grp-name">统计</span>'
                 f'<span class="group-stats">{stats}</span></summary>'
                 f'{f"<table>{rows}</table>" if rows else ""}{purple_panel}'
@@ -1909,10 +1912,12 @@ class PageRenderer:
         space, price = entry.get("space"), entry.get("price")
         if (section == "reached" and type(space) in (int, float) and math.isfinite(space)
                 and self._context._pos_num(price) is not None):
-            prefix = ("上穿 " if text.startswith("今日上穿") else "跌破 " if text.startswith("今日跌破")
-                      else ("现价超" if space < 0 else "现价低") if text.startswith("在") else "")
-            if prefix:
-                text = f"{prefix}{self._context._price_text(price)} {space:+.1f}%" + ("（±3% 内）" if abs(space) <= 3 else "")
+            # 2026-11-28 用户：删掉「现价超／现价低」，只留方向词（上穿／跌破）与数值；
+            # 旧快照 detail 里的前缀统一剥掉，数字仍用现价＋空间，口径不变。
+            text = _strip_target_reached_words(text)
+            prefix = ("上穿 " if text.startswith(("今日上穿", "上穿 ")) else
+                      "跌破 " if text.startswith(("今日跌破", "跌破 ")) else "")
+            text = f"{prefix}{self._context._price_text(price)} {space:+.1f}%" + ("（±3% 内）" if abs(space) <= 3 else "")
         if (section == "space" and type(space) in (int, float) and math.isfinite(space)
                 and self._context._pos_num(price) is not None):
             text = f"{self._context._price_text(price)}，{space:+.1f}%"
@@ -1968,7 +1973,7 @@ class PageRenderer:
         return (f'<div class="signal-extra-row purple-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="target_purple" '
                 f'aria-pressed="false" aria-label="选择紫灯叠加条件">紫灯</button>'
-                f'<details class="text-only target-purple"><summary>空间{len(space)}只　达到{len(reached)}只</summary>'
+                f'<details class="text-only target-purple"><summary>空间{len(space)} 只　达到{len(reached)} 只</summary>'
                 f'{content}</details></div>')
 
 
@@ -2225,7 +2230,7 @@ class PageRenderer:
                             **{self._context.normalize_symbol(d["symbol"]): d["earnings"]
                                for d in items if isinstance(d.get("earnings"), dict)}}
         snapshot["earnings"] = earnings
-        pnl_available = any(d.get("group") == "position" or d.get("trigger") for d in items)
+        pnl_available = any(d.get("group") == "position" for d in items)
         signal_card = self._context._signal_counts_card(snapshot, pnl_available=pnl_available)
         items_by_group = {g["item_group"]: [] for g in self._context.GROUPS}
         for item in items:
@@ -2267,7 +2272,7 @@ class PageRenderer:
         ny_now = self._context.datetime.now(self._context.US_TZ)
         bj_auto = "夏令时次日 08:30" if ny_now.dst() != timedelta(0) else "冬令时次日 09:30"
         sub_line = f"数据时间 {self._context.market_data_time(snapshot)}"
-        # 自动计划从头部第二排挪到页底返回看板下方；措辞与时点口径不变。
+        # 自动计划从头部第二排挪到页底返回顶部按钮下方；措辞与时点口径不变。
         autoplan_line = f"自动计划：美东周一至五 20:30（北京 {bj_auto}）"
         # 「在册：…」一整行按 2026-10-15 要求删除，不再在首页展示分组在册数与去重说明。
 
@@ -2345,7 +2350,7 @@ class PageRenderer:
 {group_cards}
 
 <div class="acts">
-<a class="board-return" id="btnReturnBoard" href="">返回看板</a>
+<a class="board-return" id="btnReturnBoard" href="#">返回顶部</a>
 <a class="btnlink" href="./edit.html">设置</a>
 </div>
 <div class="autoplan">{autoplan_line}</div>

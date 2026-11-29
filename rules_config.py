@@ -21,8 +21,6 @@ SETTING_SCHEMA = {
     "rsi_low2": _number(33, 0, 100, order=("rsi", 1)),
     "rsi_low": _number(35, 0, 100, order=("rsi", 2)),
     "near_52w_low_pct": _number(1.0, 0, 100),
-    "trigger_gap_pct": _number(5.0, 0, 100),
-    "reduce_gap_pct": _number(3.0, 0, 100),
     "target_space_pct": _number(40.0, 40, 40),
     "target_high_space_pct": _number(90.0, 90, 90),
     "target_gap_pct": _number(3.0, 0, 100),
@@ -108,12 +106,16 @@ def valid_settings(values):
     return ""
 
 
+# 2026-11-27 加仓价／减仓价功能整体删除：这两个距离设置随之退役，旧配置里残留的值读到就丢。
+RETIRED_SETTING_KEYS = frozenset({"trigger_gap_pct", "reduce_gap_pct"})
+
+
 def resolve_settings(overrides, warn):
     if not isinstance(overrides, dict):
         raise ValueError("settings.json 顶层不是对象")
     values = dict(DEFAULT_SETTINGS)
     for key, value in overrides.items():
-        if str(key).startswith("fund_"):
+        if str(key).startswith("fund_") or key in RETIRED_SETTING_KEYS:
             continue  # 退役配置只忽略，不恢复默认项或触发配置写入。
         if not isinstance(value, bool) and (
                 (key == "target_space_pct" and value == 50)

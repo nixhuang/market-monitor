@@ -100,13 +100,6 @@ def dca_text(d):
     return f"还有 {d['next_in']} 个交易日（{d['next_date']}）"
 
 
-def _level_num(v):
-    """加仓价／减仓价是否可显示：必须是大于 0 的有限数字（布尔、字符串都不算）。"""
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
-        return None
-    return f"{v:.4f}".rstrip("0").rstrip(".")
-
-
 def _pos_num(v):
     """大于 0 的有限数字（布尔、字符串都不算）→ float；否则 None。"""
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
@@ -254,19 +247,6 @@ class RuleEngine:
 
 
     # ---------------------------------------------------------------- 筛选
-
-    def reduce_rule(self, cfg):
-        """读持仓条目的减仓价，返回价格；没填或写错一律返回 None。
-
-    reduce 必须是大于 0 的有限数字（布尔、字符串都不算），写错就忽略并记一条日志。"""
-        v = cfg.get("reduce")
-        if v is None or v == "":
-            return None
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
-            self._context.log(f"  ! 减仓价无效，已忽略：{v!r}")
-            return None
-        return float(v)
-
 
     def cost_rule(self, cfg):
         """读成本价，返回价格；没填或写错一律返回 None。
@@ -416,10 +396,6 @@ class RuleEngine:
                             closes=closes, price=price, prev=prev)
         x.hold = str((cfg or {}).get("hold") or "short").lower()
         x.cost = self._context.cost_rule(cfg or {})   # 成本价：只在位置条上画黄竖线，不参与报灯
-        # 加减价属于常驻描述，不再创建技术信号或红灯；保留真实配置与输出字段。
-        trigger = cfg.get("trigger")
-        x.trig = trigger if _pos_num(trigger) is not None else None
-        x.reduce = self._context.reduce_rule(cfg) if group == "position" else None
         x.chg = (price / prev - 1) * 100 if prev else None
         x.rsi = {period: self._context.calc_rsi(closes, period) for period in self._context.RSI_PERIODS}
         x.dates = data.get("dates") or []
@@ -754,6 +730,18 @@ class RuleEngine:
                 if self._context.TARGET_DATE and (not dates or dates[-1] != self._context.TARGET_DATE):
                     continue
                 gap_ma = (price / ma_val - 1) * 100
+                prev_ma = self._context.sma(closes[:-1], period)
+                # 2026-11-27 用户：偏离≥门槛的「新出事」那一天报红，门槛按这只股自己的 60 日平时波动分三档
+                # （基准 × 0.6／1／1.4，复用涨跌幅同一套 vol_tier）；上下不分、合成一条。
+                # 只在今天刚跨过门槛时报（昨天偏离还没到），长期偏着的不天天刷屏。
+                # 红灯优先：同一只当天不再叠黄色的触及／穿越。
+                if prev_ma:
+                    threshold = round(self._context.MA_DEV_BASE_PCT
+                                      * self._context.VOL_MULT.get(getattr(x, "vol_tier", "mid"), 1.0), 1)
+                    prev_gap = (prev_c / prev_ma - 1) * 100
+                    if abs(gap_ma) >= threshold and abs(prev_gap) < threshold:
+                        al.add("ma", f"偏离{ma_name}均线 {gap_ma:+.1f}%", "red")
+                        continue
                 day_low, day_high, has_range = self._context._ma_day_range(x)
                 band = self._context.MA_LONG_BAND_PCT / 100.0
                 eps = ma_val * 1e-11
@@ -765,7 +753,6 @@ class RuleEngine:
                         text = f"现价贴近{ma_name}均线 {gap_ma:+.1f}%（日内高低缺失，仅按现价）"
                     x.ma_band_direction = "up" if price > ma_val else "down" if price < ma_val else "level"
                     al.add("ma_band", text, "yellow")
-                prev_ma = self._context.sma(closes[:-1], period)
                 if prev_ma:
                     if prev_c < prev_ma and price >= ma_val:
                         al.add("ma_cross", f"上穿{ma_name}均线", "yellow")
@@ -802,8 +789,6 @@ class RuleEngine:
             "vol_ratio_intraday": x.vol_ratio_intraday,
             "vol_tier": x.vol_tier,
             "vol_sigma": x.vol_sigma,
-            "trigger": x.trig,
-            "reduce": x.reduce,
             "cost": getattr(x, "cost", None),
             "target": x.tgt,
             "purple": bool(x.tgt and (x.tgt.get("hit") or x.tgt.get("space_hit"))),
@@ -836,7 +821,7 @@ class RuleEngine:
 
     def analyze_symbol(self, sym, cfg, data, group="technology"):
         """返回等级、信号和详情，分组定义见 groups.json。
-    规则按「红 → 目标价 → 布林 → 黄」依次执行；加减价只作常驻描述，不参与灯级。"""
+    规则按「红 → 目标价 → 布林 → 黄」依次执行。"""
         x = self._context._analysis_context(sym, cfg, data, group)
         al = self._context._Alerts()
         self._context._apply_vol_tier(x)

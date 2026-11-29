@@ -226,7 +226,7 @@ async function boot(opts={}){
     alert:s=>alerts.push(s),prompt:()=>null,confirm:s=>{alerts.push(s);return opts.confirm===true;},
     __MM_RULES__:opts.rules};
   ctx.window=ctx;
-  const hooks=`globalThis.__costTest={money,plain,qtyInt,trim,trim4,normalize,canonical,mergeCloud,requestSave,doPush,startPull,enterEdit,exitEdit,importData,exportData,cashFirst,nearPrice,pnlTone,paint,openClear,markClear,executeClear,openAdd,addPosition,removeAdded,clearDestination,clearConfig,
+  const hooks=`globalThis.__costTest={money,plain,qtyInt,trim,trim4,normalize,canonical,mergeCloud,requestSave,doPush,startPull,enterEdit,exitEdit,importData,exportData,cashFirst,pnlTone,paint,openClear,markClear,executeClear,openAdd,addPosition,removeAdded,clearDestination,clearConfig,
     clearState:()=>({record:clearRecord&&clone(clearRecord),busy:clearBusy,draft:clone(clearDraft),additions:clone(addDraft),added:clone(addedPositions)}),
     state:()=>({DATA:clone(DATA),CLOUD:CLOUD&&clone(CLOUD),revision,dirty,cloudVerified,cloudFirstPending,positionsAuthorized,positionSave:positionSave&&clone(positionSave),positionGeneration,draftPending,uncertain:uncertain&&clone(uncertain),deadline:REQUEST_DEADLINE,activeRequests:activeRequests.length,editing,inFlight:inFlight&&clone(inFlight),queued,writer,SYNC,NOTICE,savePaused,storageErrors:clone(storageErrors)}),
     rows:ROWS};`;
@@ -1697,20 +1697,6 @@ test('双现金在途旧拆分回执不清除同总额新拆分dirty',async()=>{
 });
 
 
-test('加减精确比较支持科学计数、小数阈值和零阈值，不以epsilon扩大范围',async()=>{
-  const b=await bootCash();
-  // 终稿以现价为分母，对称±范围；不再使用已删除的单向越界语义。
-  for(const [p,t,g,on] of [[1e-7,1.03e-7,3,true],[1e-7,1.0300000001e-7,3,false],
-    [1e-7,9.7e-8,3,true],[1e-7,9.699999999e-8,3,false],
-    [100,102.5,2.5,true],[100,97.5,2.5,true],[100,100,0,true],
-    [100,100.0000000001,0,false],[100,99.9999999999,0,false]])assert.equal(b.nearPrice(p,t,g),on);
-});
-function signalCaps(doc,symbols=['AAA'],target=100){
-  for(const sym of symbols){
-    const td=doc.getElementById('s-'+sym.toLowerCase()).querySelector('td.sig');
-    td.innerHTML='<span class="lvtag add">加 '+target+'</span><span class="lvtag cut">减 '+target+'</span>';
-  }
-}
 
 
 
@@ -2413,7 +2399,6 @@ function qaAssertNoAck(b){
   for(const key of ['acks','ack_tombstones','ack_contexts'])assert.equal(Object.hasOwn(b.state().DATA,key),false,key+'不进入内存/导出数据');
   assert.equal(b.doc.querySelectorAll('[data-ack],.ack-btn,.cost-warn,[data-kind="cost_loss"],[id^="signal-members-acked-"]').length,0);
 }
-function qaPnlRows(b,kind){return b.doc.querySelectorAll('.pnl-extra ul[data-g="'+kind+'"] li');}
 function qaQuote(doc,sym,price,target){
   const row=doc.getElementById(fixtureAnchor(sym));row.setAttribute('data-price',String(price));row.querySelector('.px-price').textContent=String(price);
   for(const tag of row.querySelectorAll('.lvtag.add,.lvtag.cut')){tag.setAttribute('data-lv',String(target));tag.setAttribute('data-near','0');}
@@ -2454,23 +2439,6 @@ test('终稿明确保存成功后取消新编辑不复活旧授权',async()=>{
   b.respond(b.requests.at(-1),meta(SEED));await settle();const put=b.puts()[0];await b.enter();b.edit('AAA','qty','88');b.respond(put,{});await settle();
   b.doc.getElementById('costCancel').click();await b.tick(180000);assert.equal(b.state().DATA.items.AAA.qty,7);assert.equal(b.state().positionSave,null);assert.equal(b.state().positionsAuthorized,false);assert.equal(b.puts().length,1);
 });
-for(const [kind,price,target,on] of [
-  ['add',100,103,true],['add',100,103.0000000001,false],['add',100,102.9999999999,true],
-  ['cut',100,97,true],['cut',100,96.9999999999,false],['cut',100,97.0000000001,true],
-  ['add',123.45,127.1535,true],['add',123.45,127.1535000001,false],
-  ['cut',123.45,119.7465,true],['cut',123.45,119.7464999999,false],
-  ['add',1e-7,1.03e-7,true],['add',1e-7,1.030000001e-7,false],
-  ['cut',1e-7,9.7e-8,true],['cut',1e-7,9.69999999e-8,false],
-  ['add',50,100,false],['cut',200,100,false]
-])test('终稿±3%常驻提示边界 '+kind+' '+price+'/'+target,async()=>{
-  const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:price,qty:5}}},prepareDocument(doc){qaQuote(doc,'AAA',price,target);}});
-  const r=b.rows.find(r=>r.sym==='AAA'),tag=kind==='add'?r.cap:r.cutCap;
-  assert.equal(b.nearPrice(price,target,3),on);assert.equal(tag.getAttribute('data-near'),on?'1':'0');assert.equal(tag.hidden,false);
-  assert.equal(r.tr.className,'green','价位提示不造红灯');assert.match(tag.textContent,kind==='add'?/^加仓价 /:/^减仓价 /);
-  assert.equal(qaPnlRows(b,kind).some(li=>li.querySelector('.signal-member-symbol')?.textContent==='AAA'),on);
-  for(let i=0;i<4;i++)b.paint();assert.equal(r.tr.className,'green');assert.equal(tag.getAttribute('data-near'),on?'1':'0');qaAssertNoAck(b);assert.equal(b.requests.length,0);
-});
-for(const [p,t,g,on]of [[100,100,0,true],[100,100.0000000001,0,false],[100,99.9999999999,0,false],[100,102.5,2.5,true],[100,102.500000001,2.5,false]])test('终稿价差零和小数阈值 '+[p,t,g],async()=>{const b=await bootCash();assert.equal(b.nearPrice(p,t,g),on);});
 for(const [price,tone]of [[90.0000000001,''],[90,'loss'],[89.9999999999,'loss'],[80,'loss'],[79.9999999999,'loss'],[109.9999999999,''],[110,'gain'],[110.0000000001,'gain'],[100,'']])test('终稿盈亏±10淡底而非红灯 '+price,async()=>{
   const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:100,qty:5}}},prepareDocument(doc){qaQuote(doc,'AAA',price,1000);}}),r=b.rows.find(r=>r.sym==='AAA');
   assert.equal(b.pnlTone(price,100),tone);assert.equal(r.costLine.getAttribute('data-pnl')||'',tone);assert.equal(r.tr.className,'green');
@@ -2482,34 +2450,6 @@ for(const item of [{qty:5},{cost:0,qty:5},{cost:100,qty:0}])test('终稿未知�
   const b=await bootCash({local:{...copy(SEED),items:{AAA:item}},prepareDocument(doc){qaQuote(doc,'AAA',80,1000);}}),r=b.rows.find(r=>r.sym==='AAA');
   assert.equal(r.costLine.getAttribute('data-pnl'),null);assert.equal(r.tr.className,'green');
   if(item.qty===0)assert.equal(r.costLine.hidden,true);else assert.equal(r.costLine.hidden,false);
-});
-test('终稿移出持仓只保留加仓提示且不移表不造红',async()=>{
-  const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:200,qty:5}}},prepareDocument(doc){qaQuote(doc,'AAA',100,100);}}),r=b.rows.find(r=>r.sym==='AAA');
-  const parent=r.tr.parentNode;b.paint();assert.equal(r.tr.parentNode,parent);b.move('AAA','watch');
-  assert.equal(r.cap.hidden,false);assert.equal(r.cutCap.hidden,true);assert.equal(r.costLine.hidden,true);assert.equal(r.tr.className,'green');
-  assert.equal(qaPnlRows(b,'cut').some(li=>li.querySelector('.signal-member-symbol')?.textContent==='AAA'),false);
-  assert.equal(qaPnlRows(b,'add').some(li=>li.querySelector('.signal-member-symbol')?.textContent==='AAA'),true);
-});
-for(const level of ['red','yellow','green','gray'])test('终稿到价名单沿用个股基础灯 '+level,async()=>{
-  const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:125,qty:5}}},prepareDocument(doc){qaQuote(doc,'AAA',100,100).className=level;}}),r=b.rows.find(r=>r.sym==='AAA');
-  for(const kind of ['add','cut']){const li=qaPnlRows(b,kind).find(li=>li.querySelector('.signal-member-symbol')?.textContent==='AAA');assert.ok(li);assert.equal(li.className,'lamp-'+level);}
-  for(let i=0;i<4;i++)b.paint();assert.equal(r.tr.className,level);qaAssertNoAck(b);
-});
-for(const kind of ['cut','add'])test('统计空分类 '+kind+' 空→有→空保留标题骨架且重绘不复位',async()=>{
-  const empty={...copy(SEED),items:{AAA:{cost:100,qty:5}}};
-  const b=await boot({local:empty,prepareDocument(doc){qaQuote(doc,'AAA',100,1000);doc.querySelector('.pnl-count').setAttribute('data-pnl-count','');}});
-  b.respond(b.requests[0],meta(empty));await settle();
-  const extra=b.doc.querySelector('.pnl-extra'),details=extra.querySelector('details'),summary=extra.querySelector('summary'),chip=extra.querySelector('.pnl-chip');
-  const lists=new Map(['cut','add'].map(g=>[g,extra.querySelector('ul[data-g="'+g+'"]')]));
-  const r=b.rows.find(row=>row.sym==='AAA');details.open=true;
-  const checkGroups=active=>{for(const [g,ul]of lists){assert.equal(extra.querySelector('ul[data-g="'+g+'"]'),ul);assert.equal(ul.closest('.signal-member-block').hidden,g!==active);assert.equal(ul.querySelectorAll('li').length,g===active?1:0);}
-    assert.equal(details.open,true);assert.equal(extra.querySelector('summary'),summary);assert.equal(extra.querySelector('.pnl-chip'),chip);assert.equal(summary.querySelector('[data-pnl-count]').textContent,active?'1':'0');};
-  checkGroups('');
-  if(kind==='add')r.trig=100;else r.cut=100;
-  for(let i=0;i<4;i++){b.paint();checkGroups(kind);}
-  b.mergeCloud(empty);r.trig=1000;r.cut=1000;
-  for(let i=0;i<4;i++){b.paint();checkGroups('');}
-  assert.equal(b.requests.length,1);assert.equal(b.puts().length,0);qaAssertNoAck(b);await b.dispose();
 });
 // 2026-11-24 用户：盈亏达到 ±10% 门槛的，在仓位「盈亏明细」行上加红绿底色（盈绿 gain、亏红 loss），不再进统计。
 function qaFoldDoc(doc){const d=doc.createElement('div');d.innerHTML='<div id="piBody"><div class="pi-block"><div id="piWeights"></div></div><div id="piPnlBlock" hidden><details class="pi-fold" id="piPnlFold"><summary>盈亏明细</summary><div class="pi-plist" id="piPnlList"></div></details></div></div>';doc.body.appendChild(d);}
@@ -2567,50 +2507,10 @@ test('主表个股仓位比不含固收且随现金变化；盈亏明细仍按�
   assert.equal(b.requests.length,0);assert.equal(b.puts().length,0);
   await b.dispose();
 });
-test('到价没有内容时整栏不显示，有内容才出现（与其他指标一致）',async()=>{
-  const b=await bootCash();const extra=b.doc.querySelector('.pnl-extra');
-  b.paint();assert.equal(extra.hidden,true);
-  const r=b.rows.find(row=>row.sym==='AAA');r.trig=1000;b.paint();assert.equal(extra.hidden,true);
-  r.trig=100;b.paint();assert.equal(extra.hidden,false);
-  r.trig=1000;b.paint();assert.equal(extra.hidden,true);
-});
-test('终稿两组到价静态骨架重绘保留summary胶囊与展开状态',async()=>{
-  const b=await bootCash(),extra=b.doc.querySelector('.pnl-extra'),details=extra.querySelector('details'),chip=extra.querySelector('.pnl-chip');
-  assert.ok(chip,'必须保留summary静态胶囊，不以textContent删除');details.open=true;
-  for(let i=0;i<4;i++)b.paint();assert.equal(details.open,true);assert.equal(extra.querySelector('.pnl-chip'),chip);
-  for(const g of ['cut','add'])assert.equal(extra.querySelectorAll('ul[data-g="'+g+'"]').length,1);
-});
-test('统计到价名单个股所属组名只保留前两个字',async()=>{
-  const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:125,qty:5}}},prepareDocument(doc){
-    qaQuote(doc,'AAA',100,100);
-    // 夹具默认分组卡不带 grp-name 文本，补成真实页面结构，groupName() 才取得到组名。
-    const card=doc.querySelector('#group_positions');
-    card.className='group-card';
-    card.querySelector('summary .grp-name').textContent='长持仓';
-  }});
-  const li=qaPnlRows(b,'add')[0];
-  assert.ok(li,'加仓价名单里至少要有一条');
-  const span=li.querySelector('.signal-member-belong');
-  assert.ok(span,'名单里要有分组标识');
-  const txt=span.textContent;
-  assert.equal(txt,'（长持）');
-  assert.match(txt,/^（.{1,2}）$/);
-  assert.ok(!/长持仓|短持仓|IT · AI|可选消费|通信娱乐|公水电气|工航防建|必须消费|指数基/.test(txt),
-    '组名不能还是完整名: '+txt);
-  assert.ok(SOURCE.includes('name.slice(0, 2)'),'前端截断规则必须存在');
-  for(let i=0;i<4;i++)b.paint();
-  const after=qaPnlRows(b,'add')[0].querySelector('.signal-member-belong').textContent;
-  assert.equal(after,txt,'重绘不得还原完整组名');
-  await b.dispose();
-});
 for(const state of ['low','space','high','hit','bad'])test('终稿目标'+state+'不受成本淡底和价位重绘影响',async()=>{
   const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:125,qty:5}}},prepareDocument(doc){const tr=qaQuote(doc,'AAA',100,100);tr.querySelector('.tgs').innerHTML='<span class="lvtag tgt '+state+'"><span>+20%</span><span>120</span><span class="target-month" title="10月"><span class="target-sep">·</span>10月</span></span>';}});
   const tr=b.doc.getElementById('s-aaa'),target=tr.querySelector('.tgt'),parent=tr.parentNode;for(let i=0;i<4;i++)b.paint();
   assert.equal(target.className,'lvtag tgt '+state);assert.equal(tr.className,'green');assert.equal(tr.parentNode,parent);assert.equal(target.textContent,'+20%120·10月');
-});
-test('终稿每次动态绘制通过document发cost:painted并已完成名单更新',async()=>{
-  const b=await bootCash({local:{...copy(SEED),items:{AAA:{cost:125,qty:5}}},prepareDocument(doc){qaQuote(doc,'AAA',100,100);}});let n=0;
-  b.doc.addEventListener('cost:painted',()=>{n++;assert.equal(qaPnlRows(b,'add').length,1);qaAssertNoAck(b);});b.paint();assert.equal(n,1);
 });
 test('终稿生产成本源码无ACK、DEMO模拟或浮亏造红链路',()=>{
   assert.doesNotMatch(SOURCE,/\b(?:setAck|pruneAck|ackStatEntries|renderAckGray|LOSS_STAT|DEMO|injectDemo|injectLmtEarnings)\b|data-ack|ack-btn|cost-warn|ack_tombstones|ack_contexts|\.acks\b|r48-demo|data-r58-key/);
@@ -2901,26 +2801,6 @@ for(const [sym,hold,qty,cost] of [['AAA','long','1','2'],['SGOV','long','1','2']
 test('新增拒绝非法/重复/专属口径 '+[sym,hold,qty,cost].join('/'),async()=>{
   const b=await bootClear();assert.throws(()=>b.addPosition(sym,hold,qty,cost));assert.deepEqual(b.clearState().additions,{});assert.equal(b.puts().length,0);await b.dispose();
 });
-test('新增弹框选填备注/加仓价/减仓价/目标价：覆盖复制来的旧值、没填的保留、目标价0关闭达到且不写target_at',async()=>{
-  const b=await bootClear(),config=copy(CLEAR_CONFIG);config.technology.CCC={note:'旧备注',trigger:12,reduce:50,target:20,target_at:'2026-09'};
-  b.doc.querySelector('[data-cost-add]').click();const d=b.doc.querySelector('.cost-add-dialog');
-  for(const k of ['note','trigger','reduce','target'])assert.equal(d.querySelector('[data-add-'+k+']').value,'');
-  d.querySelector('[data-add-symbol]').value='ccc';d.querySelector('[data-add-qty]').value='3';d.querySelector('[data-add-cost]').value='11';
-  d.querySelector('[data-add-note]').value='新备注';d.querySelector('[data-add-trigger]').value='9.5';d.querySelector('[data-add-target]').value='0';
-  d.querySelector('[data-add-sector]').value='technology';d.querySelector('[data-add-confirm]').click();
-  // 2026-11-19 Demo：新增仓位必须带行业分类，sector 进 extra 一起提交
-  assert.equal(d.open,false);assert.deepEqual(b.clearState().additions.CCC.extra,{note:'新备注',trigger:9.5,target:0,sector:'technology'});
-  const put=await beginBatch(b,config),{next}=await finishBatch(b,put,config);
-  // 填了的覆盖（备注/加仓价/目标价），没填的减仓价保留；目标价0 → 删除 target_at
-  assert.deepEqual(next.positions.CCC,{note:'新备注',trigger:9.5,reduce:50,target:0,hold:'long',sector:'technology'});
-  await b.dispose();
-});
-test('新增弹框选填字段校验：备注超7字、减仓价<=0、目标价<0、非数字均拒绝，且不留草稿',async()=>{
-  for(const [note,trigger,reduce,target] of [['一二三四五六七八','','',''],['','abc','',''],['','','0',''],['','','-1',''],['','','','-1'],['','','','1e999']]){
-    const b=await bootClear();assert.throws(()=>b.addPosition('CCC','long','1','2',note,trigger,reduce,target));
-    assert.deepEqual(b.clearState().additions,{});assert.equal(b.puts().length,0);await b.dispose();
-  }
-});
 test('新增不填选填字段：草稿与事务记录里不出现extra（与旧行为完全一致）',async()=>{
   const b=await bootClear();b.addPosition('CCC','long','1','2','','','','');
   assert.equal('extra' in b.clearState().additions.CCC,false);await b.dispose();
@@ -3148,11 +3028,6 @@ test('混合块复核：零成本正数量计市值和日贡献，SGOV非持仓�
   assert.equal(b.doc.querySelector('.cb-bond .cb-amt').textContent,'$20');assert.match(b.doc.querySelector('.cost-contrib').textContent,/AAA/);assert.doesNotMatch(b.doc.querySelector('.cost-contrib').textContent,/SGOV/);
   assert.doesNotMatch(b.doc.getElementById('costMembers').textContent,/NaN|Infinity/);assert.equal(b.requests.length,0);
 });
-for(const [price,target,text,on] of [[100,103,'99.00',true],[100,103.0001,'103.00',false],[100,97,'103.01',true],[100,96.9999,'97.00',false],[123.45,127.1535,'127.15',true],[123.45,127.1536,'127.15',false],[123.45,119.7465,'119.75',true],[123.45,119.7464,'119.75',false]])for(const kind of ['add','cut'])test('混合块复核：现价与设置价使用原值非显示舍入 '+[kind,price,target,text],async()=>{
-  const b=await bootCash({prepareDocument(doc){const tr=qaQuote(doc,'AAA',price,target);tr.querySelector('.px-price').textContent=text;}}),r=b.rows.find(r=>r.sym==='AAA'),cap=kind==='add'?r.cap:r.cutCap;
-  assert.equal(r.price,price);assert.equal(r.mv,price*5);assert.equal(cap.getAttribute('data-near'),on?'1':'0');assert.equal(r.tr.querySelector('.px-price').textContent,text);
-  assert.equal(r.tr.className,'green');assert.equal(b.requests.length,0);assert.equal(b.store.writes.length,0);
-});
 test('混合块复核：缺失52周轨道仍计算持仓且重绘不拆分行情兄弟行',async()=>{
   const b=await bootCash({prepareDocument(doc){const rail=doc.getElementById('s-aaa').nextElementSibling;rail.innerHTML='<td class="range52-missing">52周数据待更新</td>';}}),r=b.rows.find(r=>r.sym==='AAA');
   const range=r.tr.nextElementSibling,parent=r.tr.parentNode;assert.equal(r.mv,500);assert.match(range.textContent,/数据待更新/);
@@ -3302,28 +3177,12 @@ test('清仓目的地使用独立横排容器且保留确认仅草稿',async()=>
   const n=b.requests.length;confirmMark(b,'focus');assert.equal(b.requests.length,n);await b.dispose();
 });
 
-test('加减仓价主表方向文案按设置价相对现价带符号',()=>{
-  // 2026-11-15：设置价高于现价写需+N%、低于写需-N%，跟 monitor_render.level_note() 同一套；
-  // 前端 paint 必须同文案，否则一次重绘就覆写回旧版。
-  assert.match(SOURCE,/signed = \(\(\(lv - r\.price\) \/ r\.price\) \* 100\)\.toFixed\(1\)/);
-  assert.match(SOURCE,/dir = signed\.charAt\(0\) === '-' && signed !== '-0\.0' \? '-' : '\+'/);
-  assert.match(SOURCE,/\+ ' · 需' \+ dir \+ mag \+ '%'/);
-  assert.doesNotMatch(SOURCE,/' · 需±'/);
-  assert.doesNotMatch(SOURCE,/\+ lv \+ ' · 距 ' \+/);
-  // 统计面板「盈亏到价」名单第二行仍是「距 价 · 差%」，本次不改这一条。
-  assert.match(SOURCE,/value: '距 ' \+ lv \+ ' · ' \+ d\.toFixed\(1\) \+ '%'/);
-});
-test('加减仓价重绘后仍按设置价方向带符号',async()=>{
-  // fixture：现价 100、加仓价 95（要跌 5%）、减仓价 104（要涨 4%），跑一次真实 paint。
-  const b=await boot();
-  b.paint();
-  const add=b.doc.querySelector('.lvtag.add .fsz'),cut=b.doc.querySelector('.lvtag.cut .fsz');
-  assert.ok(add&&cut,'fixture 必须带加减仓价 tag');
-  assert.equal(add.textContent,'加仓价 95 · 需-5.0%');
-  assert.equal(cut.textContent,'减仓价 104 · 需+4.0%');
-  await b.dispose();
-});
 
+
+// 2026-11-27：加减仓价功能整体删除，统计「到价」分组只留空壳，下面守门防止死灰复燃。
+test('生产源码不再含加减仓价链路（2026-11-27）',()=>{
+  assert.doesNotMatch(SOURCE,/加仓价|减仓价|data-near|lvtag\.add|lvtag\.cut|nearPrice/);
+});
 
 // ---- 2026-11-19 自动记账：成交先进草稿，点「保存并上传」成功后才写进 data 分支 trade-ledger.json，并自动重算累计。
 const TRADE_SEED={...SEED,trade:{total:100,by_year:{'2026':100},cleared_by_year:{'2026':2},

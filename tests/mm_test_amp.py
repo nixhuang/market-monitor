@@ -55,12 +55,12 @@ check('<div class="statusrow flagrow">' not in page, "旧的独立第五排已�
 _cost_js = (Path(ROOT) / 'cost_panel.js').read_text(encoding='utf-8')
 check("querySelector('.sync-stack')" in _cost_js and 'host.appendChild(syncMirror)' in _cost_js,
       "仓位同步镜像挂到编辑按钮右侧状态栈的下排")
-# 「设置」与「返回看板」同在页底 .acts 一排，顺序：返回看板 → 设置（2026-10-29）
+# 「设置」与「返回顶部」同在页底 .acts 一排，顺序：返回顶部 → 设置（文案 2026-11-26 改）
 _acts = re.search(r'<div class="acts">(.*?)</div>', page, re.S)
 check(bool(_acts) and 'id="btnReturnBoard"' in _acts[1] and '>设置</a>' in _acts[1]
       and './edit.html' in _acts[1]
       and _acts[1].index('btnReturnBoard') < _acts[1].index('./edit.html'),
-      "页底一排：「返回看板」与「设置」同排且「设置」指向 edit.html")
+      "页底一排：「返回顶部」与「设置」同排且「设置」指向 edit.html")
 styles = ''.join(re.findall(r'<style>(.*?)</style>', page, re.S))
 check(monitor.PAGE_CSS == page_assets.PAGE_CSS and '.statusrow{' in page_assets.PAGE_CSS
       and strip_css_comments(page_assets.PAGE_CSS.removesuffix(page_assets.RULES_CSS)) in styles

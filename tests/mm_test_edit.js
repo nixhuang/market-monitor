@@ -142,8 +142,8 @@ async function runDraftRecovery(){
   const editSetting=(key,value)=>{els['set_'+key].value=value;els['set_'+key].oninput();};
   const bodyValue=()=>JSON.parse(Buffer.from(requests.at(-1).body.content,'base64').toString('utf8'));
 
-  for(const field of ['trigger','reduce','target']){
-    for(const raw of ['  bad" <&  ','Infinity','1e309',...(field==='trigger'?[]:field==='target'?['-1']:['0','-1'])]){
+  for(const field of ['target']){
+    for(const raw of ['  bad" <&  ','Infinity','1e309','-1']){
       const before=T.configText(),count=requests.length;
       edit('positions','AAPL',field,raw);T.render();
       check(input('positions','AAPL',field).value===raw&&input('positions','AAPL',field)['aria-invalid']==='true',field+' 无效原文跨渲染保留');
@@ -154,7 +154,7 @@ async function runDraftRecovery(){
       edit('positions','AAPL',field,'100');
     }
     edit('positions','AAPL',field,'');
-    check(!(field in T.data.positions.AAPL)&&(field!=='target'||!('target_at' in T.data.positions.AAPL)),field+' 留空可清除错误及旧值');
+    check(!(field in T.data.positions.AAPL)&&!('target_at' in T.data.positions.AAPL),field+' 留空可清除错误及旧值');
     edit('positions','AAPL',field,'100');
   }
   // 目标价填 0＝关闭「达到」报灯：合法、可保存、保留数字 0；清空恢复
@@ -163,26 +163,16 @@ async function runDraftRecovery(){
   edit('positions','AAPL','target','');
   check(!('target' in T.data.positions.AAPL),'目标价清空恢复报灯');
   edit('positions','AAPL','target','100');
-  T.pageState.technology=1;T.render();edit('technology','S055','trigger','abc');
-  T.pageState.technology=0;T.render();els.fold_technology.open=false;
-  const beforeHidden=requests.length;await saveList();
-  check(requests.length===beforeHidden&&T.pageState.technology===1&&els.fold_technology.open&&
-    doc.activeElement===input('technology','S055','trigger')&&doc.activeElement.value==='abc','非当前分页错误也能阻断并准确翻页定位');
-  T.moveSymbol('technology','positions','S055');
-  check(!!T.data.technology.S055&&!T.data.positions.S055&&input('technology','S055','trigger').value==='abc','移动不会丢弃无效输入');
-  edit('technology','S055','trigger','');
-  edit('positions','AAPL','reduce','bad');
-  const beforeManual=copies.length;T.setToken('');await saveList();await els.btnCopy.onclick();
-  check(copies.length===beforeManual,'手动导出与复制入口同样阻断无效草稿');
-  T.setToken('github_pat_offline_fixture');edit('positions','AAPL','reduce','100');
-  await saveList();check(requests.at(-1).method==='PUT'&&bodyValue().positions.AAPL.reduce===100,'修正全部草稿后才允许提交新值');
+  // 加减仓价输入列已整体删除：分页定位与手动导出的无效草稿用例不再适用，
+  // 下面「提交期间新增无效输入」继续用目标价覆盖同一条流程。
+  T.setToken('github_pat_offline_fixture');
   let resolveWrite;
   global.fetch=()=>new Promise(resolve=>{resolveWrite=resolve;});
-  const inFlight=saveList();edit('positions','AAPL','reduce','bad');
+  const inFlight=saveList();edit('positions','AAPL','target','bad');
   resolveWrite(response({content:{sha:'d'.repeat(40)},commit:{sha:'e'.repeat(40)}}));await inFlight;
-  check(els.dirty.textContent.includes('未保存')&&input('positions','AAPL','reduce').value==='bad','提交期间新增的无效输入不能被旧快照回执标为已保存');
+  check(els.dirty.textContent.includes('未保存')&&input('positions','AAPL','target').value==='bad','提交期间新增的无效输入不能被旧快照回执标为已保存');
   global.fetch=mockFetch;
-  edit('positions','AAPL','reduce','');
+  edit('positions','AAPL','target','');
 
   // 清单409：取消、读取失败、确认合并、显式重试和二次冲突。
   holdings=clone(JSON.parse(T.configText()));await T.load();await new Promise(resolve=>setImmediate(resolve));
@@ -259,7 +249,7 @@ if(process.argv.includes('--layout-fixture')){
 // 独立固定历史默认值，不能用生成器自身的值充当期望值而漏掉默认参数漂移。
 const expectedDefaults = {
   boll_n:20,boll_k:2,boll_near_pct:0.5,boll_near_band_pct:15,chg_red:4,chg_yellow:2,
-  rsi_high:70,rsi_low1:30,rsi_low2:33,rsi_low:35,near_52w_low_pct:1,trigger_gap_pct:5,reduce_gap_pct:3,
+  rsi_high:70,rsi_low1:30,rsi_low2:33,rsi_low:35,near_52w_low_pct:1,
   target_space_pct:40,target_high_space_pct:90,target_gap_pct:3,vol_ratio:1.5,vol_ratio_red:3,vol_ratio_z:2,vol_ratio_red_z:3.6,
   ma_short:50,ma_long:200,hy_green:350,hy_red:400,
   vix_green:20,vix_yellow:30,vix_red:40,use_realtime:1,dca_every:0,dca_start:'',signal_single_open:1,group_single_open:0,
@@ -267,9 +257,9 @@ const expectedDefaults = {
 check(Object.keys(T.SET_DEFS).length===Object.keys(expectedDefaults).length&&
   Object.entries(expectedDefaults).every(([key,value])=>T.SET_DEFS[key]===value), '共用schema仅更新目标空间40／90，保留全部非相关默认值');
 T.renderSettings();
-const targetMigrated=T.normalizeSettings({target_space_pct:50,trigger_gap_pct:8});
+const targetMigrated=T.normalizeSettings({target_space_pct:50,chg_red:8});
 check(targetMigrated.values.target_space_pct===40&&targetMigrated.values.target_high_space_pct===90&&
-  targetMigrated.values.trigger_gap_pct===8&&targetMigrated.warnings.length===0,
+  targetMigrated.values.chg_red===8&&targetMigrated.warnings.length===0,
   '旧空间50静默退役为40／90，不产生维护警告且保留其它阈值');
 check(T.normalizeSettings({target_space_pct:50.0,target_high_space_pct:90}).warnings.length===0,
   '旧50与已固定90配置兼容归一化');
@@ -279,8 +269,9 @@ for(const [key,value] of [['target_space_pct',29],['target_space_pct',70],['targ
 }
 const migrated=T.normalizeSettings({fund_enable:1,fund_om_drop:7,fund_unknown:true,trigger_gap_pct:8,reduce_gap_pct:2,signal_single_open:0});
 check(!Object.keys(migrated.values).some(k=>k.startsWith('fund_'))&&migrated.warnings.length===0&&
-  migrated.values.trigger_gap_pct===8&&migrated.values.reduce_gap_pct===2&&migrated.values.signal_single_open===0,
-  '读取旧fund设置静默剔除、不产生维护警告且保留技术与交互设置');
+  !('trigger_gap_pct' in migrated.values)&&!('reduce_gap_pct' in migrated.values)&&
+  migrated.values.chg_red===T.SET_DEFS.chg_red&&migrated.values.signal_single_open===0,
+  '读取旧fund／加减仓价设置静默剔除、不产生维护警告且保留技术与交互设置');
 const removedIds=['effectiveRuleText','ruleDetails','sourceDetails','targetSpaceNote',
   'appliedCard','appliedBrief','appliedState','dataTime','detailCard','runSummary'];
 check(removedIds.every(id=>doc.getElementById(id)===null&&!src.includes(id)),
@@ -404,7 +395,7 @@ check(src.includes('.edit-group .stock-head,.edit-group .stock-row{display:grid;
 check(src.includes('.edit-group .stock-row>.sym{width:auto;min-width:0;padding:0;border:0;border-radius:0;background:none;'),
   '代码框不画占宽的胶囊框（现在是可直接改的输入框）');
 for(const kind of groupKeys){
-  const expectedPrices=kind==='positions'?['trigger','reduce','target']:kind==='focus'?['trigger','target']:['trigger'];
+  const expectedPrices=kind==='positions'||kind==='focus'?['target']:[];
   const labels={trigger:'加仓价',reduce:'减仓价',target:'目标价',cost:'成本价'};
   const html=els['list_'+kind]._html,rows=els['list_'+kind].querySelectorAll('.row');
   if(!rows.length)continue;
@@ -529,7 +520,8 @@ check(els['list_'+unsafeKey].innerHTML.includes('data-k="offline&quot; data-inje
   '行分组、代码、备注、价格属性均不能注入HTML或事件属性');
 const unsafeRow=els['list_'+unsafeKey].querySelectorAll('.row')[0];
 check(unsafeRow.querySelector('[data-f="note"]').value===unsafeText&&
-  unsafeRow.querySelector('[data-f="trigger"]').value==='" onfocus="bad()',
+  unsafeRow.querySelector('[data-f="sym"]').value==='A&B<CODE>'&&
+  unsafeRow.dataset.s==='A&B<CODE>',
   'DOM桩保留属性内的大于号、引号和实体，不截断控件或遗漏后续字段');
 delete T.data[unsafeKey];T.initGroups(baseGroups);
 
@@ -604,8 +596,8 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
       check(T.settingsError().includes(key), key+' 拒绝非法值 '+JSON.stringify(bad));
     }
   }
-  check(src.includes('短均线（交易日，0关闭）')&&src.includes('长均线（交易日，0关闭）')&&
-    src.includes('min="0" max="250"')&&!src.includes('填0关闭对应均线警示'), '均线用简短关闭标签与输入约束替代规则说明');
+  check(src.includes('均线：200 日（固定，不设短均线）')&&src.includes('id="set_ma_short" type="hidden"')&&
+    src.includes('id="set_ma_long" type="hidden"')&&!src.includes('填0关闭对应均线警示'), '均线固定200日，设置页不再留可编辑周期');
   T.SET.ma_short=50;T.SET.ma_long=200;T.renderSettings();
   els.set_boll_n.value='0';
   check(T.settingsError().includes('boll_n'), '布林周期零被阻止');
@@ -617,7 +609,7 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   check(T.settingsError().includes('定投起点日'), '虚构日期不能保存');
   els.set_dca_start.value='';T.renderSettings();
 
-  // ---- 减仓价：只有持仓分组有这一栏 ----
+  // ---- 加减仓价功能已整体删除 ----
   persisted={positions:{AAPL:{note:'苹果',trigger:80,reduce:200},MSFT:{note:'微软',reduce:300}},
     focus:{ZS:{note:'Zscaler',reduce:50}},technology:{AMD:{note:'超威',reduce:90}}};
   await T.load();
@@ -625,11 +617,11 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   check(!gh.includes('newReduce_')&&!gh.includes('class="add row"')&&!/id="newSym_/.test(gh), '分组里不再有逐组新增表单');
   check(!!els.newSym&&!!els.newNote&&!!els.newMove&&!!els.btnAddSym&&src.includes('<h2>新增股票</h2>'), '页面只有一个统一新增入口');
   const lp=els.list_positions.innerHTML;
-  check(lp.includes('data-f="reduce"')&&lp.includes('value="200"')&&lp.includes('value="300"'), '持仓每行显示已存的减仓价');
+  check(!lp.includes('data-f="reduce"')&&!lp.includes('data-f="trigger"')&&!lp.includes('value="300"'), '持仓每行不再显示加减仓价');
   check(!lp.includes('<select class="rdir"')&&!lp.includes('reduce_dir'), '持仓每行没有方向下拉');
   check(!els.list_focus.innerHTML.includes('data-f="reduce"')&&!els.list_technology.innerHTML.includes('data-f="reduce"'), '其他分组每行没有减仓价');
   let cfg2=JSON.parse(T.configText());
-  check(cfg2.positions.AAPL.reduce===200&&!('reduce_dir' in cfg2.positions.AAPL)&&cfg2.positions.AAPL.trigger===80&&cfg2.positions.MSFT.reduce===300, '保存内容保留减仓价和加仓价');
+  check(cfg2.positions.AAPL.reduce===200&&!('reduce_dir' in cfg2.positions.AAPL)&&cfg2.positions.AAPL.trigger===80&&cfg2.positions.MSFT.reduce===300, '旧清单里带的加减仓价残值仍原样保留，不擅自丢数据');
   // 2026-11-20：设置页新增入口不再提供长/短持仓；新持仓股一律在首页「编辑」里加。
   const newOpts=els.newMove.innerHTML;
   check(!newOpts.includes('positions:long')&&!newOpts.includes('positions:short')
@@ -652,15 +644,11 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   doc.getElementById('newSym').value='AMZN';doc.getElementById('newNote').value='亚马逊';doc.getElementById('newMove').value='';
   T.addSymbol();
   check(!('AMZN' in JSON.parse(T.configText()).focus), '未选分组时拒绝添加');
-  T.data.positions.AMZN={note:'亚马逊',reduce:95.5,hold:'short'};T.render();
+  T.data.positions.AMZN={note:'亚马逊',hold:'short'};T.render();
   T.moveSymbol('positions','focus','AMZN');
   cfg2=JSON.parse(T.configText());
   check(cfg2.focus.AMZN&&!cfg2.positions.AMZN&&!('reduce' in cfg2.focus.AMZN)&&!('reduce_dir' in cfg2.focus.AMZN), '移出持仓时清掉减仓价，避免留下不监测的残值');
-  check(src.includes('id="set_reduce_gap_pct"'), '规则区有减仓价 ±x% 设置');
-  T.SET.reduce_gap_pct=3;T.renderSettings();
-  check(Number(els.set_reduce_gap_pct.value)===3&&T.settingsError()==='', '减仓价 ±x% 默认 3% 且通过校验');
-  els.set_reduce_gap_pct.value='101';check(T.settingsError().includes('reduce_gap_pct'), '减仓价 ±x% 超过 100% 被拒绝');
-  els.set_reduce_gap_pct.value='3';T.renderSettings();
+  check(!src.includes('id="set_reduce_gap_pct"')&&!src.includes('id="set_trigger_gap_pct"'), '规则区不再有加减仓价设置');
 
   // ---- 目标价：持仓和重点关注都有这一栏，其他分组没有 ----
   persisted={positions:{AAPL:{note:'苹果',target:350,target_at:'2026-09'}},focus:{ZS:{note:'Zscaler',target:250.5,target_at:'2026-10'}},
@@ -710,9 +698,9 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   let uq=JSON.parse(T.configText());
   check(Object.keys(uq.positions).join()==='AAPL'&&!uq.focus.AAPL&&!uq.technology.AAPL&&!uq.technology.ZS&&uq.focus.ZS&&uq.technology.AMD,
     '载入时同一代码只保留最高优先级（持仓>重点>其他）那一份，重复项被移除');
-  check(uq.positions.AAPL.trigger===325&&uq.positions.AAPL.target===400&&uq.positions.AAPL.target_at==='2026-10'&&uq.positions.AAPL.cost===325.03&&uq.positions.AAPL.hold==='long',
-    '被移除重复项里胜出者缺的加仓价/目标价并入，已有成本与长/短不被覆盖');
-  check(uq.focus.ZS.trigger===230, '重点与其他分组重复：缺的加仓价并入保留的重点那份');
+  check(uq.positions.AAPL.target===400&&uq.positions.AAPL.target_at==='2026-10'&&uq.positions.AAPL.cost===325.03&&uq.positions.AAPL.hold==='long',
+    '被移除重复项里胜出者缺的目标价并入，已有成本与长/短不被覆盖');
+  check(uq.focus.ZS&&!uq.technology.ZS, '重点与其他分组重复：保留优先级最高的重点那份');
   check(els.dirty.textContent.includes('未保存'), '载入时合并过重复项，提示有未保存改动');
   check(!els.list_positions.innerHTML.includes('data-f="cost"')&&!els.list_positions.innerHTML.includes('成本价'), '设置页持仓不再有成本价输入或列');
   check(JSON.parse(T.configText()).positions.AAPL.cost===325.03, '不显示成本价，但保存时已有成本原样保留');
@@ -720,12 +708,12 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   check(!JSON.parse(T.configText()).technology.AAPL&&els.msg.textContent.includes('已在「持仓」'), '新增代码已存在于别的分组：拒绝复制，提示用分组下拉转移');
   T.moveSymbol('positions','focus','AAPL');
   uq=JSON.parse(T.configText());
-  check(!uq.positions.AAPL&&uq.focus.AAPL&&uq.focus.AAPL.trigger===325&&uq.focus.AAPL.target===400&&uq.focus.AAPL.note==='苹果',
+  check(!uq.positions.AAPL&&uq.focus.AAPL&&uq.focus.AAPL.target===400&&uq.focus.AAPL.note==='苹果',
     '从持仓转到重点：整份记录带着已有信息转移，不是复制');
   T.moveSymbol('focus','positions:short','AAPL');
   uq=JSON.parse(T.configText());
-  check(uq.positions.AAPL&&uq.positions.AAPL.hold==='short'&&uq.positions.AAPL.trigger===325&&!uq.focus.AAPL,
-    '从重点转回持仓（短持仓）：加仓价等随之带回，重点里不留副本');
+  check(uq.positions.AAPL&&uq.positions.AAPL.hold==='short'&&uq.positions.AAPL.target===400&&!uq.focus.AAPL,
+    '从重点转回持仓（短持仓）：目标价等随之带回，重点里不留副本');
 
   // 默认值灰字：每个设置框左侧标出默认数值，开关项标开/关
   {

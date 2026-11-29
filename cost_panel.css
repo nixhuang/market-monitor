@@ -185,7 +185,11 @@
   cursor: pointer;
 }
 .cost-acts .primary { border-color: var(--head-blue-on); color: var(--head-blue-on); }
-#costCancel { order: 1; }
+/* 2026-11-26 用户：编辑面板「取消」（保存并上传左边）底色/外框与设置页「恢复清单」一致——
+   设置页 button 基础样式是 background:#232833 + border:1px solid #333a47 + 圆角 8px，
+   hover 变 #2b303c。只有这一颗改，弹框里的取消和「保存并上传」保持原样。 */
+#costCancel { order: 1; background: #232833; border-color: #333a47; border-radius: 8px; }
+#costCancel:hover { background: #2b303c; }
 #costSave { order: 2; }
 #costFoot { order: 3; }
 #costFoot .cost-bar, #costFoot .cost-footrow { display: none; }
@@ -547,7 +551,7 @@
 /* 2026-11-26 用户定稿：新增仓位弹窗 4 行——
    ① 代码＋长短持仓同一排（不写「持仓」二字，代码框 72px ≈ 5 个大写字母）；
    ② 成本价／股数两列，③ 备注／分类两列，两行标签同为 48px 让控件左缘对齐；
-   ④ 加仓价／减仓价／目标价三列，标签在上、输入框在下。
+   ④ 目标价一列，标签在上、输入框在下。
    弹窗与 BUY/SELL 一样居中，超高时框内滚动，底部按钮不会被输入法吃掉。 */
 #costManage .cost-add-dialog { padding: 12px 14px; max-height: calc(100dvh - 16px); overflow-y: auto; }
 #costManage .cost-add-dialog h3 { margin: 0 0 10px; }
@@ -574,10 +578,10 @@
 #costManage .cost-add-dialog .add-duo.add-note-row > label:last-child > span { flex: 0 0 32px; }
 #costManage .cost-add-dialog .add-duo.add-note-row select { flex: 0 0 96px; width: 96px; }
 /* 三列行：标签在上、输入框在下，每列约 105px，三个字的标签放得下。 */
-#costManage .cost-add-dialog .add-trio { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0 8px; margin: 0 0 8px; }
-#costManage .cost-add-dialog .add-trio > label { display: block; min-width: 0; margin: 0; }
-#costManage .cost-add-dialog .add-trio > label > span { display: block; margin: 0 0 2px; font-size: 13px; color: var(--dim); }
-#costManage .cost-add-dialog .add-trio input { width: 100%; }
+#costManage .cost-add-dialog .add-solo { display: grid; grid-template-columns: minmax(0,1fr); margin: 0 0 8px; }
+#costManage .cost-add-dialog .add-solo > label { display: block; min-width: 0; margin: 0; }
+#costManage .cost-add-dialog .add-solo > label > span { display: block; margin: 0 0 2px; font-size: 13px; color: var(--dim); }
+#costManage .cost-add-dialog .add-solo input { width: 100%; }
 #costManage .cost-add-dialog > p { margin: 5px 0; }
 #costManage .cost-add-dialog > .cost-acts { margin: 6px 0 0; }
 #costManage .cost-add-dialog select.add-must { border-color: var(--lamp-red); }

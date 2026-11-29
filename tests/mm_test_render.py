@@ -120,15 +120,19 @@ check('--collapse-bg:var(--signal-collapse)' in re.search(r'#signalCounts\{([^}]
 # 空盈亏分组SSR即隐藏；长线共用统计标题选择器，不能局限于盈亏区。
 _pnl_blocks = re.findall(r'<div class="signal-member-block" hidden><h5>([^<]+)</h5>'
                          r'<ul class="signal-member-list" data-g="([^"]+)"></ul></div>', html)
-check(_pnl_blocks == [('减仓价', 'cut'), ('加仓价', 'add')],
-      '到价两组（减仓价、加仓价）保留静态骨架但空分类初始不显示标题；浮盈浮亏不在统计里')
+check(not any(label in ('减仓价', '加仓价') for label, _ in _pnl_blocks)
+      and 'class="signal-extra-row pnl-extra"' in html
+      and '<span class="pnl-chip">到价</span>' in html,
+      '加减仓价子名单已删除；统计「到价」分组保留空壳，浮盈浮亏不在统计里')
 _stat_heading = re.search(r'#signalCounts \.signal-member-block h5\{([^}]+)\}', monitor.PAGE_CSS)[1]
-_stat_line = re.search(r'#signalCounts \.signal-member-block h5::after\{([^}]+)\}', monitor.PAGE_CSS)[1]
-check('display:flex' in _stat_heading and 'align-items:center' in _stat_heading
-      and all(v in _stat_line for v in ('content:""', 'flex:1 1 auto', 'height:1px', 'margin-left:8px',
-                                       'background:var(--stat-rule-soft,#3a4356)'))
-      and '--stat-rule-soft:#3a4356' in monitor.PAGE_CSS,
-      '全部统计分组标题恢复终稿右侧1px长线，颜色仅定义于统一色板')
+# 2026-11-26 用户：清单条目多时「文字＋右侧淡长线」看不清分组，改成整行淡底横条＋文字居中，横线整条删除。
+check(all(v in _stat_heading for v in ('text-align:center', 'padding:2px 8px', 'border-radius:5px',
+                                       'background:var(--stat-group-bg,rgba(143,184,240,.12))'))
+      and 'display:flex' not in _stat_heading
+      and '#signalCounts .signal-member-block h5::after' not in monitor.PAGE_CSS
+      and '--stat-rule-soft' not in monitor.PAGE_CSS
+      and '--stat-group-bg:rgba(143,184,240,.12);' in monitor.PAGE_CSS,
+      '全部统计分组标题改为居中淡底横条、右侧长线与旧色板变量一并删除')
 
 # 规则样式只输出一次，且仍在仓位CSS后保持最终覆盖优先级。
 check(html.count(strip_css_comments(monitor.RULES_CSS)) == 1, "规则CSS整块只输出一份")
@@ -1176,8 +1180,8 @@ for _kind, _signals, _marks, _expected in (
         ('boll_rsi', ['跌破布林下轨▼（盘中触及 66.33）', '连续第4日贴近下轨（其中2日穿越）',
                       'RSI 1条 ↓超卖（≤30）'], [],
          '盘中跌破布林下轨▼后收回，连续第4日贴近下轨（其中2日穿越） · RSI 1条 ↓超卖'),
-        ('ma', ['日内触及120日均线 ±1%区间'], [('ma_band', 'yellow')], '触及长均线 ±1%区间'),
-        ('ma', ['上穿60日弱均线'], [('ma_cross', 'yellow')], '上穿短均线'),
+        ('ma', ['日内触及120日均线 ±1%区间'], [('ma_band', 'yellow')], '进120均线带'),
+        ('ma', ['上穿60日弱均线'], [('ma_cross', 'yellow')], '上穿60均线'),
         ('chg', ['异动 -21.9%'], [('chg', 'red')], '异动 -21.9%'),
         ('rsi', ['RSI 1条 ↓超卖（≤30）'], [], 'RSI 1条 ↓超卖')):
     _copy_row = item('DIRECTFACT', 'technology', 'green')
@@ -1230,7 +1234,8 @@ check(_signal_pairs(_order_sig) == {('chg', 'red'), ('ma', 'yellow'),
           ('rsi', 'gray'), ('', '')}
       and '量比 2.8x' not in _order_sig
       and 'signal-dot' not in _order_body
-      and 'class="lvtag add signal-item" data-lv="90" data-near="0"' in _order_sig
+      and 'lvtag add' not in _order_sig and 'lvtag cut' not in _order_sig
+      and 'data-near=' not in _order_sig
       and _order_sig.count('data-signal-kind="ma"') == 1
       and 'data-signal-role=' not in _order_sig,
       '全页零圆点，其余描述稳定排序且均线合并一次级别（振幅已删除，不再有主次角色）')
@@ -1243,10 +1248,11 @@ _order_stats = _order_page.split('id="signalCounts"', 1)[1].split('id="macroCard
 _order_filter = _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _order_page)[1]))['ma']['members'][0]['d'][0]['t']
 for _label, _output in (('主表描述', _order_sig), ('统计区', _order_stats),
                        ('交集详情', _order_filter), ('均线图标', monitor._member_icons(_order_member, 'ma', 'yellow'))):
-    check('短均线' in _output and '长均线' in _output
+    check('60均线' in _output and '120均线' in _output
           and not re.search(r'\d+日(?:弱)?均线', _output), _label + '采用事实配置短长名称而非当前反置配置或数字')
-check('现价在长均线上方' in _order_stats and '现价在长均线上方' in _order_filter,
-      '均线触及与穿越共存时保留同事实长线现价侧文字')
+check('进120均线带，在上方' in _order_stats and '进120均线带，在上方' in _order_filter
+      and '现价在120均线上方' not in _order_stats,
+      '均线触及与穿越共存时保留同事实长线现价侧文字（新组名）')
 _order_filter_data = _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _order_page)[1]))
 check(_order_filter_data['chg']['members'][0]['d'][0]['l'] == 'red'
       and _order_filter_data['ma']['members'][0]['d'][0]['l'] == 'yellow'
@@ -1544,7 +1550,7 @@ _projection_sig = re.search(r'<td class="sig">(.*?)</td>', _projection_stock, re
 check(_signal_text(_projection_sig) ==
       '跌破布林下轨▼，下轨外，第4日贴近下轨（2日穿越） · RSI 3条 ↓超卖 / '
       '触及52周新低（距低点 +2.6%）（低点价：1,230.13） / '
-      '触及长均线 ±1%区间（均线价：1,234.57）',
+      '进120均线带，在上方（均线价：1,234.57）',
       '完整主表仅投影阈值、触及价、下轨状态、真实均线价与52周低点')
 check(_signal_pairs(_projection_sig) ==
       {('boll_rsi', 'red'), ('low52', 'red'), ('ma', 'yellow')}
@@ -1593,7 +1599,7 @@ for _projection_values, _projection_ma_label in (({'120': 1234.567}, '1,234.57')
     _projection_control = dict(_projection_row, ma_values=_projection_values,
         signals=[_projection_row['signals'][3]], signal_marks=[('ma_band', 'yellow')])
     check(_signal_text(monitor._signals_html(_projection_control)) ==
-          '触及长均线 ±1%区间（均线价：' + _projection_ma_label + '）',
+          '进120均线带，在上方（均线价：' + _projection_ma_label + '）',
           repr(_projection_values) + '主表均线用真实值，缺失/0/NaN留—且不从现价或偏离反推')
 check(not hasattr(monitor, '_main_description_text'), '主表投影helper不新增monitor导出')
 
@@ -2048,8 +2054,8 @@ const deadline = setTimeout(() => {
         const headings=[...card.querySelectorAll('.signal-member-block h5')].map(h=>{
           const s=getComputedStyle(h),line=getComputedStyle(h,'::after');
           return {title:h.textContent,filter:!!h.closest('.signal-filter'),pnl:!!h.closest('.pnl-extra'),
-            display:s.display,align:s.alignItems,content:line.content,height:line.height,width:parseFloat(line.width),
-            gap:line.marginLeft,color:line.backgroundColor,headWidth:h.getBoundingClientRect().width};
+            display:s.display,align:s.textAlign,bg:s.backgroundColor,content:line.content,
+            headWidth:h.getBoundingClientRect().width};
         });
         hidden.forEach(([el,value])=>el.hidden=value);opened.forEach(([el,value])=>el.open=value);
         buttons.forEach((b,i)=>pressed[i]===null?b.removeAttribute('aria-pressed'):b.setAttribute('aria-pressed',pressed[i]));
@@ -2058,9 +2064,9 @@ const deadline = setTimeout(() => {
       })()`);
       assertions.push({ok:statLines.empty.length===2&&statLines.empty.every(b=>b.hidden&&b.display==='none'&&b.count===0)
         &&statLines.pair&&statLines.headings.some(h=>h.filter)&&statLines.headings.filter(h=>h.pnl).length===2
-        &&statLines.headings.some(h=>!h.filter&&!h.pnl)&&statLines.headings.every(h=>h.display==='flex'&&h.align==='center'
-          &&h.content==='""'&&h.height==='1px'&&h.width>0&&h.width<h.headWidth&&h.gap==='8px'&&h.color==='rgb(58, 67, 86)'),
-        name:width+'px统计空到价分类（减仓价、加仓价两块，2026-11-24 起浮盈浮亏已不在统计）不占位，静态名单及真实多选交集标题均有右侧淡长线',actual:statLines});
+        &&statLines.headings.some(h=>!h.filter&&!h.pnl)&&statLines.headings.every(h=>h.display==='block'&&h.align==='center'
+          &&h.bg==='rgba(143, 184, 240, 0.12)'&&h.content==='none'&&h.headWidth>0),
+        name:width+'px统计空到价分类（减仓价、加仓价两块，2026-11-24 起浮盈浮亏已不在统计）不占位，静态名单及真实多选交集标题均为居中淡底横条、无右侧长线',actual:statLines});
       await evaluate(`document.querySelectorAll('details.group-card,details.quiet-list').forEach(el => el.open = true)`);
       await settled();
       const actual = await evaluate(`(() => {
@@ -2218,10 +2224,13 @@ const deadline = setTimeout(() => {
         });
         return {sub:font(sub),rule:font(rule),dca:font(dca),states,overflow:document.documentElement.scrollWidth>innerWidth+1};
       })()`);
-      assertions.push({ok:header.sub===(width<=600?'14.5px':'13.5px') && header.sub===header.rule
+      // 2026-11-26 用户：手机抬头「数据时间…」「成功 ·…」两句单独加大到 15px（电脑仍 13.5px）；
+      // 规则/仓位同步两排保持原字号，不再与抬头同号。断言跟着分成两档口径。
+      assertions.push({ok:header.sub===(width<=600?'15px':'13.5px')
+        && header.rule===(width<=600?'14.5px':'13.5px')
         && header.states.every(s=>s.font===header.rule && s.mirrorFont===header.rule && !s.overflow)
         && header.dca===(width<=600?'16px':'14px') && !header.overflow,
-        name:width+'px数据时间/只读/同步与规则同字号、定投在统计标题栏（与「总 N」同字号）且无横向溢出',actual:header});
+        name:width+'px手机抬头两句15px、规则/仓位同步两排原字号、定投在统计标题栏且无横向溢出',actual:header});
       const before = await evaluate(`(() => {
         const link=document.querySelector('a.signal-member-jump[href="#s-thigh"]');
         if(!link) throw Error('missing synthetic stock jump');
@@ -2347,7 +2356,7 @@ const deadline = setTimeout(() => {
       await evaluate(`document.querySelector('.signal-filter-toggle[data-kind="ma"]').click()`);
       const triple=await evaluate(`(()=>{const kinds=[...document.querySelectorAll('.signal-filter-toggle[aria-pressed="true"]')].map(b=>b.dataset.kind);const r=kinds.length>=2?intersectSignals(signalFilterData(),kinds):{members:[]};return {kinds,symbols:(r.members||[]).map(m=>m.s),text:document.getElementById('signalFilterResult').textContent};})()`);
       assertions.push({ok:triple.kinds.length===3&&['target_purple','earnings_week','ma'].every(k=>triple.kinds.includes(k))
-        &&triple.symbols.length===2&&triple.text.includes('同时满足'),name:width+'px紫灯财报和技术条件三选交集保持',actual:triple});
+        &&triple.symbols.length===2&&triple.text.includes('已选：')&&!triple.text.includes('同时满足：'),name:width+'px紫灯财报和技术条件三选交集保持',actual:triple});
     }
     const timeTree=await cdp('Page.getFrameTree');
     await cdp('Page.setDocumentContent',{frameId:timeTree.frameTree.frame.id,html:syntheticPage(input.timePage)});
