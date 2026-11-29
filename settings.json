@@ -7,8 +7,6 @@
   "rsi_high": 70,
   "rsi_low": 35,
   "near_52w_low_pct": 3,
-  "trigger_gap_pct": 3,
-  "reduce_gap_pct": 3,
   "target_gap_pct": 3,
   "target_space_pct": 50,
   "vol_ratio": 1.5,

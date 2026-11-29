@@ -300,44 +300,163 @@ class SnapshotBuilder:
 
 
     def _ma_display_text(self, text, settings=None):
-        """均线展示投影：使用该事实的配置归属，不改变内部周期、原始信号或计算。
-    历史周期不匹配时明确待确认；同周期共用短/长身份，绝不拆成两条计数。"""
+        """均线展示投影：只留一条 200 日长均线，显示统一写「长均线」，不改原始信号或计算。"""
         config = settings if isinstance(settings, dict) else self._context.S
         if " / " in str(text):
             return " / ".join(self._context._ma_display_text(part, config) for part in str(text).split(" / "))
         def name(match):
             period = int(match[1])
-            short, long = period == config.get("ma_short"), period == config.get("ma_long")
-            return "短均线/长均线" if short and long else "短均线" if short else "长均线" if long else "均线（归属待确认）"
+            short_p, long_p = config.get("ma_short"), config.get("ma_long")
+            # 正式口径：短均线关闭、只剩一条长均线 → 组名写「长均线」；
+            # 自定义周期／双均线的旧数据仍按周期数字命名，避免名实不符。
+            if not short_p and long_p == 200 and period == 200:
+                return "长均线"
+            known = period in (short_p, long_p)
+            return f"{period}均线" if known else f"{period}均线（归属待确认）"
         output = re.sub(r"(\d+)日(?:弱)?均线", name, str(text))
-        output = output.replace("日内触及长均线", "触及长均线")
-        named = set(re.findall(r"(?:短|长)均线", output))
+        output = re.sub(r"日内触及(\d+均线)", r"触及\1", output)
+        named = set(re.findall(r"(\d+均线)", output))
         if len(named) == 1:
             label = next(iter(named))
             output = output.replace("现价在均线", "现价在" + label).replace("现价与均线", "现价与" + label)
         return output
 
 
-    def _ma_stat_label(self, text, settings=None):
-        """统计侧单条均线事实的唯一措辞：穿越倒装成「长均线上穿」，与分框标题一致。
+    def _ma_row_texts(self, texts, settings=None):
+        """主表个股描述：与统计分框同一套名字，统一写「长均线」（固定 200 日）。
 
-    只投影显示，不改周期归属、原始信号或判灯；主表另有一套（主表不做倒装），互不借用。"""
-        label = str(text or "")
-        match = re.match(r"^(上穿|跌破)(\d+)日均线$", label)
-        if match:
-            label = f"{match.group(2)}日均线{match.group(1)}"
-        return self._ma_display_text(label, settings if isinstance(settings, dict) else None)
+        进长均线带／跳空上穿长均线／上穿长均线／跌破长均线／与长均线相等／偏离长均线，在上方（下方）+x.x%。
+        只投影显示文字，不改判灯、原始 signals/marks、统计事实。"""
+        src = [t for t in texts or [] if isinstance(t, str) and t]
+        config = settings if isinstance(settings, dict) else self._context.S
+        short, long = config.get("ma_short"), config.get("ma_long")
+        long_only = long is not None and long != short
+        short_only = bool(short) and short != long
+
+        def info(t):
+            m = re.match(r"^(上穿|跌破)(\d+)日(?:弱)?均线$", t)
+            if m:
+                return "cross", int(m[2]), m[1]
+            m = re.match(r"^(?:日内触及|现价贴近)(\d+)日(?:弱)?均线", t)
+            if m:
+                return "band", int(m[1]), ""
+            m = re.match(r"^偏离(\d+)日(?:弱)?均线\s*([+-]\d+(?:\.\d+)?)%", t)
+            if m:
+                return "dev", int(m[1]), float(m[2])
+            return "", None, ""
+
+        infos = [info(t) for t in src]
+        has_band = {p for k, p, _ in infos if k == "band"}
+        out = []
+        for t, (k, period, val) in zip(src, infos):
+            is_long = k and long_only and period == long
+            is_short = k and short_only and period == short
+            if not (is_long or is_short):
+                out.append(self._ma_display_text(t, config).replace(" / ", "，"))
+                continue
+            name = "长均线" if not short and long == 200 and period == 200 else f"{period}均线"
+            if k == "band":
+                # 分组名带方向，个股描述也带：现价偏离的正负号即收盘在均线哪一侧。
+                # 恰好相等写「与…相等」；高低价缺失（无现价偏离字段）只写「进…带」，不硬塞方向。
+                gap = re.search(r"现价偏离\s*([+-][\d.]+)%", t)
+                if gap and float(gap[1]) == 0.0:
+                    label = f"与{name}相等"
+                else:
+                    # 高低价缺失时事实文本写成「现价贴近N日均线 +x%」，符号仍能定方向
+                    side = gap or re.search(r"日(?:弱)?均线\s*([+-])", t)
+                    label = (f"进{name}带，在" + ("下方" if str(side[1]).startswith("-") else "上方")
+                             if side else f"进{name}带")
+                # 保留「（日内 …，现价偏离 …）」，交给 _main_description_text 换成均线价
+                extra = re.search(r"（[^）]*现价偏离[^）]*）", t)
+                if extra:
+                    label += extra[0]
+            elif k == "cross":
+                # 50均线没有带判定，不写「跳空」；200均线当天没进过带才写跳空
+                label = ("跳空" if is_long and period not in has_band else "") + val + name
+            else:
+                # 正负号已经说了在上方还是下方，不再重复写方位（2026-11-28 用户）。
+                label = f"偏离{name}{val:+.1f}%"
+            out.append(label)
+        return out
+
+
+    def _ma_stat_label(self, text, settings=None):
+        """统计侧单条均线事实的兜底措辞：不倒装，与分框标题一致（上穿200均线）。
+
+        只投影显示，不改周期归属、原始信号或判灯；主表另有一套，互不借用。"""
+        return self._ma_display_text(str(text or ""), settings if isinstance(settings, dict) else None)
+
+
+    def _ma_titles(self, markers, settings=None):
+        """统计侧均线分框标题（2026-11-27 定稿）：只留一条 200 日长均线，统一写「长均线」。
+
+        黄灯按三件独立事实拼：当天到过 ±1% 带（进带）、收盘换边、收盘在均线哪侧。
+        偏离红灯：▲ 偏离长均线，在上方 / ▼ 偏离长均线，在下方；偏离值写在名单行尾，不进标题。
+        判定一条没动，只改标题。"""
+        config = settings if isinstance(settings, dict) else self._context.S
+        short, long = config.get("ma_short"), config.get("ma_long")
+        long_only = long is not None and long != short
+        short_only = bool(short) and short != long
+        per, order = {}, []
+        for marker in markers or []:
+            label = str(marker.get("label") or "") if isinstance(marker, dict) else str(marker or "")
+            shape = marker.get("shape", "") if isinstance(marker, dict) else ""
+            if not label:
+                continue
+            cross = re.match(r"^(上穿|跌破)(\d+)日(?:弱)?均线$", label)
+            band = re.match(r"^(?:日内触及|现价贴近)(\d+)日(?:弱)?均线(?:，现价(在均线上方|在均线下方|与均线相等))?", label)
+            dev = re.match(r"^偏离(\d+)日(?:弱)?均线\s*([+-]\d+(?:\.\d+)?)%", label)
+            hit = cross or band or dev
+            period = int(hit[2] if cross else hit[1]) if hit else None
+            is_long = hit and long_only and period == long
+            is_short = hit and short_only and period == short
+            if not (is_long or is_short):
+                order.append(("old", self._ma_stat_label(label, settings), shape))
+                continue
+            if period not in per:
+                per[period] = {}
+                order.append(("ma", period, ""))
+            slot = per[period]
+            if cross:
+                slot["cross"] = cross[1]
+            elif band:
+                slot["band"] = {"在均线上方": "up", "在均线下方": "down", "与均线相等": "level"}.get(band[2], "")
+            else:
+                slot["dev"] = "up" if float(dev[2]) >= 0 else "down"
+        items = []
+        for kind, value, shape in order:
+            if kind == "old":
+                items.append((shape, value))
+                continue
+            slot = per[value]
+            name = "长均线" if not short and long == 200 and value == 200 else f"{value}均线"
+            is_long = long_only and value == long
+            if "dev" in slot:
+                up = slot["dev"] == "up"
+                items.append(("▲" if up else "▼", f"偏离{name}，在" + ("上方" if up else "下方")))
+            elif "cross" in slot:
+                up = slot["cross"] == "上穿"
+                # 50均线没有带判定；200均线只有当天没进过带才写「跳空」
+                gap = "跳空" if is_long and "band" not in slot else ""
+                items.append(("▲" if up else "▼", gap + slot["cross"] + name))
+            else:
+                side = slot.get("band", "")
+                if side == "level":
+                    items.append(("■", f"与{name}相等"))
+                else:
+                    items.append(({"up": "▲", "down": "▼"}.get(side, ""),
+                                  f"进{name}带" + {"up": "，在上方", "down": "，在下方"}.get(side, "")))
+        return items
+
 
     def _ma_stat_text(self, texts, settings=None):
         """同一指标内的多条均线事实用「，」连接；白色「 / 」只留给指标之间切换。"""
         labels = []
-        for text in texts or []:
-            if not isinstance(text, str) or not text:
-                continue
-            label = self._ma_stat_label(text, settings)
+        markers = [{"label": text, "shape": ""} for text in texts or [] if isinstance(text, str) and text]
+        for _, label in self._ma_titles(markers, settings):
             if label and label not in labels:
                 labels.append(label)
-        return "，".join(labels).replace(" / ", "，").replace("短均线/长均线", "短均线与长均线")
+        return "，".join(labels).replace(" / ", "，")
 
     def _member_direction_markers(self, d, kind):
         """仅从本轮已经触发的信号取方向；图形只描述触轨/穿越位置，不预测后续涨跌。"""
@@ -382,6 +501,11 @@ class SnapshotBuilder:
                         break
         elif kind == "ma":
             marks = {k for k, _ in _signal_marks(d.get("signal_marks"))}
+            if "ma" in marks:
+                for s in signals:
+                    match = re.match(r"^偏离(\d+)日(?:弱)?均线\s*([+-]\d+(?:\.\d+)?)%", s)
+                    if match:
+                        add("▲" if float(match[2]) >= 0 else "▼", "cyan", f"偏离{match[1]}日均线 {match[2]}%")
             if marks & {"ma", "ma_cross"}:
                 markers.extend(self._context._member_direction_markers(d, "ma_cross"))
             if marks & {"ma", "ma_band"}:
@@ -433,19 +557,46 @@ class SnapshotBuilder:
         if kind == "ma":
             settings = d.get("ma_settings") if isinstance(d.get("ma_settings"), dict) else self._context.S
             member["ma_settings"] = {key: settings.get(key) for key in ("ma_short", "ma_long")}
+            # 2026-11-28 用户：红黄清单每行只写「距±x.x%」／「偏离±x.x%」。
+            # 现价与均线价仍进成员数据（主表描述用），距／偏离＝收盘相对均线价；都不从百分比反推。
+            price = d.get("price")
+            if isinstance(price, (int, float)) and not isinstance(price, bool) and math.isfinite(price) and price > 0:
+                member["price"] = price
+            values = d.get("ma_values") or {}
+            ma_price = values.get(str(settings.get("ma_long") or 200)) if isinstance(values, dict) else None
+            if isinstance(ma_price, (int, float)) and not isinstance(ma_price, bool) and ma_price > 0:
+                member["ma_price"] = ma_price
             marks = {k for k, _ in _signal_marks(d.get("signal_marks"))}
             facts = []
             for text in _signal_texts(d.get("signals")):
                 if not isinstance(text, str):
                     continue
                 fact_kind = ("ma_cross" if re.match(r"^(上穿|跌破)\d+日(?:弱)?均线", text)
-                             else "ma_band" if re.match(r"^(日内触及|现价贴近)\d+日(?:弱)?均线", text) else "")
+                             else "ma_band" if re.match(r"^(日内触及|现价贴近)\d+日(?:弱)?均线", text)
+                             else "ma_dev" if re.match(r"^偏离\d+日(?:弱)?均线", text) else "")
+                if fact_kind == "ma_dev":
+                    pct = re.search(r"([+-]\d+(?:\.\d+)?)%", text)
+                    if pct:
+                        member["ma_dev"] = pct[1] + "%"
+                        member["ma_distance"] = pct[1] + "%"
+                elif fact_kind == "ma_band" and "ma_distance" not in member:
+                    # 黄灯事实「日内触及…（…现价偏离 +4.0%）」里带着同一个距离值。
+                    pct = re.search(r"现价偏离\s*([+-]\d+(?:\.\d+)?)%", text)
+                    if pct:
+                        member["ma_distance"] = pct[1] + "%"
                 if fact_kind and (fact_kind in marks or "ma" in marks):
                     fact = {"kind": fact_kind, "text": text}
                     if fact not in facts:
                         facts.append(fact)
             if facts:
                 member["ma_facts"] = facts
+            # 跳空／上穿这类没有「进带」事实的成员，用现价与均线价直接算距离，
+            # 保证红黄清单每行都有三项，不出现空格子。
+            if "ma_distance" not in member:
+                p, mp = member.get("price"), member.get("ma_price")
+                if (isinstance(p, (int, float)) and isinstance(mp, (int, float))
+                        and not isinstance(p, bool) and not isinstance(mp, bool) and mp > 0):
+                    member["ma_distance"] = f"{(p / mp - 1) * 100:+.1f}%"
         metric = self._context._member_metric(d, kind)
         if metric:
             member["metric"] = metric
@@ -774,8 +925,6 @@ class SnapshotBuilder:
             "group_monitoring": monitoring,
             "registered_counts": {g["key"]: len(cfg.get(g["key"]) or {}) for g in self._context.GROUPS},
             "list_counts": {**counts,
-                            "triggers": sum(bool(c.get("trigger")) for c in positions.values()),
-                            "reduces": sum(bool(self._context.reduce_rule(c)) for c in positions.values()),
                             "dca": 1 if dca else 0},
             "summary": {**{lv: sum(d["level"] == lv and (lv not in ("red", "yellow")
                                   or not d.get("reference_only") and self._valid_stat_price(d))

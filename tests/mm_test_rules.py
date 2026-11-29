@@ -45,8 +45,8 @@ class RulesRegression(unittest.TestCase):
         self.assertIs(monitor.SETTING_LIMITS, rules_config.SETTING_LIMITS)
         self.assertIs(monitor.SETTING_ORDER, rules_config.SETTING_ORDER)
         self.assertEqual(monitor.valid_settings(monitor.DEFAULT_SETTINGS), "")
-        self.assertEqual(monitor.DEFAULT_SETTINGS["trigger_gap_pct"], 5)
-        self.assertEqual(monitor.DEFAULT_SETTINGS["reduce_gap_pct"], 3)
+        self.assertNotIn("trigger_gap_pct", monitor.DEFAULT_SETTINGS)   # 2026-11-27 加减仓价已删除
+        self.assertNotIn("reduce_gap_pct", monitor.DEFAULT_SETTINGS)
         self.assertEqual(monitor.DEFAULT_SETTINGS["target_space_pct"], 40)
         self.assertEqual(monitor.DEFAULT_SETTINGS["target_high_space_pct"], 90)
         self.assertEqual(monitor.SETTING_LIMITS["target_space_pct"], (40, 40))
@@ -63,7 +63,7 @@ class RulesRegression(unittest.TestCase):
             warnings = []
             got = rules_config.resolve_settings({"target_space_pct": old, "trigger_gap_pct": 7}, warnings.append)
             self.assertEqual((got["target_space_pct"], got["target_high_space_pct"]), (40, 90))
-            self.assertEqual(got["trigger_gap_pct"], 7)
+            self.assertNotIn("trigger_gap_pct", got)
             self.assertEqual(warnings, [])
             with patch("builtins.open", mock_open(read_data=json.dumps({"target_space_pct": old}))) as opened, \
                     patch.object(monitor, "log") as warn:
@@ -250,7 +250,7 @@ class RulesRegression(unittest.TestCase):
         # 前端从主表标记取 ETF 集合：编辑、盈亏明细、当日贡献、动态统计名单一起上色。
         self.assertIn("isEtf: !!sd.querySelector('.sym-box.etf-code')", js)
         self.assertIn('function isEtfCode(sym)', js)
-        self.assertGreaterEqual(js.count('etf-code'), 5)
+        self.assertGreaterEqual(js.count('etf-code'), 4)
         self.assertIn('anchorRow.querySelector(".sym-box.etf-code")', interaction)
 
     def test_earnings_date_palette_and_countdown_colors_share_all_display_paths(self):
@@ -425,7 +425,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertEqual(css.count('--signal-border:var(--frame-purple)'), 1)
         # 统计面板：只剩外框，卡底 / 名单面板底 / 紫灯财报行底全部去掉，左侧蓝条取消
         self.assertIn('border:var(--frame-w) solid var(--signal-border);box-shadow:none;background:none}', css)
-        self.assertIn('#signalCounts .signal-members-panel{padding:10px 12px;border-top:1px solid var(--list-border);text-align:left}', css)
+        self.assertIn('#signalCounts .signal-members-panel{padding:10px 12px 10px 5px;border-top:1px solid var(--list-border);text-align:left}', css)
         self.assertIn('--list-border:#465e87', css)
         self.assertNotIn('background:#121a27', css)
         self.assertIn('#signalCounts .signal-extra-row{--chip-w:84px;--xr:12px;position:relative;display:block;padding:0;border-top:1px solid var(--line)}', css)
@@ -562,15 +562,14 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         # 功能事实分左右列，但不能跨列借整股最高灯色，也不能改变输入。
         row = {'symbol':'COLS', 'group':'position', 'price':100, 'chg':0, 'level':'red',
                'signals':['触及布林下轨▼', 'RSI 3条 ↓超卖', '量比 2.8x'],
-               'signal_marks':[('boll_rsi','red'), ('vol_ratio','yellow')], 'trigger':97, 'reduce':103}
+               'signal_marks':[('boll_rsi','red'), ('vol_ratio','yellow')]}
         before = json.dumps(row, sort_keys=True)
         out = monitor._signals_html(row)
         self.assertEqual(out.count('class="sig-col"'), 2)
         left, right = out.split('<div class="sig-col">')[1:]
         self.assertIn('data-side="boll"', left)
         self.assertIn('data-side="rsi"', right)
-        self.assertIn('class="lvtag add signal-item"', left)
-        self.assertIn('class="lvtag cut signal-item"', right)
+        self.assertNotIn('lvtag', out)    # 2026-11-27 加仓价／减仓价已整体删除
         self.assertEqual(out.count('data-signal-kind="boll_rsi" data-signal-level="red"'), 2)
         # 量比不再写进个股描述：投影层过滤，数据（signals/marks）与统计报灯一点不变。
         self.assertEqual(out.count('data-signal-kind="vol_ratio"'), 0)
@@ -579,7 +578,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         js = page_assets.PAGE_INTERACTION_JS
         self.assertIn('function balanceDescriptions(row)', js)
         self.assertIn('data-signal-flow="auto"', js)
-        self.assertIn("n.matches('[data-signal-flow=\"auto\"],.lvtag.add,.lvtag.cut')", js)
+        self.assertIn("n.matches('[data-signal-flow=\"auto\"]')", js)
 
     def test_signal_allocation_uses_final_demo_measurement_without_visible_narrowing(self):
         """冻结终稿的分列测量口径；只在隐藏副本测量，固定侧/加减仓价不参与搬移。"""
@@ -596,7 +595,8 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('measured[0].getBoundingClientRect().height <= measured[1].getBoundingClientRect().height', js)
         self.assertIn('measured[side].appendChild(n.cloneNode(true))', js)
         self.assertIn('finally { probe.remove(); }', js)
-        self.assertIn('planned[index].concat(caps[index])', js)
+        self.assertIn('planned[index].forEach(function(n, position)', js)
+        self.assertNotIn('caps[index]', js)
         self.assertNotIn('cols.style', js)
         self.assertNotIn('row.dataset.symbol', js)
         self.assertNotIn('innerHTML', js)
@@ -895,7 +895,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         """抬头重排：站名 32px 锁 39px 行盒；定投贴站名；规则/仓位同步上下两排紧贴编辑按钮。"""
         css = page_assets.PAGE_CSS
         self.assertIn('.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;', css)
-        self.assertIn('.sync-stack{display:flex;flex-direction:column;justify-content:flex-start;gap:0;flex:none;min-width:0;margin-left:2px;min-height:calc(var(--status-font-size)*2.5)}', css)
+        self.assertIn('.sync-stack{display:flex;flex-direction:column;justify-content:flex-start;gap:3px;flex:none;min-width:0;margin-left:2px;min-height:calc(var(--status-font-size)*2.5)}', css)   # 2026-11-26 两排间距 +3px
         self.assertIn('.sync-stack .runlight{flex:none;white-space:nowrap;line-height:1.25;min-height:calc(var(--status-font-size)*1.25)}', css)
         self.assertIn('.sync-stack .cost-state{min-width:0;white-space:nowrap;text-align:left;font-size:var(--status-font-size);line-height:1.25;min-height:calc(var(--status-font-size)*1.25)}', css)
         # 2026-11-23 用户：「暂无法核验」时只剩一排灰字、被居中到两排之间 → 栈恒占两行高、自上而下排
@@ -1004,9 +1004,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertNotIn('.earn>.unit', css)
         self.assertNotIn('.cd.tbd{color:var(--head-blue-on)}', css)
         for cls in ('add', 'cut'):
-            body = re.search(r'\.stk td\.sig \.lvtag\.' + cls + r'\{([^}]*)\}', css)[1]
-            self.assertIn('font:inherit', body)
-            self.assertNotIn('font-size:', body)
+            self.assertNotIn('.lvtag.' + cls, css)   # 2026-11-27 加减仓价样式已删除
 
     def test_purple_frame_top_even_ink_gaps_and_single_stock_divider(self):
         """2026-11-16 单线定稿：紫灯框上下框线到数字墨迹仍是 5px，框顶两档统一
@@ -1177,7 +1175,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         base = ('.stk td.sig .signal-item{display:block;min-width:0;overflow-wrap:anywhere;'
                 'padding-left:8px;text-indent:0}')
         self.assertIn(base, css)
-        lamp_sel = '.stk td.sig :is(.signal-item[data-signal-level],.signal-item[data-near="1"])'
+        lamp_sel = '.stk td.sig .signal-item[data-signal-level]'
         self.assertIn(lamp_sel + '{text-indent:-8px}', css)
         lamp = (lamp_sel + '::before{content:"";display:inline-block;width:3px;height:10px;'
                 'margin-right:5px;border-radius:1px;background:currentColor;vertical-align:middle}')
@@ -1408,10 +1406,10 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertNotIn('--sig-row-gap:7px', css)
         self.assertAlmostEqual(21.75 / 15, 1.45, places=2)
         self.assertAlmostEqual(20.25 / 15, 1.35, places=2)
-        # 规则模板说明跟主表 tag 用同一套带方向写法「需+X%／需-X%」，不能只改一处。
+        # 2026-11-27 加仓价／减仓价功能整体删除，规则模板里不能再有任何说明。
         rules = "".join(part for _, part in page_assets.RULE_SECTIONS)
-        self.assertIn('「加仓价 N · 需+X%／需-X%」', rules)
-        self.assertIn('「减仓价 N · 需+X%／需-X%」', rules)
+        self.assertNotIn('加仓价', rules)
+        self.assertNotIn('减仓价', rules)
         self.assertNotIn('需±X%', rules)
         self.assertNotIn('距 X%', rules)
 
@@ -1423,7 +1421,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         mobile = css[css.index('@media(max-width:600px){'):css.index('@media(min-width:601px){')]
         # 代码仍是 16px，描述文字从 16px 回落到 15px（行高一律不动）。
         self.assertIn('#signalCounts .signal-member-symbol{font-size:16px;line-height:19.5px}', mobile)
-        self.assertIn('#signalCounts .signal-member-metric{font-size:15px;line-height:16.88px}', mobile)
+        self.assertIn('#signalCounts .signal-member-metric{font-size:15px;line-height:16.88px;white-space:nowrap}', mobile)
         for selector in ('#signalCounts .signal-filter-detail', '#signalCounts .signal-filter-condition',
                          '#signalCounts .earnings-week-meta', '#signalCounts .signal-member-direction'):
             self.assertIn(selector + '{font-size:15px;line-height:20.25px}', mobile)
@@ -1745,6 +1743,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                       'grid-template-columns:54px 100px repeat(var(--price-fields),minmax(0,1fr)) 56px 26px;', source)
         self.assertIn('.edit-group .stock-row~.stock-row{border-top:1px solid var(--stock-divider)}', source)
         self.assertIn('.stock-prices{display:contents}', source)
+        self.assertIn('[data-pf="0"]', source)   # 没有价位列的分组走固定四列模板
         self.assertNotIn('grid-row:2;display:grid;', source)
         self.assertIn('.edit-group .stock-row>.sym{width:auto;min-width:0;padding:0;border:0;border-radius:0;background:none;', source)
         result = subprocess.run([sys.executable, '-B', str(ROOT / 'tests/run_all.py'), '--offline-node',
@@ -1791,19 +1790,19 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         for g in groups:
             rows = [r for r in parser.rows if r['group'] == g['key']]
             self.assertEqual(len(rows), 2)
-            fields = ['trigger', 'reduce', 'target'] if g['key'] == 'positions' else ['trigger', 'target'] if g['key'] == 'focus' else ['trigger']
+            # 2026-11-27 加仓价／减仓价删除：只有持仓、重点有目标价一列；其余分组没有价位列
+            fields = ['target'] if g['key'] in ('positions', 'focus') else []
             for row in rows:
                 with self.subTest(group=g['key'], symbol=row['symbol']):
                     self.assertEqual(row['first'], ['sym', 'note'])   # 2026-11-18：代码列改为可直接修改的输入框
                     self.assertEqual(row['prices'], fields)
-                    self.assertEqual(row['count'], len(fields))
+                    self.assertEqual(row.get('count', 0), len(fields))
                     self.assertEqual((row['move'], row['delete']), (1, 1))
         self.assertNotIn('<script', fixture['html'])
         self.assertNotIn('mm_gh_token_v1', fixture['html'])
 
     def test_invalid_fields_warn_and_preserve_other_overrides(self):
         invalid = {"boll_n": 1, "ma_short": 1, "ma_long": 200.5, "use_realtime": True,
-                   "trigger_gap_pct": "7", "reduce_gap_pct": float("nan"),
                    "vol_ratio": float("inf"), "dca_start": "2026-02-30",
                    "unknown_option": 8}
         warnings = []
@@ -1821,7 +1820,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
             "chg_yellow": 20, "chg_red": 10, "trigger_gap_pct": 7}, warnings.append)
         for key in ("rsi_low", "rsi_high", "chg_yellow", "chg_red"):
             self.assertEqual(got[key], monitor.DEFAULT_SETTINGS[key])
-        self.assertEqual(got["trigger_gap_pct"], 7)
+        self.assertNotIn("trigger_gap_pct", got)
         self.assertEqual(len(warnings), 2)
 
     def test_load_settings_discards_retired_fund_overrides_and_does_not_write(self):
@@ -1831,7 +1830,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 patch.object(monitor, "log") as warning:
             got = monitor.load_settings()
         for key in ("trigger_gap_pct", "reduce_gap_pct"):
-            self.assertEqual(got[key], data[key])
+            self.assertNotIn(key, got)   # 退役键读到就丢，不写回、不报警
         self.assertFalse(any(key.startswith("fund_") for key in got))
         self.assertEqual(got["ma_long"], 200)
         self.assertIn("ma_long", warning.call_args.args[0])
@@ -1847,51 +1846,50 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 self.assertTrue(warn.called)
 
     def test_complete_nondefault_rules_injected_before_real_cost_script(self):
-        monitor.S.update(trigger_gap_pct=7.25, reduce_gap_pct=1.75, signal_single_open=0)
+        monitor.S.update(signal_single_open=0)
         page = self.render()
         match = re.search(r"window\.__MM_RULES__=(.*?);</script>", page)
         self.assertIsNotNone(match)
         self.assertEqual(json.loads(match[1]), monitor.S)
-        self.assertLess(match.start(), page.index('function nearPrice('))
+        self.assertLess(match.start(), page.index('function pnlTone('))
         self.assertEqual(page.count("window.__MM_RULES__="), 1)
         rules = re.search(r'<template id="rulesTpl">(.*?)</template>', page, re.S)[1]
-        self.assertIn("相差≤3% → 点亮橙色", plain_text(rules))
-        self.assertIn("相差≤3% → 点亮青色", plain_text(rules))
+        self.assertNotIn("点亮橙色", plain_text(rules))   # 2026-11-27 加减仓价已删除
+        self.assertNotIn("点亮青色", plain_text(rules))
         self.assertNotIn('可点红灯', plain_text(rules))
         self.assertNotIn("fund_", match[1])
         self.assertIn('window.MM_SETTINGS={"signal_single_open":0,"group_single_open":0}', page)
 
     def test_render_does_not_use_import_time_rules_snapshot(self):
         first = self.render()
-        monitor.S.update(trigger_gap_pct=9, reduce_gap_pct=0, rsi_low1=24, rsi_low2=26, rsi_low=28, rsi_high=82)
+        monitor.S.update(rsi_low1=24, rsi_low2=26, rsi_low=28, rsi_high=82)
         with patch.object(monitor, "RULES_TEMPLATE", "过期模板不能进入页面"):
             second = self.render()
         self.assertNotEqual(first, second)
         self.assertNotIn("过期模板不能进入页面", second)
         rules = re.search(r'<template id="rulesTpl">(.*?)</template>', second, re.S)[1]
         glossary = re.search(r'<template id="glossaryTpl">(.*?)</template>', second, re.S)[1]
-        self.assertIn("相差≤3% → 点亮橙色", plain_text(rules))
-        self.assertIn("相差≤3% → 点亮青色", plain_text(rules))
+        self.assertNotIn("点亮橙色", plain_text(rules))
         self.assertIn("≥82超买；超卖按条数分档：1条线≤24、2条线都≤26、3条线都≤28", plain_text(glossary))
         self.assertNotIn("≥70超买；超卖按条数分档：1条线≤30、2条线都≤33、3条线都≤35", plain_text(glossary))
 
     def test_add_and_reduce_are_resident_notes_not_trade_lamps(self):
         # 终稿统一现价分母±3%；旧配置保留读兼容，但不再绑定已读/红灯功能。
-        monitor.S.update(trigger_gap_pct=7, reduce_gap_pct=2)
+        # 2026-11-27 用户：页面里的加减仓价内容和功能整体删除（不是隐藏）——
+        # 即使旧快照行里还带着 trigger/reduce 字段，也不会再出现任何加减仓价描述。
         for group in ('position', 'focus', 'technology'):
             row = {'symbol':'PRICE', 'group':group, 'price':100, 'chg':0,
                    'level':'green', 'trigger':97, 'reduce':103, 'signals':[], 'signal_marks':[]}
             out = monitor._signals_html(row)
-            self.assertIn('class="lvtag add signal-item" data-lv="97" data-near="1"', out)
-            self.assertEqual('class="lvtag cut signal-item"' in out, group == 'position')
-            self.assertNotIn('data-signal-level="red"', out)
+            self.assertNotIn('lvtag', out)
+            self.assertNotIn('加仓价', out)
+            self.assertNotIn('减仓价', out)
             self.assertEqual(row['level'], 'green')
-        for value, near in ((96.999, '0'), (97, '1'), (103, '1'), (103.001, '0')):
-            self.assertIn(f'data-near="{near}"', monitor.level_note(value, None, 100))
+        self.assertFalse(hasattr(monitor, 'level_note'))
+        self.assertFalse(hasattr(monitor, 'reduce_rule'))
         text = plain_text(page_assets.rules_body(monitor.S, monitor._rule_constants()))
-        for term in ('加仓价 · 所有分组', '减仓价 · 持仓分组', '相差≤3% → 点亮橙色',
-                     '相差≤3% → 点亮青色', '减仓价：重点、其他分组不适用'):
-            self.assertIn(term, text)
+        for term in ('加仓价', '减仓价', '点亮橙色', '点亮青色'):
+            self.assertNotIn(term, text)   # 2026-11-27 整体删除
         self.assertNotRegex(text, '已读|可点红灯')
 
     def test_current_three_rule_cells_reach_dynamic_and_rendered_templates(self):
@@ -2079,10 +2077,10 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         self.assertIn('Cboe官方VIX日线优先', text)
         self.assertIn('标的去重与显示优先级', text)
         self.assertNotRegex(markup, r'\$\{\w+\}')
-        self.assertEqual(markup.count('<table '), 9)  # 一项阈值、三项连续示例、五项抓取表。
+        self.assertEqual(markup.count('<table '), 8)  # 阈值表删掉短均线确认幅度示例。
         for ident in ('glossary-chg-table', 'glossary-vol-table', 'fetch-reference'):
             self.assertEqual(markup.count(f'id="{ident}"'), 1)
-        self.assertEqual(re.search(r'<section id="glossary-calculation">(.*?)</section>', markup, re.S)[1].count('<table '), 4)
+        self.assertEqual(re.search(r'<section id="glossary-calculation">(.*?)</section>', markup, re.S)[1].count('<table '), 3)
         self.assertEqual(re.search(r'<section id="glossary-fetch">(.*?)</section>', markup, re.S)[1].count('<table '), 5)
 
     def test_home_rules_explain_cost_membership_and_boll_upper_without_jargon(self):
@@ -2163,13 +2161,15 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 body = page_assets.rules_body(monitor.S, monitor._rule_constants())
                 rules_text = plain_text(body)
                 glossary = plain_text(page_assets.glossary_body(monitor.S, monitor._rule_constants()))
-                self.assertIn("均线（短均线穿越；长均线触及±1%或穿越）", rules_text)
-                self.assertRegex(rules_text, r"长均线触及±1%或穿越）\s*黄灯")
-                self.assertIn("两条同周期只计一次，按简单穿越判断", glossary)
+                self.assertIn("均线（当日到过±1%带或收盘穿越）", rules_text)
+                self.assertRegex(rules_text, r"均线（当日到过±1%带或收盘穿越）\s*黄灯")
+                self.assertRegex(rules_text, r"均线偏离（当天刚跨过自适应门槛，上下合一）\s*红灯")
+                self.assertIn("均线固定 200 交易日，不在设置页调整", glossary)
                 self.assertNotIn("均线已关闭", rules_text)
                 self.assertNotIn("当前0日", rules_text)
-                self.assertIn("短均线：确认幅度", glossary)
-                self.assertIn("长均线：触及范围", glossary)
+                self.assertIn('均线 · 固定 200 日', glossary)
+                self.assertIn('黄灯按这八种写', glossary)
+                self.assertIn('红灯两种', glossary)
                 self.assertNotRegex(glossary, r"(?:短|长)均线（(?:启用|关闭)）")
                 self.assertNotRegex(rules_text + glossary, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
                 x = monitor._analysis_context("OFFLINE", {},
@@ -2279,7 +2279,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         got = rules_config.resolve_settings({"fund_enable": True, "fund_om_drop": "旧值",
             "fund_unknown": 99, "trigger_gap_pct": 7}, warnings.append)
         self.assertFalse(any(key.startswith("fund_") for key in got))
-        self.assertEqual(got["trigger_gap_pct"], 7)
+        self.assertNotIn("trigger_gap_pct", got)
         self.assertEqual(warnings, [])
         self.assertEqual(rules_config.setting_error("fund_enable", 1), "未知参数")
         self.assertIn("未知参数", rules_config.valid_settings(dict(got, fund_enable=1)))
@@ -2542,7 +2542,7 @@ assert.equal(scrolledBy,-650);     // 短持仓收起后下方内容同样原地
                 '#signalCounts .signal-members-panel .note{display:inline;margin-left:6px}',
                 '#signalCounts .signal-member-direction{color:var(--dim);font-size:12px}',
                 '#signalCounts .signal-member-belong{color:var(--dim);font-size:12px}',
-                '#signalCounts .signal-member-metric{margin-left:5px;color:var(--text);font-size:13px}',
+                '#signalCounts .signal-member-metric{margin-left:5px;color:var(--text);font-size:13px;white-space:nowrap}',
                 # 名单里的描述性数值跟着这一条条件的等级走（红红字／黄黄字／白仍白字），与主表描述同一套配色
                 '#signalCounts .signal-members-panel.tone-red .signal-member-metric{color:var(--lamp-red)}',
                 '#signalCounts .signal-members-panel.tone-yellow .signal-member-metric{color:var(--lamp-yellow)}',
@@ -2618,11 +2618,11 @@ assert.equal(scrolledBy,-650);     // 短持仓收起后下方内容同样原地
 
     def test_browser_and_python_rules_normalization_and_thresholds_agree(self):
         settings = [dict(monitor.DEFAULT_SETTINGS), dict(monitor.DEFAULT_SETTINGS,
-            trigger_gap_pct=7.25, reduce_gap_pct=1.75, ma_short=0, ma_long=0,
+            ma_short=0, ma_long=0,
             boll_near_band_pct=0, vol_ratio_z=0, vol_ratio_red_z=4,
             rsi_low1=20.5, rsi_low2=24, rsi_low=26.5, rsi_high=82)]
-        settings += [dict(monitor.DEFAULT_SETTINGS, ma_short=s, ma_long=l, trigger_gap_pct=t, reduce_gap_pct=r)
-                     for s, l, t, r in ((50, 0, 0, 4), (0, 200, 6, 0), (50, 50, 8, 2))]
+        settings += [dict(monitor.DEFAULT_SETTINGS, ma_short=s, ma_long=l)
+                     for s, l in ((50, 0), (0, 200), (50, 50))]
         overrides = [{"rsi_low1": 20.5, "rsi_low2": 24, "rsi_low": 26.5, "fund_om_drop": 7, "fund_enable": 0},
                      {"ma_short": 0, "ma_long": 25, "vol_ratio_z": 0, "vol_ratio_red_z": 0.5},
                      {"boll_n": True, "ma_long": 1, "dca_start": "2026-02-30",
@@ -2649,13 +2649,12 @@ const result=vm.runInContext(`(()=>{
    SET={...s};els={};Object.entries(s).forEach(([k,v])=>{els['set_'+k]={value:String(v)};});
    return settingsError();
  });
- SET={...SET_DEFS,fund_om_drop:7,fund_report_grace_days:45};els={set_trigger_gap_pct:{value:'8'},set_reduce_gap_pct:{value:'2'}};
+ SET={...SET_DEFS,fund_om_drop:7,fund_report_grace_days:45,trigger_gap_pct:8,reduce_gap_pct:2};els={};
  collectSettings();const saved=JSON.parse(setJsonText());
  return {normalized,errors,saved};
 })()`,context);
 const cost=fs.readFileSync('cost_panel.js','utf8');
 result.retiredBindings=!/GAP_TRIGGER|GAP_REDUCE|var RULES=window.__MM_RULES__/.test(cost);
-result.fixedNear=/nearPrice\(r\.price, lv, 3\)/.test(cost);
 process.stdout.write(JSON.stringify(result));
 '''
         result = subprocess.run([sys.executable, "-B", str(ROOT / "tests/run_all.py"), "--offline-node", "-e", script],
@@ -2668,9 +2667,9 @@ process.stdout.write(JSON.stringify(result));
                       plain_text(page_assets.rules_body(settings[0], monitor._rule_constants())))
         self.assertEqual(got["errors"], [""] * len(settings))
         self.assertTrue(got['retiredBindings'])
-        self.assertTrue(got['fixedNear'])
         self.assertFalse(any(key.startswith("fund_") for key in got["saved"]))
-        self.assertEqual(got["saved"]["trigger_gap_pct"], 8)
+        self.assertNotIn("trigger_gap_pct", got["saved"])   # 退役键保存时不再写回
+        self.assertNotIn("reduce_gap_pct", got["saved"])
         for raw, actual in zip(overrides, got["normalized"]):
             warnings = []
             self.assertEqual(actual["values"], rules_config.resolve_settings(raw, warnings.append))
@@ -3199,14 +3198,22 @@ class SignalFilterBucketRegression(unittest.TestCase):
         self.assertIn("records.forEach(function(record, index) {", js)
         self.assertIn('if (index > 0) li.classList.add("has-separator");', js)
         self.assertNotIn('if (!record.first) li.classList.add("has-separator");', js)
-        self.assertIn("#signalCounts .signal-filter .signal-member-block+.signal-member-block{margin-top:4px}", css)
+        self.assertIn("#signalCounts .signal-filter .signal-member-block+.signal-member-block{margin-top:2px}", css)
+        self.assertIn("#signalCounts .signal-filter .signal-member-block{margin-bottom:2px}", css)
         self.assertIn("#signalCounts .signal-member-block{margin:0 0 4px}", css)
         self.assertNotIn("signal-member-block+.signal-member-block{margin-top:10px}", css)
         # 分组名（持仓／重点／其他）字号与个股描述文字同号：这条规则不能再写死 13px，否则手机上被压得比描述小
-        self.assertIn("#signalCounts .signal-filter .signal-member-block h5{margin:0 0 4px;color:var(--head-blue);font-weight:600}", css)
+        self.assertIn("#signalCounts .signal-filter .signal-member-block h5{margin:0 0 2px;color:var(--head-blue);font-weight:600}", css)
         self.assertNotIn("signal-member-block h5{margin:0 0 4px;color:var(--head-blue);font-size:13px", css)
         self.assertIn("#signalCounts .signal-member-block h5{font-size:15px;line-height:16.25px}", css)
         self.assertIn("#signalCounts .signal-filter-detail{font-size:15px;line-height:20.25px}", css)
+        self.assertIn("#signalCounts .signal-filter{padding:6px 12px", css)
+        self.assertIn("#signalCounts .signal-filter li{padding:3px 0", css)
+        # 2026-11-26：分组标题统一改居中淡底横条、右侧长线删除；单选与多选清单共用同一条规则
+        self.assertIn("#signalCounts .signal-member-block h5{margin:0 0 4px;padding:2px 8px;font-size:13px;font-weight:600;color:var(--head-blue);text-align:center;background:var(--stat-group-bg,rgba(143,184,240,.12));border-radius:5px}", css)
+        self.assertNotIn("#signalCounts .signal-member-block h5::after", css)
+        self.assertNotIn("--stat-rule-soft", css)
+        self.assertIn("--stat-group-bg:rgba(143,184,240,.12);", css)
 
     def test_position_pnl_detail_always_open_and_bottom_collapse_button(self):
         """2026-11-24 用户：盈亏明细不折叠、「盈亏明细」那一行删除；交易记录放在固收下面一排；
@@ -3255,7 +3262,7 @@ class SignalFilterBucketRegression(unittest.TestCase):
         self.assertIn("PNL_SORT === 'ratio'", cost)
         self.assertIn("pi-pp", cost)
         self.assertIn(".pi-pname .pi-pp:first-child { margin-left: -.5em; }", css)
-        self.assertIn("extra.hidden = total === 0;", cost)
+        self.assertNotIn("renderPnlPrices", cost)   # 2026-11-27 到价的数据来源（加减仓价）已删除，只保留空壳
         self.assertIn('.signal-extra-row[hidden]{display:none}', monitor.PAGE_CSS)
         self.assertIn('.pi-pw { grid-column: 9; text-align: right; }', css)
         self.assertIn('.pi-pname .pi-psec { flex: none; color: var(--text);', css)
@@ -3402,6 +3409,59 @@ class PaletteSpacing1126Regression(unittest.TestCase):
         self.assertIn("padding:var(--row-pad-top) 8px 0 10px", css)
         self.assertIn("font-size:17px;padding-left:8px;padding-right:2px", css)
         self.assertIn("grid-template-columns:var(--sym-w) minmax(0,1fr) var(--tgs-w)", css)
+
+
+    def test_head_and_footer_tweaks_2026_11_26(self):
+        """2026-11-26 用户一批：抬头两句手机 15px、状态查询框 +1px 且行高锁死、
+           自动计划两档各 -1px、页底按钮只滚回顶部不刷新、取消按钮与设置页同底色外框。"""
+        css = page_assets.PAGE_CSS
+        cost_css = (ROOT / 'cost_panel.css').read_text(encoding='utf-8')
+        render = (ROOT / 'monitor_render.py').read_text(encoding='utf-8')
+        rs = (ROOT / 'run-status.js').read_text(encoding='utf-8')
+        phone = css[css.index('@media(max-width:600px){'):css.index('@media(min-width:601px){')]
+        # 抬头两句只在手机档 15px；全局状态字号不动，规则/仓位同步两排照旧 14.5px
+        self.assertIn('.sub{padding-left:16px;padding-right:16px;margin-bottom:8px;line-height:18px;font-size:15px}', phone)
+        self.assertIn('#runLightTxt{font-size:15px}', phone)
+        self.assertIn('--status-font-size:14.5px', css)
+        # 规则已生效／仓位已同步两排之间间距 +3px
+        self.assertIn('justify-content:flex-start;gap:3px;flex:none', css)
+        # 状态查询框 +1px，行高锁成 22.1px（＝原 13×1.7），方框不撑高
+        self.assertIn('font-size:14px;line-height:22.1px', css)
+        self.assertNotIn('font-size:13px;line-height:1.7;white-space:pre-wrap', css)
+        self.assertIn('.check-result .check-stamp{display:inline-block;white-space:nowrap}', css)
+        self.assertIn("stamp.className = 'check-stamp'", rs)
+        # 自动计划两档各小 1px
+        self.assertIn('.autoplan{color:var(--dim);font-size:11px;', css)
+        self.assertIn('.autoplan{font-size:15px;line-height:23.8px}', phone)
+        # 页底按钮只滚回顶部，不再拼避缓存参数刷新
+        self.assertIn('id="btnReturnBoard" href="#">返回顶部</a>', render)
+        self.assertNotIn('id="btnReturnBoard" href=""', render)
+        # 只看返回按钮绑定函数体：不再拼 href/参数，只滚回顶部（缓存 bust 里的 _mm 属另一处正常逻辑，不要误判）
+        start = rs.index('function bindBoardReturn()')
+        body = rs[start:rs.index('\n  if (window.location', start)]
+        self.assertIn("window.scrollTo({top: 0, behavior: 'smooth'})", body)
+        self.assertNotIn('searchParams', body)
+        self.assertNotIn('link.href =', body)
+        # 关闭按钮略加大且仍压在 22.1px 行盒以内
+        self.assertIn("font-size:14px;padding:1px 9px;line-height:1.05", rs)
+        # 取消按钮底色/外框与设置页「恢复清单」一致
+        self.assertIn('background: #232833; border-color: #333a47; border-radius: 8px', cost_css)
+        self.assertIn('#costCancel:hover { background: #2b303c; }', cost_css)
+
+    def test_signal_filter_head_14px_and_clear_button_no_wrap(self):
+        """2026-11-27 用户：多选结果头一排两档 14px、只写「已选：」，清除按钮不许被压窄折行。"""
+        src = (ROOT / 'page_assets.py').read_text(encoding='utf-8')
+        self.assertIn('#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:14px}', src)
+        self.assertIn('#signalCounts .signal-filter-head>span{line-height:19.5px}', src)
+        self.assertIn('cursor:pointer;flex:0 0 auto;white-space:nowrap}', src)
+        self.assertIn('font:inherit;font-size:14px;font-weight:400', src)
+        self.assertIn('#signalCounts .signal-filter-clear{font-size:14px;line-height:24px}', src)
+        # 标题只留「已选：…」，引导句和另一前缀都删掉；条件名与数量照旧。
+        self.assertIn('title.textContent = "已选：" + names[0];', src)
+        self.assertIn('title.textContent = "已选：" + names.join(" + ");', src)
+        self.assertIn('title.textContent = "已选：" + names.join(" + ") + " · " + result.members.length + " 只";', src)
+        self.assertNotIn('再点一项信号', src)
+        self.assertNotIn('"同时满足："', src)
 
 
 if __name__ == "__main__":

@@ -246,7 +246,10 @@ details.fold>summary,details.set>summary{gap:8px}
   --white:#fff;
   --button-border:#4c6591;
   --list-border:#465e87;
-  --stat-rule-soft:#3a4356;
+  /* 2026-11-26 用户：统计清单分组标题不再用「文字+右侧横线」，改成整条淡底横条、文字居中。
+     底色取收起态标题蓝 --head-blue-on 的 12% 透明，深色卡上只比背景亮一点，不抢个股文字；
+     与统计外框 --signal-border 同色系。所有清单（单选名单、多选交集、紫灯、到价）共用这一条。 */
+  --stat-group-bg:rgba(143,184,240,.12);
   --range-track:#9fa3aa;
   --range-track-line:#495568; /* 52周价格横条：2026-11-16 与个股双线互换，取原 --stock-divider 值 */
   --count-active:#2f4f86;
@@ -386,6 +389,7 @@ details.fold>summary,details.set>summary{gap:8px}
 .edit-group .stock-head{padding:2px 0 4px;font-size:13px;line-height:1.4;color:var(--dim)}
 .edit-group .stock-head>span{min-width:0;overflow:hidden;white-space:nowrap;padding-left:5px}
 .edit-group .stock-head>span:first-child{padding-left:0}
+.edit-group .stock-head[data-pf="0"],.edit-group .stock-row[data-pf="0"]{grid-template-columns:54px 100px 56px 26px}   /* 其他分组：只有代码／备注／分组／删除 */
 .edit-group .stock-row{padding:4px 0}
 .edit-group .stock-row~.stock-row{border-top:1px solid var(--stock-divider)}
 .edit-group .stock-row>.sym.etf{color:var(--link-blue,#6ba3f0)}   /* ETF只靠蓝色代码区分，不再单独分区；股票白字 */
@@ -395,6 +399,7 @@ details.fold>summary,details.set>summary{gap:8px}
 .edit-group .stock-row>.move{min-width:0;max-width:none;width:100%;padding:6px 1px;font-size:13px}
 .edit-group .stock-row>.del{width:26px;min-height:34px;padding:0;font-size:15px;line-height:1}
 @media(min-width:601px){
+.edit-group .stock-head[data-pf="0"],.edit-group .stock-row[data-pf="0"]{grid-template-columns:64px 108px 96px 28px}
 /* 601px 时行内宽约532px：64 代码 + 108 备注 + 价位各≥56 + 96 分组 + 28 删除 + 间距，最窄也放得下；更宽时价位列均分余量。 */
 .edit-group .stock-head,.edit-group .stock-row{grid-template-columns:64px 108px repeat(var(--price-fields),minmax(56px,1fr)) 96px 28px;column-gap:6px}
 .edit-group .stock-row>input.n,.edit-group .stock-row input.t{padding:6px 4px}
@@ -593,8 +598,8 @@ details.set[open]>summary{margin-bottom:2px}
       </div>
       <div class="setsec">趋势均线穿越</div>
       <div class="setgrid">
-        <div class="setrow"><label for="set_ma_short">短均线（交易日，0关闭）</label><input id="set_ma_short" type="number" min="0" max="250" step="1" inputmode="numeric"></div>
-        <div class="setrow"><label for="set_ma_long">长均线（交易日，0关闭）</label><input id="set_ma_long" type="number" min="0" max="250" step="1" inputmode="numeric"></div>
+        <div class="setrow"><span class="set-fixed">均线：200 日（固定，不设短均线）</span></div>
+        <input id="set_ma_short" type="hidden" value="0"><input id="set_ma_long" type="hidden" value="200">
       </div>
       <div class="setsec">个股</div>
       <div class="setgrid">
@@ -605,8 +610,6 @@ details.set[open]>summary{margin-bottom:2px}
         <div class="setrow"><label>RSI 超卖线（2条）</label><input id="set_rsi_low2" inputmode="numeric"></div>
         <div class="setrow"><label>RSI 超卖线（3条）</label><input id="set_rsi_low" inputmode="numeric"></div>
         <div class="setrow"><label>52周低点距离（%）</label><input id="set_near_52w_low_pct" inputmode="decimal"></div>
-        <div class="setrow"><label>加仓价距离（%）</label><input id="set_trigger_gap_pct" inputmode="decimal"></div>
-        <div class="setrow"><label>减仓价距离（%）</label><input id="set_reduce_gap_pct" inputmode="decimal"></div>
         <div class="setrow"><label>目标价距离（±%）</label><input id="set_target_gap_pct" inputmode="decimal"></div>
         <div class="setrow"><label>量比黄线（倍）</label><input id="set_vol_ratio" inputmode="decimal"></div>
         <div class="setrow"><label>量比红线（倍）</label><input id="set_vol_ratio_red" inputmode="decimal"></div>
@@ -695,7 +698,7 @@ details.set[open]>summary{margin-bottom:2px}
 </div>
 </div>
 
-<script src="./run-status.js?v=dca4cf2cd0cbd7a8"></script>
+<script src="./run-status.js?v=a13c180010b74b98"></script>
 <script>
 const OWNER='nixhuang', REPO='market-monitor', BRANCH='main';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO;
@@ -705,7 +708,6 @@ const DRAFT_KEY='mm_groups_preview_monitoring_v3';
 let GROUPS=[], KINDS=[], KIND_LABEL={}, NAMES={};
 const pageState={};
 let monitoring={};
-function hasReduce(key){return key==='positions';}
 function hasCost(key){return key==='positions';}   // 成本只在首页编辑；设置页不再显示成本价输入，但整份记录里已有的cost原样保留、随分组一起转移
 const COST_IN_LIST=false;
 function hasTarget(key){return key==='positions'||key==='focus';}
@@ -766,11 +768,11 @@ let extra={};
 let changed=false;
 let holdingsBaseline=null, holdingsConflict=false, holdingsSaving=false;
 const listDraftErrors=new Map();
-const PRICE_LABELS={trigger:'加仓价',reduce:'减仓价',target:'目标价',cost:'成本价'};
+const PRICE_LABELS={target:'目标价',cost:'成本价'};
 const draftKey=(kind,symbol,field)=>JSON.stringify([kind,symbol,field]);
 function priceError(field,raw){
   const value=String(raw).trim();
-  return value!==''&&(!Number.isFinite(Number(value))||(field==='target'?Number(value)<0:(field!=='trigger'&&Number(value)<=0)));
+  return value!==''&&(!Number.isFinite(Number(value))||(field==='target'?Number(value)<0:Number(value)<=0));
 }
 function editListField(kind,symbol,field,raw,input){
   const value=raw.trim(),record=data[kind][symbol],key=draftKey(kind,symbol,field);
@@ -816,7 +818,7 @@ function validateListDraft(kind){
   const input=row&&row.querySelector('[data-f="'+error.field+'"]');
   if(input){input.focus();input.scrollIntoView({block:'center'});}
   setMsg('清单未保存：「'+KIND_LABEL[error.kind]+'」'+error.symbol+' 的'+PRICE_LABELS[error.field]+
-    (error.field==='trigger'?'应填写有限数字或留空':error.field==='target'?'应填写大于或等于 0 的有限数字（0＝关闭达到报灯）或留空':'应填写大于 0 的有限数字或留空')+'；无效文本已保留','err');
+    (error.field==='target'?'应填写大于或等于 0 的有限数字（0＝关闭达到报灯）或留空':'应填写大于 0 的有限数字或留空')+'；无效文本已保留','err');
   return false;
 }
 let loadRevision=0, loaded=false;
@@ -928,8 +930,8 @@ function confirmMerge(conflicts){
     '\n确定：这些字段采用本地草稿，其余字段保留远端更新。取消：不合并、不写入，继续保留当前草稿。合并后仍需再次点击保存。');
 }
 /* 同一只股票全页只能存在一份：按分组顺序（持仓 > 重点 > 其他）保留最高优先级那份，
-   低优先级重复项里「胜出者还没填」的信息并入胜出者（备注/加仓价/减仓价/目标价/成本价），然后删掉重复项。 */
-const MERGE_FIELDS={note:()=>true,trigger:()=>true,reduce:hasReduce,target:hasTarget,cost:hasCost};
+   低优先级重复项里「胜出者还没填」的信息并入胜出者（备注/目标价/成本价），然后删掉重复项。 */
+const MERGE_FIELDS={note:()=>true,target:hasTarget,cost:hasCost};
 let dedupedCount=0;
 function holderOf(symbol,exceptKey){
   const n=normTicker(symbol);
@@ -1133,7 +1135,7 @@ function moveSymbol(from,to,symbol){
     render();touch();setMsg(symbol+' 已合并到「'+KIND_LABEL[t.group]+'」的现有记录，信息已一并带过去','ok');return;}
   carrySector(rec,from,t.group);
   data[t.group][symbol]=rec;
-  if(!hasReduce(t.group))delete data[t.group][symbol].reduce;
+  delete data[t.group][symbol].trigger;delete data[t.group][symbol].reduce;   // 加减仓价功能已删除，老记录里的残值不再带着走
   if(!hasCost(t.group))delete data[t.group][symbol].cost;
   if(!hasTarget(t.group)){delete data[t.group][symbol].target;delete data[t.group][symbol].target_at;}
   if(t.group==='positions')data[t.group][symbol].hold=t.hold||'short';
@@ -1167,20 +1169,19 @@ function render(){
     if(!slice.length){
       box.innerHTML='<div class="empty">（空）</div>';
     }else{
-    const pf=1+Number(hasReduce(K.k))+Number(hasTarget(K.k))+Number(COST_IN_LIST&&hasCost(K.k));
-    let h='<div class="stock-head" aria-hidden="true" style="--price-fields:'+pf+'"><span>代码</span><span>备注</span><span>加仓价</span>'
-      +(hasReduce(K.k)?'<span>减仓价</span>':'')+(hasTarget(K.k)?'<span>目标价</span>':'')+(COST_IN_LIST&&hasCost(K.k)?'<span>成本价</span>':'')
+    const pf=Number(hasTarget(K.k))+Number(COST_IN_LIST&&hasCost(K.k));
+    // pf=0（其他分组没有任何价位列）时 repeat(0,…) 是无效 CSS，改走 data-pf="0" 的固定列模板
+    let h='<div class="stock-head" aria-hidden="true" data-pf="'+pf+'" style="--price-fields:'+pf+'"><span>代码</span><span>备注</span>'
+      +(hasTarget(K.k)?'<span>目标价</span>':'')+(COST_IN_LIST&&hasCost(K.k)?'<span>成本价</span>':'')
       +'<span>分组</span><span></span></div>';
     let curZone=null;
     slice.forEach(s=>{
       const z=zoneOf(K.k,data[K.k][s]);
       if(z&&z!==curZone){h+='<div class="subsec">— '+ZONE_LABEL[z]+' —</div>';curZone=z;}
       const c=data[K.k][s]||{};
-      const tv=(c.trigger===null||c.trigger===undefined)?'':c.trigger;
-      const rv=(c.reduce===null||c.reduce===undefined)?'':c.reduce;
       const gv=(c.target===null||c.target===undefined)?'':c.target;
       const cv2=(c.cost===null||c.cost===undefined)?'':c.cost;
-      h+='<div class="row stock-row" data-k="'+esc(K.k)+'" data-s="'+esc(s)+'" style="--price-fields:'+pf+'">'
+      h+='<div class="row stock-row" data-k="'+esc(K.k)+'" data-s="'+esc(s)+'" data-pf="'+pf+'" style="--price-fields:'+pf+'">'
         +'<span class="sym'+(isEtf(s)?' etf':'')+'"><input class="sym-edit" value="'+esc(s)+'"'
         +' aria-label="'+esc(s)+' 代码，可修改" data-f="sym" spellcheck="false"'
         +' autocapitalize="characters" autocomplete="off"'
@@ -1188,8 +1189,6 @@ function render(){
         +'padding:0;outline-offset:2px"></span>'
         +'<input class="n" value="'+esc(c.note||'')+'" aria-label="'+esc(s)+' 备注" data-f="note">'
         +'<div class="stock-prices" style="--price-fields:'+pf+'">'
-        +'<input class="t" value="'+esc(tv)+'" aria-label="'+esc(s)+' 加仓价" data-f="trigger" inputmode="decimal">'
-        +(hasReduce(K.k)?'<input class="t r" value="'+esc(rv)+'" aria-label="'+esc(s)+' 减仓价" data-f="reduce" inputmode="decimal">':'')
         +(hasTarget(K.k)?'<input class="t g" value="'+esc(gv)+'" aria-label="'+esc(s)+' 目标价" data-f="target" inputmode="decimal">':'')
         +(COST_IN_LIST&&hasCost(K.k)?'<input class="t" value="'+esc(cv2)+'" aria-label="'+esc(s)+' 成本价" data-f="cost" inputmode="decimal">':'')
         +'</div><select class="move" aria-label="移动 '+esc(s)+' 到分区或分组">'
@@ -1328,7 +1327,7 @@ $('btnReload').onclick=()=>{
 
 /* ---------- 规则阈值（settings.json） ---------- */
 /* MM_SCHEMA_BEGIN：由 page_assets 生成，不手改 */
-const SET_SCHEMA={"defaults":{"boll_n":20,"boll_k":2.0,"boll_near_pct":0.5,"boll_near_band_pct":15.0,"chg_red":4.0,"chg_yellow":2.0,"rsi_high":70,"rsi_low1":30,"rsi_low2":33,"rsi_low":35,"near_52w_low_pct":1.0,"trigger_gap_pct":5.0,"reduce_gap_pct":3.0,"target_space_pct":40.0,"target_high_space_pct":90.0,"target_gap_pct":3.0,"vol_ratio":1.5,"vol_ratio_red":3.0,"vol_ratio_z":2.0,"vol_ratio_red_z":3.6,"ma_short":50,"ma_long":200,"hy_green":350,"hy_red":400,"vix_green":20,"vix_yellow":30,"vix_red":40,"use_realtime":1,"dca_every":0,"dca_start":"","signal_single_open":1,"group_single_open":0},"limits":{"boll_n":[2,250],"boll_k":[0.1,10],"boll_near_pct":[0,100],"boll_near_band_pct":[0,100],"chg_red":[0,100],"chg_yellow":[0,100],"rsi_high":[0,100],"rsi_low1":[0,100],"rsi_low2":[0,100],"rsi_low":[0,100],"near_52w_low_pct":[0,100],"trigger_gap_pct":[0,100],"reduce_gap_pct":[0,100],"target_space_pct":[40,40],"target_high_space_pct":[90,90],"target_gap_pct":[0,100],"vol_ratio":[0.1,100],"vol_ratio_red":[0.1,100],"vol_ratio_z":[0,10],"vol_ratio_red_z":[0,10],"ma_short":[0,250],"ma_long":[0,250],"hy_green":[0,10000],"hy_red":[0,10000],"vix_green":[0,200],"vix_yellow":[0,200],"vix_red":[0,200],"use_realtime":[0,1],"dca_every":[0,10000],"signal_single_open":[0,1],"group_single_open":[0,1]},"integers":["boll_n","ma_short","ma_long","use_realtime","dca_every","signal_single_open","group_single_open"],"excluded":{"ma_short":[1],"ma_long":[1]},"relations":[{"keys":["chg_yellow","chg_red"],"strict":false,"skip_zero":false},{"keys":["rsi_low1","rsi_low2","rsi_low","rsi_high"],"strict":true,"skip_zero":false},{"keys":["vol_ratio","vol_ratio_red"],"strict":false,"skip_zero":false},{"keys":["vol_ratio_z","vol_ratio_red_z"],"strict":false,"skip_zero":true},{"keys":["ma_short","ma_long"],"strict":false,"skip_zero":true},{"keys":["hy_green","hy_red"],"strict":false,"skip_zero":false},{"keys":["vix_green","vix_yellow","vix_red"],"strict":false,"skip_zero":false}]};
+const SET_SCHEMA={"defaults":{"boll_n":20,"boll_k":2.0,"boll_near_pct":0.5,"boll_near_band_pct":15.0,"chg_red":4.0,"chg_yellow":2.0,"rsi_high":70,"rsi_low1":30,"rsi_low2":33,"rsi_low":35,"near_52w_low_pct":1.0,"target_space_pct":40.0,"target_high_space_pct":90.0,"target_gap_pct":3.0,"vol_ratio":1.5,"vol_ratio_red":3.0,"vol_ratio_z":2.0,"vol_ratio_red_z":3.6,"ma_short":50,"ma_long":200,"hy_green":350,"hy_red":400,"vix_green":20,"vix_yellow":30,"vix_red":40,"use_realtime":1,"dca_every":0,"dca_start":"","signal_single_open":1,"group_single_open":0},"limits":{"boll_n":[2,250],"boll_k":[0.1,10],"boll_near_pct":[0,100],"boll_near_band_pct":[0,100],"chg_red":[0,100],"chg_yellow":[0,100],"rsi_high":[0,100],"rsi_low1":[0,100],"rsi_low2":[0,100],"rsi_low":[0,100],"near_52w_low_pct":[0,100],"target_space_pct":[40,40],"target_high_space_pct":[90,90],"target_gap_pct":[0,100],"vol_ratio":[0.1,100],"vol_ratio_red":[0.1,100],"vol_ratio_z":[0,10],"vol_ratio_red_z":[0,10],"ma_short":[0,250],"ma_long":[0,250],"hy_green":[0,10000],"hy_red":[0,10000],"vix_green":[0,200],"vix_yellow":[0,200],"vix_red":[0,200],"use_realtime":[0,1],"dca_every":[0,10000],"signal_single_open":[0,1],"group_single_open":[0,1]},"integers":["boll_n","ma_short","ma_long","use_realtime","dca_every","signal_single_open","group_single_open"],"excluded":{"ma_short":[1],"ma_long":[1]},"relations":[{"keys":["chg_yellow","chg_red"],"strict":false,"skip_zero":false},{"keys":["rsi_low1","rsi_low2","rsi_low","rsi_high"],"strict":true,"skip_zero":false},{"keys":["vol_ratio","vol_ratio_red"],"strict":false,"skip_zero":false},{"keys":["vol_ratio_z","vol_ratio_red_z"],"strict":false,"skip_zero":true},{"keys":["ma_short","ma_long"],"strict":false,"skip_zero":true},{"keys":["hy_green","hy_red"],"strict":false,"skip_zero":false},{"keys":["vix_green","vix_yellow","vix_red"],"strict":false,"skip_zero":false}]};
 const SET_DEFS=SET_SCHEMA.defaults;
 const SET_KEYS=Object.keys(SET_DEFS);
 const SET_LIMITS=SET_SCHEMA.limits;
@@ -1413,10 +1412,12 @@ function collectSettings(){
     if(v!==''&&!isNaN(n))SET[k]=n;      // 留空或乱填就保持原值，不让脏数据进仓库
   });
 }
+// 2026-11-27 加仓价／减仓价功能整体删除：这两个距离设置退役，旧 settings.json 里残留的值读到就丢、保存时不再写回。
+const RETIRED_KEYS=['trigger_gap_pct','reduce_gap_pct'];
 function setJsonText(){
   const ordered={...SET};
   delete ordered.hy_yellow;
-  Object.keys(ordered).forEach(k=>{if(k.startsWith('fund_'))delete ordered[k];});
+  Object.keys(ordered).forEach(k=>{if(k.startsWith('fund_')||RETIRED_KEYS.includes(k))delete ordered[k];});
   SET_KEYS.forEach(k=>{ordered[k]=SET[k];});
   return JSON.stringify(ordered,null,2)+'\n';
 }
@@ -1424,7 +1425,7 @@ function normalizeSettings(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('settings.json 顶层不是对象');
   const values=Object.assign({},raw,SET_DEFS),warnings=[];
   Object.entries(raw).forEach(([key,value])=>{
-    if(key.startsWith('fund_')){delete values[key];return;}
+    if(key.startsWith('fund_')||RETIRED_KEYS.includes(key)){delete values[key];return;}
     if((key==='target_space_pct'&&value===50)||(key==='target_high_space_pct'&&value===70))return;
     if(!SET_KEYS.includes(key)){warnings.push(key+'：未知参数，未参与判定');return;}
     if(key==='dca_start'){

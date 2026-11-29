@@ -219,13 +219,6 @@
         return p.n * 10n ** BigInt(places - p.p);
       });
     }
-    function nearPrice(price, target, limit) {
-      var v = scaled([price, target]),
-        d = v[0] - v[1];
-      if (d < 0n) d = -d;
-      var g = scaled([limit, 100]);
-      return d * g[1] <= v[0] * g[0];
-    }
     function pnlTone(price, cost) {
       if (!(cost > 0)) return '';
       var v = scaled([price, cost]),
@@ -303,8 +296,6 @@
         tick.className = 'range52-cost';
         (rail.querySelector('.range52-track') || rail).appendChild(tick);
       }
-      var cap = tr.querySelector('.lvtag.add'),
-        cutCap = tr.querySelector('.lvtag.cut');
       var r = {
         sym: sym,
         tr: tr,
@@ -326,10 +317,6 @@
         lowTxt: m ? m[1] : '',
         highTxt: m ? m[4] : '',
         costLine: tr.querySelector('td.cost-line'),
-        cap: cap,
-        cutCap: cutCap,
-        trig: cap ? num(cap.getAttribute('data-lv')) : 0,
-        cut: cutCap ? num(cutCap.getAttribute('data-lv')) : 0,
       };
       ROWS.push(r);
       if (!ROW_BY_SYM[sym]) ROW_BY_SYM[sym] = r;
@@ -1251,7 +1238,7 @@
     // 恢复记录只供面板保存核验，不恢复上传授权。
     var clearBusy = false, clearDialog = null, clearChoice = null;
     var clearRecord = null;
-    // 新建仓位弹框里选填的备注、加仓价、减仓价、目标价（目标价 0＝关闭「达到」报灯，与设置页一致）。
+    // 新建仓位弹框里选填的备注、分类、目标价（目标价 0＝关闭「达到」报灯，与设置页一致）。
     // 只在填了时才出现在草稿/事务记录里，没填的字段不写、不覆盖已有分组里复制来的值。
     function validExtra(x) {
       if (!object(x)) return false;
@@ -1262,14 +1249,12 @@
         if (k === 'note') return typeof v === 'string' && v.trim() === v && v.length > 0 && Array.from(v).length <= 7;
         if (k === 'sector') return typeof v === 'string' && /^[a-z_]{1,32}$/.test(v);
         if (typeof v !== 'number' || !isFinite(v)) return false;
-        if (k === 'trigger') return true;
-        if (k === 'reduce') return v > 0;
         if (k === 'target') return v >= 0;
         return false;
       });
     }
     function monthBJ() { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7); }
-    function parseExtra(note, trigger, reduce, target, sector) {
+    function parseExtra(note, target, sector) {
       var out = {};
       sector = String(sector || '').trim();
       if (sector) {
@@ -1281,14 +1266,12 @@
         if (Array.from(note).length > 7) throw new Error('备注最多7个字');
         out.note = note;
       }
-      [['trigger', trigger, '加仓价'], ['reduce', reduce, '减仓价'], ['target', target, '目标价']].forEach(function (f) {
-        var raw = String(f[1] == null ? '' : f[1]).trim();
-        if (!raw) return;
-        var n = Number(raw);
-        if (!isFinite(n) || (f[0] === 'reduce' && n <= 0) || (f[0] === 'target' && n < 0))
-          throw new Error(f[2] + (f[0] === 'trigger' ? '请填有限数字或留空' : f[0] === 'target' ? '请填大于或等于0的数字（0＝关闭达到报灯）或留空' : '请填大于0的数字或留空'));
-        out[f[0]] = n;
-      });
+      var rawTarget = String(target == null ? '' : target).trim();
+      if (rawTarget) {
+        var n = Number(rawTarget);
+        if (!isFinite(n) || n < 0) throw new Error('目标价请填大于或等于0的数字（0＝关闭达到报灯）或留空');
+        out.target = n;
+      }
       return Object.keys(out).length ? out : null;
     }
     function reloadClearRecord() {
@@ -1366,7 +1349,7 @@
       if (!object(source) && !object(next[destination.key][sym]))
         throw new Error('该股持仓配置已变化，请核对后重试');
       var rec = clone(next[destination.key][sym] || source);
-      delete rec.cost; delete rec.reduce; delete rec.hold;
+      delete rec.cost; delete rec.hold;
       if (destination.key !== 'focus') { delete rec.target; delete rec.target_at; }
       // 行业标签：进行业分组＝分组就是标签（不另存）；进重点＝不动标签，沿用持仓上的行业。
       if (destination.key === 'focus') { if (!rec.sector && object(source) && source.sector) rec.sector = source.sector; }
@@ -1981,7 +1964,7 @@
       clearDialogControls(); tradeDialog.showModal(); tradeDialog.querySelector('[data-trade-qty]').focus();
     }
     var addDialog = null;
-    function addPosition(sym, hold, qty, cost, note, trigger, reduce, target, sector) {
+    function addPosition(sym, hold, qty, cost, note, target, sector) {
       if (!editing || !writer || disposed || clearBusy) return;
       if (clearRecord && clearRecord.step !== 'done') throw new Error('请先完成面板保存事务核验，再新增仓位');
       sym = String(sym || '').trim().toUpperCase();
@@ -1995,7 +1978,7 @@
       qty = String(qty || '').trim(); cost = String(cost || '').trim();
       if (draftError(qty) || draftError(cost, 'cost') || !(Number(qty) > 0)) throw new Error('数量必须大于0；数量与成本最多四位小数，成本可留空');
       if (!checkedDraft()) { persist(); paint(); throw new Error('已有无效输入，请先修正后新增仓位'); }
-      var extra = parseExtra(note, trigger, reduce, target, sector);
+      var extra = parseExtra(note, target, sector);
       addDraft[sym] = { hold: hold, before: DATA.items[sym] ? clone(DATA.items[sym]) : null };
       if (extra) addDraft[sym].extra = extra;
       editDraft[sym + '|qty'] = { raw: qty, error: '' };
@@ -2021,7 +2004,7 @@
       if (!addDialog) {
         addDialog = document.createElement('dialog'); addDialog.className = 'cost-clear-dialog cost-add-dialog';
         // 2026-11-26 用户定稿：① 代码＋长短持仓同一排（不写「持仓」二字，代码框按 5 个字母宽）；
-        // ② 成本价／股数两列，③ 备注／分类两列，④ 加仓价／减仓价／目标价三列；备注名仍是最多 7 字。
+        // ② 成本价／股数两列，③ 备注／分类两列，④ 目标价一列；备注名仍是最多 7 字。
         addDialog.innerHTML = '<h3>新增仓位</h3>' +
           '<div class="add-symbol-row"><label><span>代码</span><input data-add-symbol maxlength="32" aria-label="新仓位代码"></label>' +
           '<div class="add-hold-cell"><div class="cost-add-hold"><label><input type="radio" name="addHold" data-add-hold value="long" checked>长持仓</label>' +
@@ -2032,9 +2015,7 @@
           '<label><span>分类</span><select data-add-sector aria-label="分类标签"><option value="">选择分类</option>' +
           SECTOR_GROUPS.map(function (g) { return '<option value="' + esc(g[0]) + '">' + esc(g[1]) + '</option>'; }).join('') +
           '</select></label></div>' +
-          '<div class="add-trio"><label><span>加仓价</span><input data-add-trigger inputmode="decimal" placeholder="选填" aria-label="新仓位加仓价"></label>' +
-          '<label><span>减仓价</span><input data-add-reduce inputmode="decimal" placeholder="选填" aria-label="新仓位减仓价"></label>' +
-          '<label><span>目标价</span><input data-add-target inputmode="decimal" placeholder="选填" aria-label="新仓位目标价"></label></div>' +
+          '<div class="add-solo"><label><span>目标价</span><input data-add-target inputmode="decimal" placeholder="选填" aria-label="新仓位目标价"></label></div>' +
           '<p data-add-message role="status"></p>' +
           '<div class="cost-acts"><button type="button" data-add-cancel>取消</button><button type="button" class="primary" data-add-confirm>加入草稿</button></div>';
         panel.appendChild(addDialog);
@@ -2052,15 +2033,14 @@
             try { addPosition(addDialog.querySelector('[data-add-symbol]').value,
               addDialog.querySelector('[data-add-hold]:checked').value,
               addDialog.querySelector('[data-add-qty]').value, addDialog.querySelector('[data-add-cost]').value,
-              addDialog.querySelector('[data-add-note]').value, addDialog.querySelector('[data-add-trigger]').value,
-              addDialog.querySelector('[data-add-reduce]').value, addDialog.querySelector('[data-add-target]').value,
+              addDialog.querySelector('[data-add-note]').value, addDialog.querySelector('[data-add-target]').value,
               secSel.value); }
             catch (err) { addDialog.querySelector('[data-add-message]').textContent = err.message; }
           }
         });
       }
       addDialog.querySelector('[data-add-message]').textContent = '';
-      ['note', 'trigger', 'reduce', 'target'].forEach(function (k) { addDialog.querySelector('[data-add-' + k + ']').value = ''; });
+      ['note', 'target'].forEach(function (k) { addDialog.querySelector('[data-add-' + k + ']').value = ''; });
       all('[data-add-hold]', addDialog).forEach(function (input) { input.checked = input.value === 'long'; });
       var secReset = addDialog.querySelector('[data-add-sector]');
       secReset.value = ''; secReset.classList.remove('add-must');
@@ -2565,90 +2545,6 @@
         if (node.textContent !== text) node.textContent = text;
       } else el.appendChild(document.createTextNode(text));
     }
-    function renderPnlPrices() {
-      // 2026-11-24 用户：「盈亏到价」改名「到价」，只留加减仓价提醒；盈亏达到 ±10% 改在仓位「盈亏明细」行上加红绿底色。
-      var groups = { cut: [], add: [] };
-      ROWS.forEach(function (r) {
-        if (!live(r)) return;
-        r.lv =
-          LV_ORDER.filter(function (l) {
-            return r.tr.classList.contains(l);
-          })[0] || 'gray';
-        ['add', 'cut'].forEach(function (kind) {
-          var tag = kind === 'add' ? r.cap : r.cutCap,
-            lv = kind === 'add' ? r.trig : r.cut;
-          if (!tag) return;
-          var valid = lv > 0 && (kind === 'add' || isPosition(r));
-          tag.hidden = !valid;
-          if (!valid) return;
-          var d = Math.abs(((r.price - lv) / r.price) * 100),
-            signed = (((lv - r.price) / r.price) * 100).toFixed(1),
-            dir = signed.charAt(0) === '-' && signed !== '-0.0' ? '-' : '+',
-            mag = Math.abs(Number(signed)).toFixed(1),
-            near = nearPrice(r.price, lv, 3);
-          tag.setAttribute('data-near', near ? '1' : '0');
-          // 2026-11-15：主表加减仓价方向文案跟服务端真源一致，按 (设置价 − 现价)/现价
-          // 写「需+N%」／「需-N%」；前端重绘不能覆写回旧文案。
-          // 统计面板「到价」名单第二行仍是「距 价 · 差%」，那一条不在本次改动范围内。
-          var text = (kind === 'add' ? '加仓价 ' : '减仓价 ') + lv + ' · 需' + dir + mag + '%';
-          setDirectText(tag.querySelector('span') || tag, text);
-          if (near)
-            groups[kind].push({ r: r, value: '距 ' + lv + ' · ' + d.toFixed(1) + '%', sort: d, cls: kind });
-        });
-      });
-      var extra = document.querySelector('#signalCounts .pnl-extra');
-      if (!extra) return;
-      var total = 0;
-      Object.keys(groups).forEach(function (kind) {
-        var seen = {};
-        groups[kind] = groups[kind]
-          .filter(function (x) {
-            if (seen[x.r.sym]) return false;
-            seen[x.r.sym] = true;
-            return true;
-          })
-          .sort(function (a, b) {
-            return a.sort - b.sort;
-          });
-        total += groups[kind].length;
-        var ul = extra.querySelector('ul[data-g="' + kind + '"]');
-        if (!ul) return;
-        var block = ul.closest('.signal-member-block');
-        if (block) block.hidden = groups[kind].length === 0;
-        var html = groups[kind]
-          .map(function (x) {
-            var r = x.r,
-              g = groupName(r);
-            return (
-              '<li class="lamp-' +
-              r.lv +
-              '"><a class="signal-member-jump" href="#' +
-              esc(r.tr.id) +
-              '"><span class="signal-member-symbol' + (r.isEtf ? ' etf-code' : '') + '">' +
-              esc(r.sym) +
-              '</span>' +
-              (r.note ? '<span class="note">' + esc(r.note) + '</span>' : '') +
-              '</a>' +
-              (g ? '<span class="signal-member-belong">（' + esc(g) + '）</span>' : '') +
-              ' <span class="signal-member-metric ' +
-              x.cls +
-              '">' +
-              esc(x.value) +
-              '</span></li>'
-            );
-          })
-          .join('');
-        if (ul._rendered !== html) {
-          ul.innerHTML = html;
-          ul._rendered = html;
-        }
-      });
-      extra.hidden = total === 0;   // 没有到价提醒时整栏不显示（与其他指标一致）
-      var summary = extra.querySelector('summary');
-      var count = summary && summary.querySelector('[data-pnl-count]');
-      if (count) setDirectText(count, String(total));
-      else setDirectText(summary, '到价 · ' + total + ' 只');
-    }
     // 2026-11-25 用户：主表个股「仓位」的分母是「股票/ETF 现值 + 现金（含 SGOV）」，不含固收；
     // 现金/资金一变，比例跟着变。盈亏明细「仓位」仍按占持仓股票/ETF 算，两处口径不同是有意设计。
     function renderCostLine(r, weightBase) {
@@ -2944,7 +2840,6 @@
       ROWS.forEach(function (r) {
         renderCostLine(r, weightBase);
       });
-      renderPnlPrices();
       var tcls = totalPnl === null ? 'dim' : totalPnl >= 0 ? 'up' : 'down',
         tPct = unknownCost ? null : totalCost > 0 ? (totalPnl / totalCost) * 100 : totalMv > 0 ? null : 0;
       var sumEl = panel.querySelector('.cost-sum');

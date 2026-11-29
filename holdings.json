@@ -120,7 +120,6 @@
       "note": "苹果",
       "cost": 325.03,
       "hold": "long",
-      "trigger": 315,
       "sector": "technology"
     },
     "ANT": {
@@ -297,9 +296,6 @@
     },
     "CRCL": {
       "note": "稳定币"
-    },
-    "HOOD": {
-      "note": "零售券商"
     },
     "JPM": {
       "note": "摩根大通"

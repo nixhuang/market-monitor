@@ -40,6 +40,8 @@ function fixture(page = snapshot(), onlyRule = false, initial = {}) {
     ['runLight', 'runLightTxt', 'ruleLight', 'ruleLightTxt', 'runSummary', 'runMsg', 'checkResult', 'btnCheckStatus', 'btnReturnBoard']).map(id => [id, element()]));
   // 首页这颗按钮渲染出来就是「状态」；点完必须还原成页面原本文案，不能变成别的名字。
   if (els.btnCheckStatus) els.btnCheckStatus.textContent = '状态';
+  // 页面里页底按钮是 href="#" 的兜底；脚本只滚回顶部，不再改写 href。
+  if (els.btnReturnBoard) els.btnReturnBoard.href = '#';
   if (page) { els.snapshotData = element(); els.snapshotData.textContent = JSON.stringify(page); }
   const data = {status: snapshot(), published: snapshot(), sha: B, holdingsSHA: A, failHoldings: false,
     failRules: false, failPublic: false,
@@ -126,7 +128,7 @@ async function check(name, fn) {
     assert.doesNotMatch(f.els.runLightTxt.textContent, /项数据已更新/);
     assert.doesNotMatch(f.els.runLightTxt.textContent, /规则/);
   });
-  await check('返回入口初始化即存在；核对失败仍可避缓存重载本地路径且不伪造规则确认', async () => {
+  await check('返回入口只滚回顶部，不重载页面、不带避缓存与 run 参数', async () => {
     const f = fixture();
     const link = f.els.btnReturnBoard;
     assert.equal(typeof link.onclick, 'function');
@@ -137,24 +139,21 @@ async function check(name, fn) {
     assert.notEqual(f.els.ruleLight.dataset.phase, 'ok');
     const requests = f.urls.length;
     f.advance(1000);
-    link.onclick();
-    const url = new URL(link.href);
-    assert.equal(url.protocol, 'file:');
-    assert.equal(url.pathname, '/C:/demo/demo-local.html');
-    assert.equal(url.hash, '');
-    assert.equal(url.searchParams.get('keep'), '1');
-    assert.notEqual(url.searchParams.get('_mm'), 'old');
-    assert.equal(url.searchParams.getAll('_mm').length, 1);
-    assert(!url.searchParams.has('mm_run'));
-    assert.equal(f.urls.length, requests, '点击仅准备导航，不派发运行或核验请求');
+    let scrolled = null;
+    f.win.scrollTo = arg => { scrolled = arg; };
+    link.onclick({preventDefault() {}});
+    assert.equal(scrolled && scrolled.top, 0, '点击滚回顶部');
+    assert.equal(link.href, '#', 'href 仍是页面自带的 #，没有拼避缓存参数');
+    assert.equal(f.urls.length, requests, '点击仅滚回顶部，不派发运行或核验请求');
   });
-  await check('返回入口核验通过携带对应run且不重复创建；编辑页旧返回行为保留', async () => {
+  await check('返回入口不再携带 run 参数；编辑页旧返回行为保留', async () => {
     const f = fixture(); await f.win.MMRunStatus.refresh();
     const link = f.els.btnReturnBoard;
-    assert.equal(new URL(link.href).searchParams.get('mm_run'), '1');
+    assert.equal(link.href, '#');
     assert(!f.els.runMsg.children.some(child => child.textContent === '返回看板'));
     await f.win.MMRunStatus.refresh();
     assert.strictEqual(f.els.btnReturnBoard, link);
+    assert.equal(link.href, '#');
     assert(!f.els.runMsg.children.some(child => child.textContent === '返回看板'));
     const editor = fixture(); delete editor.els.btnReturnBoard;
     await editor.win.MMRunStatus.refresh();
@@ -167,7 +166,7 @@ async function check(name, fn) {
     assert.equal(f.els.ruleLight.dataset.phase, 'ok');
     assert.match(f.els.ruleLightTxt.textContent, /^规则已生效$/);
     assert.equal(typeof f.els.btnReturnBoard.onclick, 'function');
-    assert.equal(new URL(f.els.btnReturnBoard.href).searchParams.get('mm_run'), '1');
+    assert.equal(f.els.btnReturnBoard.href, '#');
     const editor = fixture(); delete editor.els.btnReturnBoard;
     await editor.win.MMRunStatus.refresh();
     assert.match(editor.els.runMsg.textContent, /当前发布：run 1，已核验/);

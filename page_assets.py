@@ -17,10 +17,6 @@ GLOSSARY_SUMMARY = "名词解释和抓取"
 RULE_SECTIONS = (
     ("rule-lamps", r"""line-0||h4|一、报灯规则
 lamp-table||table|${lamp_table}
-line-35|rule-prices|h5|加仓价／减仓价 须设置有效价位
-line-36||p|加仓价 · 所有分组：主表描述区常驻显示「加仓价 N · 需+X%／需-X%」，平时灰字；现价与设置价相差≤3% → 点亮橙色，并列入统计面板「到价」。
-line-38||p|减仓价 · 持仓分组：主表描述区常驻显示「减仓价 N · 需+X%／需-X%」，平时灰字；现价与设置价相差≤3% → 点亮青色，并列入统计面板「到价」。
-line-40||p|减仓价：重点、其他分组不适用。
 line-41|rule-cost-loss|h5|持仓盈亏 持仓分组
 line-42||p|浮盈或浮亏达到 ±10% → 成本行加淡底色（盈绿、亏红），仓位「盈亏明细」里对应的行同样加淡底色；只作提示，不再出红灯。
 line-46||p|重点、其他分组不适用。
@@ -102,12 +98,14 @@ LAMP_RULE_TABLE = (
     '<td>无提示</td><td>无提示</td></tr>'
     '<tr class="rule-group-end"><td>布林下轨▼ + RSI 0条</td>'
     '<td class="cell-gray">白灯</td><td class="cell-gray-fold" colspan="2">白灯（折）</td></tr>'
-    '<tr><th scope="row" class="cat-col" rowspan="4">价格与量能</th>'
+    '<tr><th scope="row" class="cat-col" rowspan="5">价格与量能</th>'
     '<td>涨跌幅 · 自适应</td>'
     '<td colspan="3">红灯／黄灯</td></tr>'
     '<tr><td>52周低位（距低点≤${near_52w_low_pct}%）</td>'
     '<td colspan="3">红灯（新进入／跌破／昨日未知）；黄灯（其余持续低位）</td></tr>'
-    '<tr><td>均线（短均线穿越；长均线触及±${ma_long_band_pct}%或穿越）</td>'
+    '<tr><td>均线偏离（当天刚跨过自适应门槛，上下合一）</td>'
+    '<td class="cell-red" colspan="3">红灯</td></tr>'
+    '<tr><td>均线（当日到过±${ma_long_band_pct}%带或收盘穿越）</td>'
     '<td class="cell-yellow" colspan="3">黄灯</td></tr>'
     '<tr><td>量比（收盘自适应／盘中分段固定）</td>'
     '<td colspan="3">收盘：达自适应门槛报红／黄；'
@@ -140,12 +138,11 @@ ${vol_example_table}
 <p>示例不是固定三档；有效自适应未命中，不再用固定倍数补灯。</p>
 <p>盘中量比＝（当日累计量÷已开盘分钟）÷（${vol_ratio_base}日均量÷全日分钟）。开盘按常规交易日等效分钟（已开盘分钟÷当日全日分钟×390）放宽门槛；半日市按当日实际交易时长折算，之后回到固定门槛（红≥${vol_ratio_red}×、黄≥${vol_ratio}×）。放宽的是门槛，显示仍是原始折算值。</p>
 <p>开盘不足${intraday_vol_quiet_min}分钟、非交易时段或盘中值无效时退回最近完整日；收盘分布无效或自适应关闭用固定门槛，完整日量比缺失则不判。</p>
-<h5 id="glossary-ma">均线确认 · 短均线／长均线</h5>
-<p>短均线：确认幅度＝历史日波动×0.5，限${ma_confirm_min}%～${ma_confirm_max}%；波动无效取${ma_confirm_default}%。检查近${ma_confirm_lookback}日另一侧记录，历史不足只判简单穿越。</p>
-<table class="rule-table"><thead><tr><th scope="col">假设平时日波动</th><th scope="col">穿越确认幅度</th></tr></thead>
-<tbody><tr><th scope="row">1%</th><td>${ma_example_1}%</td></tr><tr><th scope="row">2%</th><td>${ma_example_2}%</td></tr><tr><th scope="row">3%</th><td>${ma_example_3}%</td></tr></tbody></table>
-<p>长均线：触及范围固定±${ma_long_band_pct}%；简单穿越不需额外确认幅度。</p>
-<p>周期可在设置页编辑，填0关闭对应均线；两条同周期只计一次，按简单穿越判断。</p>
+<h5 id="glossary-ma">均线 · 固定 200 日</h5>
+<p>只算一条 200 日均线。带＝均线价上下各${ma_long_band_pct}%。「到过带」只看当天最高、最低价有没有进过这条带，不看收盘；「上方／下方」只比收盘价和均线价那一个数；「上穿／跌破」只比昨收对昨日均线、今收对今日均线。没换边又没到过带的不进名单。</p>
+<p>黄灯按这八种写：<br>▲ 进长均线带，在上方　▼ 进长均线带，在下方　■ 与长均线相等　■ 进长均线带（方向缺失）<br>▲ 跳空上穿长均线　▲ 上穿长均线　▼ 跳空跌破长均线　▼ 跌破长均线<br>「跳空」＝换边但全天没到过带；不带「跳空」的上穿／跌破＝换边且当天到过带。</p>
+<p>红灯两种：▲ 偏离长均线，在上方　▼ 偏离长均线，在下方。偏离＝（现价÷均线价−1）×100%，取绝对值，上下不分。门槛按这只股票自己最近${vol_lookback}个交易日的平时波动分档，复用涨跌幅同一套低／中／高档：低档${ma_dev_low}%、中档${ma_dev_mid}%、高档${ma_dev_high}%（基准${ma_dev_base}% ×${vol_mult_low}／×${vol_mult_mid}／×${vol_mult_high}）。只在今天偏离达到门槛、昨天还没到时报红，已经偏远的不重复报；红灯优先，同一只当天不再叠黄灯。红黄名单每行只写「距±x.x%」（黄灯）／「偏离±x.x%」（红灯），数值整段不折行；主表个股描述写「偏离长均线±x.x%（长均线价：…）」，正负号已经说了方向，不再写上方／下方。</p>
+<p>均线固定 200 交易日，不在设置页调整。</p>
 <h5 id="glossary-target">目标／共识价</h5>
 <p>有效手填目标价优先；未手填才用自动平均共识价。空间＝（目标／共识价÷现价−1）×100%。</p>
 <p>达到按昨收与现价判断，不用日内高低曾触及代替。失败旧共识不参与，有效手填价不受影响。</p>
@@ -254,7 +251,7 @@ def _rules_markup(body):
         "rule-lamps": "alerts", "rule-text": "display", "rule-folded": "quiet",
         "rule-boll-upper": "upper", "rule-boll-lower": "lower", "rule-vol": "volume",
         "rule-chg": "change", "rule-low52": "low",
-        "rule-ma": "ma", "rule-prices": "prices", "rule-cost-loss": "loss",
+        "rule-ma": "ma", "rule-cost-loss": "loss",
         "rule-target-space": "space", "rule-target-reached": "reached",
         "rule-earnings": "earnings", "rule-quotes": "missing", "rule-rsi": "single",
         "glossary-calculation": "terms", "glossary-fetch": "fetch",
@@ -274,7 +271,8 @@ def _rule_values(settings, constants):
     values = {**DEFAULT_SETTINGS, "rsi_periods": "6／12／24", "vol_ratio_base": 20,
               "intraday_vol_quiet_min": 30, "vol_low_sigma": 1.2, "vol_high_sigma": 2.5,
               "vol_min_returns": 40, "ma_confirm_lookback": 10, "ma_confirm_min": 0.5,
-              "ma_confirm_max": 3, "ma_confirm_default": 1, "ma_long_band_pct": 1,
+              "ma_confirm_max": 3, "ma_confirm_default": 1, "ma_long_band_pct": 1, "ma_dev_base_pct": 20,
+              "vol_lookback": 60,
               "boll_sigma_factor": 1.29, "earn_soon_days": 7, "earn_list_days": 15,
               "quote_closed_sources": "Yahoo → stooq → Nasdaq",
               "quote_intraday_sources": "Yahoo → stooq → Nasdaq",
@@ -291,6 +289,9 @@ def _rule_values(settings, constants):
         for kind in ("chg",):
             for level in ("red", "yellow"):
                 values[f"{kind}_{tier}_{level}"] = round(values[f"{kind}_{level}"] * mult, 6)
+    values["ma_dev_base"] = values.get("ma_dev_base_pct", 20)
+    for tier in ("low", "mid", "high"):
+        values["ma_dev_" + tier] = round(values["ma_dev_base"] * values["vol_mult_" + tier], 1)
     values["earn_far_start"] = values["earn_soon_days"] + 1
     factor = values["boll_near_band_pct"] / 100 * 4 * values["boll_sigma_factor"]
     values["boll_near_factor"] = round(factor, 6)
@@ -621,7 +622,10 @@ PAGE_PALETTE = """:root{
   --white:#fff;
   --button-border:#4c6591;
   --list-border:#465e87;
-  --stat-rule-soft:#3a4356;
+  /* 2026-11-26 用户：统计清单分组标题不再用「文字+右侧横线」，改成整条淡底横条、文字居中。
+     底色取收起态标题蓝 --head-blue-on 的 12% 透明，深色卡上只比背景亮一点，不抢个股文字；
+     与统计外框 --signal-border 同色系。所有清单（单选名单、多选交集、紫灯、到价）共用这一条。 */
+  --stat-group-bg:rgba(143,184,240,.12);
   --range-track:#9fa3aa;
   --range-track-line:#495568; /* 52周价格横条：2026-11-16 与个股双线互换，取原 --stock-divider 值 */
   --count-active:#2f4f86;
@@ -753,7 +757,9 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-count-toggle::after{content:"▾";font-size:16px;line-height:1;position:absolute;right:2px;top:50%;transform:translateY(-50%)}
 #signalCounts .signal-count-toggle[aria-expanded="true"]::after{content:"▴"}
 #signalCounts .signal-members-row>td{padding:0;width:auto;border-top:0}
-#signalCounts .signal-members-panel{padding:10px 12px;border-top:1px solid var(--list-border);text-align:left}
+/* 2026-11-28 用户：个股前的灯条与紫灯／财报清单对齐（那边是左边距 5px＋ul 2px）。
+   这里左内边距 12→5px，每行多出 7px 放字；右内边距与上下留白都不动。 */
+#signalCounts .signal-members-panel{padding:10px 12px 10px 5px;border-top:1px solid var(--list-border);text-align:left}
 #signalCounts .signal-members-panel[hidden]{display:none}
 #signalCounts .signal-members-panel ul{list-style:none;margin:0;padding-left:2px}
 #signalCounts .signal-members-panel li{margin:8px 0;overflow-wrap:anywhere}
@@ -784,16 +790,18 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-member-direction{color:var(--dim);font-size:12px}
 #signalCounts .signal-member-belong{color:var(--dim);font-size:12px}
 #signalCounts .signal-member-split{list-style:none;height:0;margin:9px 0;border-top:1px solid var(--list-border)}
-#signalCounts .signal-member-metric{margin-left:5px;color:var(--text);font-size:13px}
+#signalCounts .signal-member-metric{margin-left:5px;color:var(--text);font-size:13px;white-space:nowrap}
 #signalCounts .signal-members-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
 #signalCounts .signal-members-panel.tone-yellow .signal-member-metric{color:var(--lamp-yellow)}
 #signalCounts .signal-members-panel.tone-gray .signal-member-metric{color:var(--text)}
 #signalCounts .signal-member-block{margin:0 0 4px}
 #signalCounts .signal-member-block[hidden]{display:none}
 #signalCounts .signal-member-block:last-child{margin-bottom:0}
-#signalCounts .signal-member-block h5{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--head-blue);display:flex;align-items:center}
-/* 终稿：所有统计清单共用分组标题右侧的淡长线，不只「到价」。 */
-#signalCounts .signal-member-block h5::after{content:"";flex:1 1 auto;height:1px;margin-left:8px;background:var(--stat-rule-soft,#3a4356)}
+/* 2026-11-26 用户：统计清单的分组标题不再用「文字＋右侧 1px 长线」——清单条目一多，
+   长线会和个股行混在一起，反而看不清分组。改成整行铺满的淡底横条 + 文字居中，横线整条删除。
+   底色只认 :root 色板 --stat-group-bg（淡蓝 12%），带 fallback；圆角 5px 让它像一条色带而不是按钮。
+   单选名单、多选交集、紫灯、到价全部共用这一条，两档断点的字号/行高由下面各自的规则覆盖。 */
+#signalCounts .signal-member-block h5{margin:0 0 4px;padding:2px 8px;font-size:13px;font-weight:600;color:var(--head-blue);text-align:center;background:var(--stat-group-bg,rgba(143,184,240,.12));border-radius:5px}
 #signalCounts .signal-member-block h5:first-letter{letter-spacing:0}
 #signalCounts .signal-member-block ul{padding-left:2px}
 #signalCounts .signal-member-icon{display:inline-block;margin-left:5px;font-size:var(--lamp-size);font-weight:700;line-height:1;vertical-align:baseline}
@@ -861,13 +869,17 @@ tr[id^="s-"]{scroll-margin-top:64px}
 #signalCounts .signal-filter-toggle[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:var(--white)}
 #signalCounts .signal-filter-toggle:focus-visible{outline:2px solid var(--head-blue-on);outline-offset:2px}
 #signalCounts .signal-filter-clear:focus-visible{outline:2px solid var(--head-blue-on);outline-offset:2px}
-#signalCounts .signal-filter{padding:8.1px 12px;border-top:1px solid var(--list-border);font-size:13px}
+#signalCounts .signal-filter{padding:6px 12px;border-top:1px solid var(--list-border);font-size:13px}
 #signalCounts .signal-filter[hidden]{display:none}
 #signalCounts .signal-filter-head{display:flex;align-items:center;gap:8px;color:var(--head-blue);font-weight:600}
-#signalCounts .signal-filter-clear{margin-left:auto;box-sizing:border-box;height:26px;padding:0 24px;font:inherit;font-weight:400;color:var(--text);background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer}
+/* 2026-11-27 用户：这排「已选」提示两档统一 14px；提示可收缩、清除按钮不许收缩也不许折行，
+   否则手机上长条件名（紫灯=空间 / 达到、财报=未来15天财报）会把按钮压到只剩一个字的宽度，
+   「清除」被拆成两行、第二个字掉出 26px 高的框。 */
+#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:14px}
+#signalCounts .signal-filter-clear{margin-left:auto;box-sizing:border-box;height:26px;padding:0 24px;font:inherit;font-size:14px;font-weight:400;color:var(--text);background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;flex:0 0 auto;white-space:nowrap}
 #signalCounts .signal-filter p{margin:6px 0 0;color:var(--dim)}
-#signalCounts .signal-filter ul{list-style:none;margin:6px 0 0;padding:0}
-#signalCounts .signal-filter li{padding:4.5px 0;overflow-wrap:anywhere}
+#signalCounts .signal-filter ul{list-style:none;margin:4px 0 0;padding:0}
+#signalCounts .signal-filter li{padding:3px 0;overflow-wrap:anywhere}
 #signalCounts .signal-filter li.has-separator{border-top:1px solid var(--line)}
 #signalCounts .signal-filter .note{margin-left:5px}
 #signalCounts .signal-filter-detail{display:block;margin-top:2px;color:var(--text)}
@@ -922,7 +934,8 @@ tr.gray td{color:var(--dim)}
 .warn{background:var(--warning-bg);border:1px solid var(--warning-border);color:var(--yellow);border-radius:10px;padding:11px 14px;margin-bottom:14px;font-size:14px}
 .acts{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:16px}
 .acts .board-return{display:inline-block;margin:8px;color:var(--link-blue)}
-.autoplan{color:var(--dim);font-size:12px;text-align:center;line-height:1.7;margin:2px 0 0}
+/* 2026-11-26 用户：页底自动计划字号小 1px（12→11）；手机档 16→15px 在 @media(max-width:600px) 同步改。 */
+.autoplan{color:var(--dim);font-size:11px;text-align:center;line-height:1.7;margin:2px 0 0}
 #runMsg{font-size:13px;color:var(--dim);flex:1;min-width:180px;line-height:1.5;overflow-wrap:anywhere}
 #runMsg.ok{color:var(--green)}
 #runMsg.err{color:var(--red)}
@@ -940,7 +953,9 @@ tr.gray td{color:var(--dim)}
    .sync-stack 后代选择器压过 cost_panel.css 里 .cost-state 的 11px 基础值。
    2026-11-23 用户：「暂无法核验」时下排仓位行还没出现／为空，栈只剩一排，被居中到两排之间。
    改成栈恒占两行高、内容自上而下排，规则行永远在上排、仓位行在下排；每行 min-height 保证空行也占位。 */
-.sync-stack{display:flex;flex-direction:column;justify-content:flex-start;gap:0;flex:none;min-width:0;margin-left:2px;min-height:calc(var(--status-font-size)*2.5)}
+/* 2026-11-26 用户：「规则已生效」「仓位已同步」两排之间间距加大 3px（gap 0→3）。
+   两行各自的 min-height 不动，栈总高随间距多 3px；桌面 runbar 由这颗栈撑高时会跟着多约 3px。 */
+.sync-stack{display:flex;flex-direction:column;justify-content:flex-start;gap:3px;flex:none;min-width:0;margin-left:2px;min-height:calc(var(--status-font-size)*2.5)}
 .sync-stack .runlight{flex:none;white-space:nowrap;line-height:1.25;min-height:calc(var(--status-font-size)*1.25)}
 .sync-stack .cost-state{min-width:0;white-space:nowrap;text-align:left;font-size:var(--status-font-size);line-height:1.25;min-height:calc(var(--status-font-size)*1.25)}
 .sync-stack .cost-state .warn,.sync-stack .cost-state .ok,.sync-stack .cost-state .dim{font-size:inherit}
@@ -951,10 +966,16 @@ tr.gray td{color:var(--dim)}
    --cost-ok；「未同步／上传失败」等警示色不变。 */
 .sync-stack .rulelight .dot{display:none}
 .sync-stack .cost-state .ok{color:var(--green)}
-.check-result{padding:10px 12px;margin:0 0 14px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+/* 2026-11-26 用户：状态查询框里所有文字 +1px（13→14）。行高从相对 1.7 锁成绝对值 22.1px
+   （＝原 13×1.7），字号变大不把每行撑高；padding/边框/圆角一律不动，方框尺寸不变。 */
+.check-result{padding:10px 12px;margin:0 0 14px;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:22.1px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
 .check-result[data-phase="bad"]{border-color:var(--red)}
 .check-result[data-phase="busy"]{border-color:var(--yellow)}
 .check-result[hidden]{display:none}
+/* 2026-11-26 用户：状态查询框「最新任务」那行的时间戳整块不可拆（inline-block + nowrap）。
+   手机上第一行放不下时，整个（11/26 21:45 北京时间）自然落到第二行，不再只挤下「间）」
+   留半行空白；桌面一行放得下就仍在同一行。行间换行符保持原样，方框行数不变。 */
+.check-result .check-stamp{display:inline-block;white-space:nowrap}
 .group-card>summary.grp{display:flex;align-items:center;gap:6px;cursor:pointer;padding:12px 12px 12px 4px;font-size:16px;font-weight:600;list-style:none;touch-action:manipulation}
 .macro-card>summary.grp{display:flex;align-items:center;gap:6px;cursor:pointer;padding:12px 12px 12px 4px;font-size:16px;font-weight:600;list-style:none;touch-action:manipulation}
 .group-card>summary::-webkit-details-marker{display:none}
@@ -1274,8 +1295,6 @@ tr.gray td{color:var(--dim)}
 #signalCounts .pnl-extra li.lamp-yellow{--name-lamp:var(--yellow)}
 #signalCounts .pnl-extra li.lamp-green{--name-lamp:var(--green)}
 #signalCounts .pnl-extra li.lamp-gray{--name-lamp:var(--text)}
-#signalCounts .pnl-extra .signal-member-metric.add{color:var(--orange)}
-#signalCounts .pnl-extra .signal-member-metric.cut{color:var(--cyan)}
 #signalCounts .earnings-week-bj{color:var(--earn-bj-color,var(--dim));font-size:inherit;font-weight:400}
 table.stk{display:block;width:100%;table-layout:fixed}
 table.stk tbody{display:block;width:100%;table-layout:fixed}
@@ -1489,13 +1508,12 @@ table.stk tr[data-symbol]>td.sig{grid-area:sig;display:block;padding:var(--sig-r
 .stk td.sig .signal-item{display:block;min-width:0;overflow-wrap:anywhere;padding-left:8px;text-indent:0}
 /* 2026-11-17 定稿：用户补充「仅文字灰字描述要保持缩进，只是不显示前面的方灯块」。
    规则表口径「仅文字＝折叠且不计白」，渲染层落为没有 data-signal-level 的灰字
-   .signal-item（默认 var(--dim)），含布林+RSI 组合里的 .sig-zone 与未点亮的加/减仓价 lvtag。
+   .signal-item（默认 var(--dim)），含布林+RSI 组合里的 .sig-zone。
    基础行只留 8px 左内距、text-indent 归零，文字起点与有灯级描述完全对齐（8px），
-   但不生成 ::before；有灯级与 [data-near="1"] 到价点亮态仍用 8px 悬挂缩进 +
+   但不生成 ::before；有灯级的仍用 8px 悬挂缩进 +
    3×10px 竖条（竖条 3px + margin-right 5px 正好吃掉 -8px，文字同样从 8px 起）。
-   改的是现有规则，不追加同选择器覆盖块；原 lvtag 未点亮态的
-   background:transparent 随灯块一起退役。 */
-.stk td.sig :is(.signal-item[data-signal-level],.signal-item[data-near="1"]){text-indent:-8px}
+   2026-11-27：加仓价／减仓价功能整体删除，[data-near] 到价点亮态与 lvtag 描述随之退役。 */
+.stk td.sig .signal-item[data-signal-level]{text-indent:-8px}
 /* 描述折行（2026-11-12 终稿）：用浏览器默认贪心排——第一行尽量往右放，整块放不下的西文数字串
    才落到第二行。不做两行等长平衡（会把第一行砍短、右半空一大片），也不给任何描述强制不换行
    （强行单行会顶到行外）。每条自动描述再借用 --sig-borrow 的空白，用足可用宽度，实在放不下才换行；
@@ -1505,7 +1523,7 @@ table.stk tr[data-symbol]>td.sig{grid-area:sig;display:block;padding:var(--sig-r
    「，」「）」字形在字框左半、「（」在右半，另一半本来就是空的，所以各收0.5字不会盖到邻字。 */
 .stk td.sig .cm,.stk td.sig .pr{margin-right:-.5em}
 .stk td.sig .pl{margin-left:-.5em}
-.stk td.sig :is(.signal-item[data-signal-level],.signal-item[data-near="1"])::before{content:"";display:inline-block;width:3px;height:10px;margin-right:5px;border-radius:1px;background:currentColor;vertical-align:middle}
+.stk td.sig .signal-item[data-signal-level]::before{content:"";display:inline-block;width:3px;height:10px;margin-right:5px;border-radius:1px;background:currentColor;vertical-align:middle}
 /* 组合行的缩进落在每个 .sig-zone 上：外层归零，仅文字组合也保持 8px 文字起点 */
 .stk td.sig .signal-item:has(.sig-zone){padding-left:0;text-indent:0}
 .stk td.sig .signal-item:has(.sig-zone)::before{display:none}
@@ -1519,10 +1537,6 @@ table.stk tr[data-symbol]>td.sig{grid-area:sig;display:block;padding:var(--sig-r
 .stk td.sig .sig-sep{display:none}
 .stk td.sig .signal-separator{display:none}
 .stk td.sig .signal-item[data-signal-level="green"]{color:var(--green)}
-.stk td.sig .lvtag.add{height:auto;min-height:0;margin:0;border:0;border-radius:0;background:transparent;white-space:normal;color:var(--dim);font:inherit}
-.stk td.sig .lvtag.cut{height:auto;min-height:0;margin:0;border:0;border-radius:0;background:transparent;white-space:normal;color:var(--dim);font:inherit}
-.stk td.sig .lvtag.add[data-near="1"]{color:var(--orange)}
-.stk td.sig .lvtag.cut[data-near="1"]{color:var(--cyan)}
 .stk tr.range52-row{display:block;width:100%}
 .stk tr.gray:not([data-symbol]){display:block;width:100%}
 .stk tr.range52-row>td{display:block;width:100%}
@@ -1537,7 +1551,7 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #runLightTxt .run-timestamp{font-size:calc(1em + 1px);line-height:1}
 #runLightTxt[data-expandable]{cursor:pointer}   /* 失败名单超过 3 只时折进「…」，点一下展开 */
 #signalCounts .signal-extra-row{--chip-w:84px;--xr:12px;position:relative;display:block;padding:0;border-top:1px solid var(--line)}
-#signalCounts .signal-extra-row[hidden]{display:none}   /* 「到价」由页面脚本按持仓实时算：没内容就整行不显示，与其他指标一致 */
+#signalCounts .signal-extra-row[hidden]{display:none}   /* 「到价」分组按用户要求保留空壳（2026-11-27），加减仓价来源已删除，整行恒隐藏 */
 #signalCounts .signal-extra-row>.text-only>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
 #signalCounts .signal-extra-row>.earnings-week>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
 #signalCounts .signal-extra-row>.text-only[open]>summary::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--list-border);pointer-events:none}
@@ -1549,12 +1563,17 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #signalCounts .signal-extra-row>.text-only[open]{padding-bottom:8px}
 #signalCounts .signal-extra-row>.earnings-week[open]{padding-bottom:8px}
 #signalCounts .earnings-week-meta{display:block;margin:1px 0 0 9px;color:var(--head-blue-on);font-size:12px}
-#signalCounts .signal-filter .signal-member-block h5{margin:0 0 4px;color:var(--head-blue);font-weight:600}   /* 字号不在这里写死：桌面 13px、手机 15px，与下面个股描述文字同号（见手机档 h5 规则） */
-#signalCounts .signal-filter .signal-filter-head+.signal-member-block h5{margin-top:6px}
-#signalCounts .signal-filter .signal-member-block+.signal-member-block{margin-top:4px}   /* 分组之间间距缩小（原 10px），第一只个股上方也不再画线 */
+#signalCounts .signal-filter .signal-member-block h5{margin:0 0 2px;color:var(--head-blue);font-weight:600}   /* 字号不在这里写死：桌面 13px、手机 15px，与下面个股描述文字同号（见手机档 h5 规则）；2026-11-26 多选清单收紧，标题下留白 4→2px */
+#signalCounts .signal-filter .signal-filter-head+.signal-member-block h5{margin-top:4px}
+#signalCounts .signal-filter .signal-member-block+.signal-member-block{margin-top:2px}   /* 分组之间间距再收紧（4→2px）；第一只个股上方依旧不画线 */
 #signalCounts .signal-filter .signal-member-block ul{margin:0}
+/* 多选清单专用：前一个分组的下外边距也要收，否则与相邻组的 margin-top 折叠后仍按 4px 撑开，
+   上面那条 margin-top:2px 就白改了。单选名单的 4px 间距保持不动。 */
+#signalCounts .signal-filter .signal-member-block{margin-bottom:2px}
 #signalCounts .signal-filter .signal-member-belong:empty{display:none}
 @media(max-width:600px){
+/* 2026-11-28 用户：均线描述的「（长均线价：…）」手机上另起一行，不再随机折行；桌面仍同一行。 */
+.signal-item[data-signal-kind="ma"] .ma-price-line{display:block}
 /* 手机档：代码列 98px / 紫灯列 108px（2026-11-13 20:51 用户「LMT 六字离右灰线还有一点距离，
    左移一点灰线，把这个宽度空间给到紫灯区」）。19:35 恢复的左内距 6px（中文名不贴灯条）不动，
    只把右内距 6→2px：note 可见宽仍是 98−6−2＝90px＝精确 6 个中文字，文字墨迹→灰线由 6px 收到 2px。
@@ -1623,7 +1642,12 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 #signalCounts .signal-extra-row{--chip-w:84px;--xr:8px;padding:0}
 .grp-name{font-size:19px;line-height:24px}   /* 2026-11-24 用户：手机上「统计」「仓位」标题名小 1px（20→19） */
 .runbar button:not(.cost-edit-btn){padding:8px 13px;font-size:16px;line-height:1.08;height:40px}
-.sub{padding-left:16px;padding-right:16px;margin-bottom:8px;line-height:18px}
+/* 2026-11-26 用户：抬头「数据时间…」「成功 ·…（北京）」两句手机统一 15px（原 14.5px）。
+   只改这两处，不动 --status-font-size：规则／仓位同步那两排仍是 14.5px。
+   手机档 .sub / .statusrow .runlight 的 line-height 已写死 18 / 16.88px，字号变大不撑行盒，
+   上下留白逐像素不变；440 实测最长那句加字后墨宽约 182px，行盒约 398px，单行充足。 */
+.sub{padding-left:16px;padding-right:16px;margin-bottom:8px;line-height:18px;font-size:15px}
+#runLightTxt{font-size:15px}
 .runlight{line-height:16.88px}
 .stat-badge{font-size:17px;line-height:16px}
 /* 2026-11-20 20:4x／20:5x：手机上标题放大，但组名须跟个股代码 td.sym 同为 17px；
@@ -1649,13 +1673,13 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 #signalCounts .signal-member-list .signal-member-belong{line-height:15px}
 #signalCounts .target-purple .signal-member-symbol{line-height:19.5px}
 #signalCounts .target-purple .note,#signalCounts .target-purple .signal-member-belong{line-height:18px}
-#signalCounts .signal-member-metric{font-size:15px;line-height:16.88px}
+#signalCounts .signal-member-metric{font-size:15px;line-height:16.88px;white-space:nowrap}
 #signalCounts .signal-filter-detail{font-size:15px;line-height:20.25px}
 #signalCounts .signal-filter-condition{font-size:15px;line-height:20.25px}
 #signalCounts .earnings-week-meta{font-size:15px;line-height:20.25px}
 #signalCounts .signal-member-direction{font-size:15px;line-height:20.25px}
-#signalCounts .signal-filter-head>span{font-size:13px;line-height:19.5px}
-#signalCounts .signal-filter-clear{font-size:13px;line-height:24px}   /* 清除钮：加宽变矮（高 26、横向内距 24），多选结果头一排不再占那么多上下空间 */
+#signalCounts .signal-filter-head>span{line-height:19.5px}   /* 字号继承基础规则 14px，两档同号 */
+#signalCounts .signal-filter-clear{font-size:14px;line-height:24px}   /* 清除钮：加宽变矮（高 26、横向内距 24），多选结果头一排不再占那么多上下空间；14px 与左侧提示同号 */
 #signalCounts td .signal-filter-toggle{padding:0 4px;font-size:16px;line-height:15.95px}
 #signalCounts .signal-extra-row>.signal-filter-toggle{font-size:16px;line-height:16.68px}
 #signalCounts .signal-extra-row>details>summary{font-size:16px;line-height:22px}
@@ -1676,7 +1700,7 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 .quiet-list>summary{font-size:15px;line-height:19.5px}
 .acts .board-return{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px}
 .acts a.btnlink{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px}
-.autoplan{font-size:16px;line-height:23.8px}
+.autoplan{font-size:15px;line-height:23.8px}   /* 2026-11-26：手机档同样小 1px，行高锁死不撑高页底 */
 }
 @media(min-width:601px){
 /* 桌面列宽更富余：长均线那类长描述多借 8px 空白，避免第二行只剩一个孤字；手机仍用基础 6px。
@@ -1701,8 +1725,6 @@ table.stk tr[data-symbol]>td.sig{--sig-borrow:14px}
 .dual-row > details[open]{min-height:50px}
 #signalCounts .target-purple h5,#signalCounts .pnl-extra h5{font-size:14px;line-height:17.5px}
 #signalCounts .target-purple .signal-member-direction{font-size:13px;line-height:16.25px}
-#signalCounts .pnl-extra .signal-member-metric{font-size:13px;line-height:16.25px}
-.stk td.sig .lvtag.add,.stk td.sig .lvtag.cut{line-height:17px}
 }
 tr.stk-flash>td,tr.stk-flash+tr.range52-row>td{animation:stkflash 1.8s ease-out}
 @keyframes stkflash{0%,55%{background-color:var(--stock-flash)}100%{background-color:transparent}}
@@ -1916,9 +1938,8 @@ PAGE_INTERACTION_JS = RULES_INTERACTION_JS + r"""
         return rank(a) - rank(b) || Number(a.dataset.signalOrder) - Number(b.dataset.signalOrder);
       });
     if (!automatic.length) return;
-    const caps = columns.map(function(c) { return Array.from(c.children).filter(function(n) { return n.matches('.lvtag.add,.lvtag.cut'); }); });
     const planned = columns.map(function(c) { return Array.from(c.children).filter(function(n) {
-      return !n.matches('[data-signal-flow="auto"],.lvtag.add,.lvtag.cut');
+      return !n.matches('[data-signal-flow="auto"]');
     }); });
     // 终稿 reflowSignalColumns 在父 td.sig 仍为双列 grid、fontPatch 尚未执行时
     // 按列高分配：13.5px，手机1.45/桌面1.5。只在不可见副本复现这一测量坐标系；
@@ -1946,7 +1967,7 @@ PAGE_INTERACTION_JS = RULES_INTERACTION_JS + r"""
       });
     } finally { probe.remove(); }
     columns.forEach(function(c, index) {
-      planned[index].concat(caps[index]).forEach(function(n, position) {
+      planned[index].forEach(function(n, position) {
         if (c.children[position] !== n) c.insertBefore(n, c.children[position] || null);
       });
     });
@@ -2438,19 +2459,20 @@ function renderSignalFilter() {
   head.append(title, clear);
   box.append(head);
   box.hidden = false;
+  // 2026-11-27 用户：这排只写「已选：…」，删掉引导句与另一前缀，条件名和数量照旧。
   if (kinds.length < 2) {
-    title.textContent = "已选：" + names[0] + " · 再点一项信号，查看同时满足的标的";
+    title.textContent = "已选：" + names[0];
     return;
   }
   const result = intersectSignals(data, kinds);
   if (result.pending) {
-    title.textContent = "同时满足：" + names.join(" + ");
+    title.textContent = "已选：" + names.join(" + ");
     const p = document.createElement("p");
     p.textContent = result.pending.join("、") + " 明细待下次更新，暂不计算";
     box.append(p);
     return;
   }
-  title.textContent = "同时满足：" + names.join(" + ") + " · " + result.members.length + " 只";
+  title.textContent = "已选：" + names.join(" + ") + " · " + result.members.length + " 只";
   if (!result.members.length) {
     const p = document.createElement("p");
     p.textContent = "无同时满足的标的";

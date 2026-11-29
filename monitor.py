@@ -1728,8 +1728,6 @@ def new_listing_quote(symbol, sc, group, cons=None):
     x.chg = chg
     x.hold = str((cfg or {}).get("hold") or "short").lower()
     x.cost = cost_rule(cfg or {})
-    x.trig = cfg.get("trigger") if _pos_num(cfg.get("trigger")) is not None else None
-    x.reduce = reduce_rule(cfg) if group == "position" else None
     al = _Alerts()
     _apply_vol_tier(x)
     _rule_chg_red(al, x)
@@ -1742,7 +1740,7 @@ def new_listing_quote(symbol, sc, group, cons=None):
         "rsi": {period: None for period in RSI_PERIODS},
         "dist_high": None, "dist_low": None, "vol_ratio": None,
         **session, "range52": None,
-        "trigger": x.trig, "reduce": x.reduce, "cost": x.cost,
+        "cost": x.cost,
         "target": tgt, "purple": bool(tgt and (tgt.get("hit") or tgt.get("space_hit"))),
         "vol_tier": x.vol_tier, "vol_sigma": x.vol_sigma, "group": group, "hold": x.hold,
         "asset": short.get("asset"),
@@ -3045,7 +3043,7 @@ def macro_index_quote(symbol, cfg, group, macro):
         "chg": (price / prev - 1) * 100 if prev else None,
         "rsi": {period: None for period in RSI_PERIODS},
         "dist_high": None, "dist_low": None, "vol_ratio": None,
-        "trigger": cfg.get("trigger"), "source": item.get("source") or "市场参考", "data_date": item["date"],
+        "source": item.get("source") or "市场参考", "data_date": item["date"],
         "reference_lagging": bool(item.get("lagging")),
         "unit": "%" if key == "ust10" else "", "group": group, "boll_up": None, "boll_dn": None,
         "reference_only": True, "signals": ["参考点位 · 不计算交易警示"], "level": "green",
@@ -3088,16 +3086,13 @@ dca_text = monitor_rules.dca_text
 dca_badge = _page_renderer.dca_badge
 
 
-reduce_rule = _rule_engine.reduce_rule
 
 
 cost_rule = _rule_engine.cost_rule
 
 
-_level_num = monitor_rules._level_num
 
 
-level_note = _page_renderer.level_note
 
 
 # ---------------------------------------------------------------- 目标价（手填 / S&P Global 共识价）
@@ -3509,6 +3504,7 @@ MA_CONFIRM_MIN = monitor_indicators.MA_CONFIRM_MIN
 
 
 MA_LONG_BAND_PCT = monitor_indicators.MA_LONG_BAND_PCT
+MA_DEV_BASE_PCT = monitor_indicators.MA_DEV_BASE_PCT
 
 
 ma_confirm_pct = _indicator_calculator.ma_confirm_pct
@@ -3742,8 +3738,14 @@ text_only_members = _snapshot_builder.text_only_members
 _ma_display_text = _snapshot_builder._ma_display_text
 
 
+_ma_row_texts = _snapshot_builder._ma_row_texts
+
+
 # 统计侧均线措辞唯一出口：穿越倒装与分框标题一致，同一指标内部用「，」。
 _ma_stat_label = _snapshot_builder._ma_stat_label
+
+
+_ma_titles = _snapshot_builder._ma_titles
 
 
 _ma_stat_text = _snapshot_builder._ma_stat_text
@@ -4006,6 +4008,7 @@ def _rule_constants():
             "ma_confirm_lookback": MA_CONFIRM_LOOKBACK,
             "ma_confirm_min": MA_CONFIRM_MIN, "ma_confirm_max": MA_CONFIRM_MAX,
             "ma_confirm_default": MA_CONFIRM_DEFAULT, "ma_long_band_pct": MA_LONG_BAND_PCT,
+            "ma_dev_base_pct": MA_DEV_BASE_PCT,
             "boll_sigma_factor": _BOLL_SIGMA_FACTOR, "target_space_pct": TARGET_SPACE_PCT,
             "target_high_space_pct": TARGET_HIGH_SPACE_PCT,
             "earn_soon_days": EARN_SOON_DAYS,
@@ -4035,7 +4038,7 @@ def _analyze_symbol_safely(sym, cfg, data, group):
             "price": None, "prev_close": None, "chg": None,
             "rsi": {period: None for period in RSI_PERIODS},
             "dist_high": None, "dist_low": None, "vol_ratio": None,
-            "trigger": cfg.get("trigger"), "boll_up": None, "boll_dn": None,
+            "boll_up": None, "boll_dn": None,
             "source": data.get("source", ""), "data_date": "",
             "signals": signals, "signal_marks": [], "level": "gray",
         }
@@ -4569,7 +4572,7 @@ def _main(argv, runtime, snapshots=None):
             items.append({
                 "symbol": sym, "note": sc.get("note", ""), "price": None,
                 "chg": None, "rsi": {period: None for period in RSI_PERIODS}, "dist_high": None, "dist_low": None,
-                "vol_ratio": None, "trigger": sc.get("trigger"),
+                "vol_ratio": None,
                 "group": grp, "data_date": "", "boll_up": None, "boll_dn": None,
                 "signals": ["无数据：暂不支持该代码报价"] if not supported else
                            (["本轮抓取时间预算不足，尚未取数"] if exhausted else ["数据获取失败、日线不足或报价异常"]),

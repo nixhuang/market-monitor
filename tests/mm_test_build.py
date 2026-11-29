@@ -1004,7 +1004,7 @@ class RulesTemplateTests(unittest.TestCase):
         self.assertTrue(source_links, '保留外部来源链接，不能将所有链接一起删除')
         self.assertTrue(all(link.startswith('https://') for link in source_links))
         self.assertIn('History of Market', self.plain(glossary))
-        for alias in ('alerts', 'display', 'quiet', 'prices', 'loss', 'space', 'reached',
+        for alias in ('alerts', 'display', 'quiet', 'loss', 'space', 'reached',
                       'earnings', 'missing', 'terms', 'fetch',
                       'change-terms', 'boll-terms', 'rsi-terms',
                       'volume-terms', 'ma-terms', 'target-terms', 'earnings-terms',
@@ -1016,17 +1016,17 @@ class RulesTemplateTests(unittest.TestCase):
         rules = assets.rules_body({}, {})
         text = self.plain(rules)
         for term in ('RSI 3条 ↓超卖红灯', 'RSI 3条 ↑超买黄灯白灯白灯（折）',
-                     '加仓价 · 所有分组', '减仓价 · 持仓分组',
-                     '点亮橙色', '点亮青色', '持仓盈亏 持仓分组',
+                     '持仓盈亏 持仓分组',
                      '浮盈或浮亏达到 ±10%', '只作提示，不再出红灯。',
                      '两者只保留在主表，不进入“无异动”，不计入统计面板',
                      '仅紫灯（空间达标或达到目标价的实心紫）且描述区无其它文字同样折叠',
                      '布林下轨▼ + RSI 0条白灯白灯（折）',
                      'RSI 2条 ↓超卖白灯',
                      '布林上轨▲ + RSI 1条 ↑超买白灯仅文字无提示',
-                     '布林上轨▲ + RSI 1条 ↓超卖（反）白灯仅文字无提示', '短均线', '长均线'):
+                      '布林上轨▲ + RSI 1条 ↓超卖（反）白灯仅文字无提示',
+                      '均线偏离（当天刚跨过自适应门槛，上下合一）', '均线（当日到过±1%带或收盘穿越）'):
             self.assertIn(term, text)
-        for deleted in ('已读', '可点红灯', '浮亏≥20%', '进入下轨报警区（逼近自适应）', '排除指数、期货', '行灯取最严重',
+        for deleted in ('加仓价', '减仓价', '点亮橙色', '点亮青色', '已读', '可点红灯', '浮亏≥20%', '进入下轨报警区（逼近自适应）', '排除指数、期货', '行灯取最严重',
                         '单独RSI 3条向上超买 → 文字。', '基本面黄灯'):
             self.assertNotIn(deleted, text)
         second = rules.split('<section id="rule-text">')[1].split('</section>')[0]
@@ -1042,7 +1042,6 @@ class RulesTemplateTests(unittest.TestCase):
                     'ma_short': 25, 'ma_long': 180, 'boll_n': 30, 'boll_k': 2.7,
                     'boll_near_band_pct': 10, 'boll_near_pct': 0.9,
                     'rsi_high': 82, 'rsi_low1': 18, 'rsi_low2': 21, 'rsi_low': 24, 'near_52w_low_pct': 2.2,
-                    'trigger_gap_pct': 7, 'reduce_gap_pct': 9,
                     'vol_ratio': 2.2, 'vol_ratio_red': 4.4, 'vol_ratio_z': 2.1, 'vol_ratio_red_z': 4.2}
         constants = {'vol_mult': '×0.5 / ×1.1 / ×1.8', 'rsi_periods': '5／10／21',
                      'vol_low_sigma': 0.8, 'vol_high_sigma': 3.1, 'vol_min_returns': 33,
@@ -1057,19 +1056,19 @@ class RulesTemplateTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<table[^>]*id="([^"]+)"', rules), ['rules-lamp-table'])
         self.assertNotIn('glossary-chg-table', rules)
         self.assertNotIn('glossary-amp-table', glossary)      # 振幅已整体删除
-        self.assertEqual(glossary.count('<table'), 9)
+        self.assertEqual(glossary.count('<table'), 8)
         for kind, expected in (('chg', ['≥3.5%', '≥5.5%', '≥7.7%', '≥12.1%', '≥12.6%', '≥19.8%']),):
             table = re.search(r'<table[^>]+id="glossary-' + kind + r'-table">.*?</table>', glossary, re.S)[0]
             for threshold in expected:
                 self.assertIn(threshold, table)
             self.assertIn('中 ×1.1', table)
         combined = self.plain(rules + glossary)
-        for dynamic in ('短均线：确认幅度', '长均线：触及范围', '布林为30日、±2.7倍', '×0.6（当前10%设置）',
-                        '≤约0.6%', '≤约1.2%', '≤约1.8%', '固定0.9%', '周期5／10／21日',
-                        '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24', '距低点≤2.2%', '相差≤3% → 点亮橙色', '相差≤3% → 点亮青色',
+        for dynamic in ('均线 · 固定 200 日', '黄灯按这八种写', '红灯两种', '均线固定 200 交易日',
+                        '布林为30日、±2.7倍', '×0.6（当前10%设置）',
+                        '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24', '距低点≤2.2%',
                         '红k＝4.2', '黄k＝2.1', '红F＝4.4×', '黄F＝2.2×',
-                        '红≥4.4×、黄≥2.2×', '新门槛＝√(T×F)', '固定±1.7%',
-                        '限0.75%～1.25%', '检查近8日', '此前22日', '不足19分钟',
+                        '红≥4.4×、黄≥2.2×', '新门槛＝√(T×F)',
+                         '此前22日', '不足19分钟',
                         '有效空间≥40%', '≥90%', '未来6～12天', '&lt;0.8%'):
             self.assertIn(html.unescape(dynamic), combined)
         self.assertIn('有效空间≥40%', self.plain(rules))
@@ -1289,22 +1288,22 @@ class RulesTemplateTests(unittest.TestCase):
                 markup = assets.rules_template({'ma_short': short, 'ma_long': long,
                     'boll_near_band_pct': 0, 'vol_ratio_z': 0, 'vol_ratio_red_z': 0}, {})
                 text = self.plain(markup)
-                self.assertIn('短均线：确认幅度', text)
-                self.assertIn('长均线：触及范围', text)
+                self.assertIn('均线（当日到过±1%带或收盘穿越）', text)
+                self.assertIn('均线偏离（当天刚跨过自适应门槛，上下合一）', text)
                 self.assertNotRegex(text, r'(?:短|长)均线（(?:启用|关闭)）')
                 self.assertNotRegex(text, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
-                self.assertIn('两条同周期只计一次，按简单穿越判断', text)
+                self.assertIn('均线固定 200 交易日，不在设置页调整', text)
                 self.assertIn('关闭自适应或波动无效时固定0.5%', text)
                 self.assertIn('两条自适应参数启用', text)
                 self.assertIn('收盘分布无效或自适应关闭用固定门槛', text)
-                self.assertIn('均线（短均线穿越；长均线触及±1%或穿越）', text)
+                self.assertIn('均线（当日到过±1%带或收盘穿越）', text)
                 self.assertNotIn('${', markup)
 
     def test_unique_tables_and_dual_track_sentence_remain(self):
         glossary = assets.glossary_body({}, {})
         self.assertEqual(glossary.count('class="glossary-entry"'), 14)
         self.assertNotIn('可点红灯与已读', glossary)
-        for unique in ('穿越确认幅度', '连续失败', '正常缓存＋已记录财报事件',
+        for unique in ('均线 · 固定 200 日', '连续失败', '正常缓存＋已记录财报事件',
                        '来源更新日期不早于财报日', '供应商确认', '官方核验', '估算日期',
                        'BAMLH0A0HYM2', 'Cboe官方VIX日线优先', 'History of Market',
                        '金融压力NFCI', '至少隔1小时重试', '不是实时夜盘报价'):

@@ -1,20 +1,19 @@
 (function (window) {
   'use strict';
 
-  function bindBoardReturn(snapshot = null, revision = 0) {
+  function bindBoardReturn() {
     const link = window.document.getElementById('btnReturnBoard');
     if (!link) return false;
-    // 导航不依赖发布核验；正式页和既有只读预览共用当前路径重载。
-    const updateHref = () => {
-      const url = new window.URL(window.location.href);
-      url.hash = '';
-      url.searchParams.set('_mm', Date.now() + '-' + revision);
-      url.searchParams.delete('mm_run');
-      if (snapshot) url.searchParams.set('mm_run', snapshot.run_id);
-      link.href = url.href;
+    // 2026-11-26 用户：页底按钮改成「返回顶部」，只滚回页面顶端，不再带 _mm/mm_run 参数重载。
+    // href="#" 是脚本未加载时的兜底（hash 跳顶部，同样不会刷新页面）；有脚本时阻止默认并平滑滚动。
+    link.onclick = ev => {
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (typeof window.scrollTo === 'function') {
+        try { window.scrollTo({top: 0, behavior: 'smooth'}); }
+        catch (_) { window.scrollTo(0, 0); }
+      }
+      return false;
     };
-    updateHref();
-    link.onclick = updateHref;
     return true;
   }
 
@@ -616,6 +615,25 @@
     const box = el(id);
     if (!box) return;
     box.textContent = text;
+    // 2026-11-26 用户：手机上「最新任务：…（11/26 21:45 北京时间）」原来只剩「间）」被挤到
+    // 第二行、后面空半行。把整段时间戳包成 .check-stamp，手机档 display:block 让它整块落在
+    // 第二行；桌面仍是一行。拼回来的 textContent 与原来逐字一致，状态核验断言不受影响。
+    if (id === 'checkResult') {
+      const nodes = [];
+      String(text).split('\n').forEach((line, i) => {
+        if (i) nodes.push(window.document.createTextNode('\n'));
+        const m = line.startsWith('最新任务：')
+          ? line.match(/^(.*?)(（\d{1,2}\/\d{1,2} \d{2}:\d{2} 北京时间）)([\s\S]*)$/) : null;
+        if (!m) { nodes.push(window.document.createTextNode(line)); return; }
+        nodes.push(window.document.createTextNode(m[1]));
+        const stamp = window.document.createElement('span');
+        stamp.className = 'check-stamp';
+        stamp.textContent = m[2];
+        nodes.push(stamp);
+        if (m[3]) nodes.push(window.document.createTextNode(m[3]));
+      });
+      box.replaceChildren(...nodes);
+    }
     if (id === 'runLightTxt') {
       if (full && full !== text) {
         box.textContent = lightOpen ? full : text;
@@ -674,7 +692,9 @@
         close.type = 'button';
         close.textContent = '关闭';
         close.setAttribute('aria-label', '关闭运行状态核对结果');
-        close.style.cssText = 'float:right;margin:0 0 6px 10px;cursor:pointer';
+        // 2026-11-26 用户：关闭按钮加大一点点（字 14px、左右内距 +3px），
+        // 仍压在 22.1px 行盒以内，不把状态查询框撑高。
+        close.style.cssText = 'float:right;margin:0 0 6px 10px;cursor:pointer;font-size:14px;padding:1px 9px;line-height:1.05';
         close.onclick = () => {
           checkDismissed = true;
           checkFeedback = '';
@@ -723,7 +743,7 @@
     const box = el('appliedState') || el('runMsg') || el('runState');
     const canReturn = verifiedSnapshot && (!Object.keys(targets).length || configState.phase === 'published') &&
       (!manual || manual.rejected || manualState.phase === 'published');
-    if (!bindBoardReturn(canReturn ? verifiedSnapshot : null, version) && box && canReturn) {
+    if (!bindBoardReturn() && box && canReturn) {
       const link = window.document.createElement('a');
       link.textContent = '返回看板';
       link.href = bust('./index.html') + '&mm_run=' + encodeURIComponent(verifiedSnapshot.run_id);
