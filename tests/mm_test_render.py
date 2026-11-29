@@ -2062,11 +2062,11 @@ const deadline = setTimeout(() => {
         renderSignalFilter();
         return {empty,headings,pair};
       })()`);
-      assertions.push({ok:statLines.empty.length===2&&statLines.empty.every(b=>b.hidden&&b.display==='none'&&b.count===0)
-        &&statLines.pair&&statLines.headings.some(h=>h.filter)&&statLines.headings.filter(h=>h.pnl).length===2
+      assertions.push({ok:statLines.empty.length===0&&statLines.headings.every(h=>!h.pnl)
+        &&statLines.pair&&statLines.headings.some(h=>h.filter)
         &&statLines.headings.some(h=>!h.filter&&!h.pnl)&&statLines.headings.every(h=>h.display==='block'&&h.align==='center'
           &&h.bg==='rgba(143, 184, 240, 0.12)'&&h.content==='none'&&h.headWidth>0),
-        name:width+'px统计空到价分类（减仓价、加仓价两块，2026-11-24 起浮盈浮亏已不在统计）不占位，静态名单及真实多选交集标题均为居中淡底横条、无右侧长线',actual:statLines});
+        name:width+'px加减仓价两块已删、到价空壳不占位，静态名单及真实多选交集标题均为居中淡底横条、无右侧长线',actual:statLines});
       await evaluate(`document.querySelectorAll('details.group-card,details.quiet-list').forEach(el => el.open = true)`);
       await settled();
       const actual = await evaluate(`(() => {

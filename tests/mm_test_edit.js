@@ -231,7 +231,7 @@ function settingsLayoutFixture(){
       const sym='TEST'+i+suffix;
       T.data[g.key][sym]={note:'合成备注 '+suffix+' <&"',trigger:12.3456,reduce:23.4567,target:34.5678,cost:45.6789};
       if(g.key==='positions')T.data[g.key][sym].hold=suffix==='A'?'long':'short';
-      expected.push({group:g.key,symbol:sym,fields:g.key==='positions'?['trigger','reduce','target']:g.key==='focus'?['trigger','target']:['trigger']});
+      expected.push({group:g.key,symbol:sym,fields:g.key==='positions'||g.key==='focus'?['target']:[]});
     }
     T.pageState[g.key]=0;
   });
