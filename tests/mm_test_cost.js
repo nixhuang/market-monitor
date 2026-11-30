@@ -3157,7 +3157,7 @@ test('五列原生编辑器字号与交易命中区，长代码不压入买卖�
   assert.match(CSS,/#costManage \.cost-trade-dialog \.cost-trade-price-row label\s*>\s*span,\s*#costManage \.cost-trade-dialog \.cost-trade-qty-row label\s*>\s*span,\s*#costManage \.cost-trade-dialog \.cost-trade-group label\s*>\s*span\{flex:0 0 62px/);
   assert.match(CSS,/#costManage \.cost-trade-dialog \.cost-trade-price-row\{margin-bottom:16px/);
   assert.match(CSS,/#costManage \.cost-trade-dialog \.cost-trade-fill\{flex:0 0 auto;[^}]*height:33px;[^}]*font-size:14px/);
-  assert.match(CSS,/#costManage \.cost-trade-dialog \.cost-trade-group select\{[^}]*width:96px/);
+  assert.match(CSS,/#costManage \.cost-trade-dialog \.cost-trade-group select\{[^}]*width:112px/);  // 2026-11-30：加宽到 112px，四个汉字 64px＋内距 16＋箭头 24 能完整显示
   assert.match(CSS,/\[data-trade-fill-all\]\[hidden\]\{display:none/);
   assert.equal((CSS.match(/@media/g)||[]).length,2);assert.doesNotMatch(CSS,/@media\((?:max-width:(?!600)|min-width:(?!601))/);await b.dispose();
 });

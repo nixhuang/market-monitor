@@ -385,7 +385,8 @@
       editOrder = {},
       editGeneration = 0,
       _paintFrame = null;
-    var cloud = read(LS_CLOUD),
+    var ledgerStale = false,          // 2026-11-30：云端交易账本这次没读到 → 首页「交易记录」旁标黄字「旧」
+      cloud = read(LS_CLOUD),
       local = read(LS_LOCAL),
       hadOwn = !!(local && object(local.items));
     var seedAsOf = REAL && REAL.asof ? String(REAL.asof).slice(0, 10) : '';
@@ -1785,6 +1786,11 @@
         cleared_by_year: object(led.cleared_by_year) ? led.cleared_by_year : {},
         records: led.records.slice(0, 50), ids: Array.isArray(led.ids) ? led.ids : [] };
     }
+    function setLedgerStale(on) {
+      ledgerStale = !!on;
+      var el = document.getElementById('piLogStale');
+      if (el) el.hidden = !ledgerStale;
+    }
     function stageTrades() {
       if (!tradeDraft.length) return;
       tradeAwait = tradeAwait.concat(tradeDraft.map(function (e) { return Object.assign({ ready: false }, e); }));
@@ -1841,8 +1847,12 @@
       if (isolated || !TRADE.records.length) return;
       requestJson('https://raw.githubusercontent.com/' + GH.owner + '/' + GH.repo + '/' + GH.branch + '/' + LEDGER_PATH + '?t=' + Date.now(),
         { cache: 'no-store' }).then(function (r) {
-          if (r.ok && object(r.data) && !tradeAwait.some(function (e) { return e.ready; })) { adoptLedger(r.data); if (!disposed) paint(); }
-        }).catch(function () {});
+          if (r.ok && object(r.data) && !tradeAwait.some(function (e) { return e.ready; })) {
+            adoptLedger(r.data); setLedgerStale(false); if (!disposed) paint();
+          } else if (!r.ok) {
+            setLedgerStale(true); if (!disposed) paint();
+          }
+        }).catch(function () { setLedgerStale(true); if (!disposed) paint(); });
     }
     function sectorOf(sym) {
       var t = (REAL && REAL.trade) || {};
@@ -2003,19 +2013,20 @@
       if (!editing || !writer || disposed || clearBusy) return;
       if (!addDialog) {
         addDialog = document.createElement('dialog'); addDialog.className = 'cost-clear-dialog cost-add-dialog';
-        // 2026-11-26 用户定稿：① 代码＋长短持仓同一排（不写「持仓」二字，代码框按 5 个字母宽）；
-        // ② 成本价／股数两列，③ 备注／分类两列，④ 目标价一列；备注名仍是最多 7 字。
+        // 2026-11-30 用户定稿：① 代码＋长持/短持同一排（文案缩成两字、字号与其它标签同为 16px）；
+        // ② 成本价／股数两列，③ 目标价／分类两列，④ 备注一列。
+        // 只把「目标价」与「备注名」两个控件互换，分类下拉仍留在第三行右列，位置不动。
         addDialog.innerHTML = '<h3>新增仓位</h3>' +
           '<div class="add-symbol-row"><label><span>代码</span><input data-add-symbol maxlength="32" aria-label="新仓位代码"></label>' +
-          '<div class="add-hold-cell"><div class="cost-add-hold"><label><input type="radio" name="addHold" data-add-hold value="long" checked>长持仓</label>' +
-          '<label><input type="radio" name="addHold" data-add-hold value="short">短持仓</label></div></div></div>' +
+          '<div class="add-hold-cell"><div class="cost-add-hold"><label><input type="radio" name="addHold" data-add-hold value="long" checked>长持</label>' +
+          '<label><input type="radio" name="addHold" data-add-hold value="short">短持</label></div></div></div>' +
           '<div class="add-duo"><label><span>成本价</span><input data-add-cost inputmode="decimal" aria-label="新仓位成本价"></label>' +
           '<label><span>股数</span><input data-add-qty inputmode="decimal" aria-label="新仓位股数"></label></div>' +
-          '<div class="add-duo add-note-row"><label><span>备注</span><input data-add-note maxlength="7" placeholder="中文名，选填" aria-label="新仓位备注名"></label>' +
+          '<div class="add-duo add-target-row"><label><span>目标价</span><input data-add-target inputmode="decimal" placeholder="选填" aria-label="新仓位目标价"></label>' +
           '<label><span>分类</span><select data-add-sector aria-label="分类标签"><option value="">选择分类</option>' +
           SECTOR_GROUPS.map(function (g) { return '<option value="' + esc(g[0]) + '">' + esc(g[1]) + '</option>'; }).join('') +
           '</select></label></div>' +
-          '<div class="add-solo"><label><span>目标价</span><input data-add-target inputmode="decimal" placeholder="选填" aria-label="新仓位目标价"></label></div>' +
+          '<div class="add-duo add-note-row"><label><span>备注</span><input data-add-note maxlength="7" placeholder="中文名，选填" aria-label="新仓位备注名"></label></div>' +
           '<p data-add-message role="status"></p>' +
           '<div class="cost-acts"><button type="button" data-add-cancel>取消</button><button type="button" class="primary" data-add-confirm>加入草稿</button></div>';
         panel.appendChild(addDialog);
@@ -2711,6 +2722,7 @@
       if (list && list._r !== html) { list.innerHTML = html; list._r = html; }
     }
     function renderPositionPanel(rows, holdingsMv) {
+      setLedgerStale(ledgerStale);
       var body = document.getElementById('piBody');
       if (!body) return;
       var t = (REAL && REAL.trade) || {}, yr = bjNow().slice(0, 4);

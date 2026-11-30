@@ -438,6 +438,10 @@
   #group_positions .cashbond-row .cb-item, #group_positions .cashbond-row .cb-total { gap: 3px; }
   #group_positions .cashbond-row { gap: 4px; }
   #group_positions .asset-row .cost-legend b { line-height: 18px; }
+  /* 2026-11-30 用户改口：说明「不能换行，原来位置右移就能避开下拉框」—— 撤销换行，
+     仍与下拉同一排，只把说明整体右移 20px；字号、文案、DOM 都不动。桌面档保持原样。
+     用更具体的子选择器压过文件末尾那条全局 note 规则（margin:0 会盖掉平级的 margin-left）。 */
+  #costManage .cost-trade-dialog .cost-trade-foot > p[data-trade-note] { margin-left: 20px; }
 }
 
 /* ===== 2026-11-19 v18 仓位展开明细（已验收样张落地） =====
@@ -547,52 +551,52 @@
   font-size: 16px; font-weight: 600; text-decoration: none; }
 .pi-log-text { text-decoration: underline; text-underline-offset: 3px; }   /* 2026-11-24 用户：「交易记录」四个字常驻下划线；右边的「↗」不加下划线（所以下划线放在文字 span 上，不放在整条链接上） */
 .pi-arrow { font-size: 13px; font-weight: 400; }
+/* 2026-11-30：云端交易账本没读到时才显示，黄字与看板黄灯同色；hidden 时不占位 */
+.pi-log-stale { color: var(--lamp-yellow,#f0c674); font-size: 14px; font-weight: 400; }
 
-/* 2026-11-26 用户定稿：新增仓位弹窗 4 行——
-   ① 代码＋长短持仓同一排（不写「持仓」二字，代码框 72px ≈ 5 个大写字母）；
-   ② 成本价／股数两列，③ 备注／分类两列，两行标签同为 48px 让控件左缘对齐；
-   ④ 目标价一列，标签在上、输入框在下。
-   弹窗与 BUY/SELL 一样居中，超高时框内滚动，底部按钮不会被输入法吃掉。 */
-#costManage .cost-add-dialog { padding: 12px 14px; max-height: calc(100dvh - 16px); overflow-y: auto; }
+/* 2026-11-30 用户：代码／成本价／目标价三个左列框左右边缘对齐，两个右列控件（股数／分类）左右边缘对齐；
+   只把目标价与备注名互换，分类下拉仍在第三行右列、位置不动。
+   目标价文字与输入框同一排、字号颜色与其它标签一致。
+   弹框内容宽 330px：左列 48+6+132=186，列距 10，右列 32+6+96=134，合计 330。
+   2026-12-01 用户：备注独占第四行，输入框长度与原来目标价独占整行时一样（330-48-6=276px）。 */
+#costManage .cost-add-dialog { padding: 12px 14px; max-height: calc(100dvh - 16px); overflow-y: auto;
+  --add-left-label:48px; --add-left-w:132px; --add-right-label:32px; --add-right-w:96px; }
 #costManage .cost-add-dialog h3 { margin: 0 0 10px; }
 #costManage .cost-add-dialog .add-symbol-row { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
-#costManage .cost-add-dialog .add-symbol-row > label { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin: 0; font-size: 16px; }
-#costManage .cost-add-dialog .add-symbol-row > label > span { flex: none; white-space: nowrap; }
-#costManage .cost-add-dialog .add-symbol-row input[data-add-symbol] { flex: 0 0 72px; width: 72px; }
+#costManage .cost-add-dialog .add-symbol-row > label { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin: 0; font-size: 16px; }
+#costManage .cost-add-dialog .add-symbol-row > label > span { flex: 0 0 var(--add-left-label); white-space: nowrap; }
+#costManage .cost-add-dialog .add-symbol-row input[data-add-symbol] { flex: 0 0 var(--add-left-w); width: var(--add-left-w); }
 #costManage .cost-add-dialog .add-hold-cell { flex: 1 1 auto; min-width: 0; }
 #costManage .cost-add-dialog .add-hold-cell .cost-add-hold { display: flex; align-items: center; justify-content: flex-end; gap: 10px; height: 30px; }
-#costManage .cost-add-dialog .add-hold-cell .cost-add-hold label { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; white-space: nowrap; margin: 0; }
+#costManage .cost-add-dialog .add-hold-cell .cost-add-hold label { display: inline-flex; align-items: center; gap: 3px; font-size: 16px; white-space: nowrap; margin: 0; }   /* 2026-11-30：与其它标签同为 16px；文案缩成「长持/短持」后第一行仍放得下 */
 #costManage .cost-add-dialog .add-hold-cell .cost-add-hold input[type="radio"] { width: 13px; height: 13px; margin: 0; flex: none; }
-/* 两列行：标签固定 48px（「成本价」3 字最宽），输入框／下拉占满本列剩余宽度。 */
-#costManage .cost-add-dialog .add-duo { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 10px; margin: 0 0 10px; }
+/* 两列行共用同一套列宽：左列控件 132px，右列控件 96px，各自左右边缘对齐；备注行见下方单列规则。 */
+#costManage .cost-add-dialog .add-duo { display: grid;
+  grid-template-columns: calc(var(--add-left-label) + 6px + var(--add-left-w)) calc(var(--add-right-label) + 6px + var(--add-right-w));
+  gap: 0 10px; margin: 0 0 10px; }
 #costManage .cost-add-dialog .add-duo > label { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; font-size: 16px; }
-#costManage .cost-add-dialog .add-duo > label > span { flex: 0 0 48px; white-space: nowrap; }
+#costManage .cost-add-dialog .add-duo > label > span { flex: 0 0 var(--add-left-label); white-space: nowrap; }
+/* 只有第二个 label 才用 32px 短标签；备注行是单列，仍按左列 48px 标签宽，左边缘与其它框对齐。 */
+#costManage .cost-add-dialog .add-duo > label:nth-child(2) > span { flex: 0 0 var(--add-right-label); }
+/* 2026-12-01 用户：备注输入框长度＝原来目标价独占整行时的长度（内容宽 330 - 标签 48 - 间距 6 = 276px）。
+   单列 grid 让 label 占满整行，input 由 flex:1 自然撑到行尾；不改字号、不改文案、不改其它三行。 */
+#costManage .cost-add-dialog .add-duo.add-note-row { grid-template-columns: 1fr; }
 #costManage .cost-add-dialog .add-duo input,
 #costManage .cost-add-dialog .add-duo select {
   box-sizing: border-box; flex: 1 1 auto; width: auto; min-width: 0; height: 30px; padding: 3px 6px;
   background: var(--cost-input-bg); color: var(--text); border: 1px solid var(--cost-input-border);
   border-radius: 3px; font: inherit; font-size: 16px; }
-/* 备注行不等宽：备注输入框至少要放得下 7 个 16px 汉字（≈112px + 内距），
-   分类标签压到 32px、下拉固定 96px，剩下的宽度全给备注输入框。 */
-#costManage .cost-add-dialog .add-duo.add-note-row { grid-template-columns: minmax(0,1fr) auto; }
-#costManage .cost-add-dialog .add-duo.add-note-row > label:last-child > span { flex: 0 0 32px; }
-#costManage .cost-add-dialog .add-duo.add-note-row select { flex: 0 0 96px; width: 96px; }
-/* 三列行：标签在上、输入框在下，每列约 105px，三个字的标签放得下。 */
-#costManage .cost-add-dialog .add-solo { display: grid; grid-template-columns: minmax(0,1fr); margin: 0 0 8px; }
-#costManage .cost-add-dialog .add-solo > label { display: block; min-width: 0; margin: 0; }
-#costManage .cost-add-dialog .add-solo > label > span { display: block; margin: 0 0 2px; font-size: 13px; color: var(--dim); }
-#costManage .cost-add-dialog .add-solo input { width: 100%; }
 #costManage .cost-add-dialog > p { margin: 5px 0; }
 #costManage .cost-add-dialog > .cost-acts { margin: 6px 0 0; }
 #costManage .cost-add-dialog select.add-must { border-color: var(--lamp-red); }
-/* 2026-11-26 用户：分组下拉收窄（96px），右侧留 12px 给「清仓后移到该组」；BUY 时分组整行隐藏，
-   说明独占一行靠左。分组标签固定 62px + 8px，让下拉框左缘与上面两个输入框对齐。
-   短说明由 JS 锁 nowrap，不再挤到下拉框上；没有行业分类的长提示仍可折行。 */
+/* 2026-11-26 用户：分组下拉与「清仓后移到该组」同一排；BUY 时分组整行隐藏、说明独占一行靠左。
+   2026-11-30 用户：下拉加宽 96 → 112px，四个汉字（64px）＋内距 16px＋箭头 24px＝104px 能完整显示。
+   分组标签固定 62px + 8px；短说明由 JS 锁 nowrap，手机档再右移 20px 避开下拉框。 */
 #costManage .cost-trade-dialog .cost-trade-foot { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
 #costManage .cost-trade-dialog .cost-trade-group { flex: 0 0 auto; margin: 0; }
 #costManage .cost-trade-dialog .cost-trade-group label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; white-space: nowrap; }
 #costManage .cost-trade-dialog .cost-trade-group select {
-  box-sizing: border-box; width: 96px; margin: 0; padding: 6px 8px;
+  box-sizing: border-box; width: 112px; margin: 0; padding: 6px 8px;
   background: var(--cost-input-bg); color: var(--text); border: 1px solid var(--cost-input-border);
   border-radius: 4px; font: inherit; font-size: 16px; }
 #costManage .cost-trade-dialog .cost-trade-foot [data-trade-note] { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 15px; line-height: 1.4; }
