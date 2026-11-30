@@ -3310,7 +3310,8 @@ class SignalFilterBucketRegression(unittest.TestCase):
                       '<col style="width:16%"><col style="width:16%"><col style="width:17%"></colgroup>', html)
         self.assertIn('if(i === 2){', html)
         # 2026-11-24 用户：手机上整页上移、按钮字号 +1px 并加大按钮框
-        self.assertIn('.stage{padding:calc(env(safe-area-inset-top,0px) + 44px) 4px 20px}', html)
+        self.assertIn('.stage{padding:calc(env(safe-area-inset-top,0px) + 44px) 4px 20px;', html)   # 后面接 --stale-top 变量
+        self.assertIn('--stale-top:calc(env(safe-area-inset-top,0px) + 20px)', html)   # 2026-11-30：旧数据提示下移紧贴表格
         self.assertIn('.back,.pgbtn{padding:5px 11px;font-size:15px}', html)
         self.assertIn('c = n.toFixed(2);', html)
         self.assertIn('.sheet{width:min(718px,100%);margin:0 auto;', html)   # 2026-11-25：PC 与首页同宽，不再 1000px 铺满
