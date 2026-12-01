@@ -8,8 +8,30 @@ import os
 import re
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import quote as _url_quote
 from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
-from page_assets import COST_PANEL_HTML
+from page_assets import COST_PANEL_HTML, AI_RATING_JS
+
+# 2026-12-01 用户：看板顶部「AI报告」总入口 + 只给「持仓」组代码直达，统一指向这个网址。
+# 重点分组不接 AI 报告（2026-12-01 用户后续要求删除）：代码保持纯文本。
+# 报告页每只股票用 #stock-代码 定位并自动展开（连字符代码按同一套规范化对齐）。
+AI_REPORT_URL = "https://nixhuang.github.io/daily_stock_analysis/"
+
+# 2026-12-01 用户：AI评级这一排与布林／均线等信号行完全同构——首格筛选按钮、
+# 红／黄／白三格数字胶囊、紧跟一行可展开的三色名单面板；不另做自定义版式。
+# 归集：红=卖出·减仓，黄=持有·观望，白=强买·买入（见 page_assets.AI_RATING_JS 的 MAP）。
+# 数字与名单由首页脚本读当日 AI 报告页填入；没数据时三格与其它 0 计数行一样写「—」。
+AI_RATING_PANEL_IDS = (("red", "signal-members-ai-red", "红色信号"),
+                       ("yellow", "signal-members-ai-yellow", "黄色信号"),
+                       ("gray", "signal-members-gray-ai", "白灯"))
+AI_RATING_ROW = (
+    '<tr id="aiRatingRow">'
+    '<td><button type="button" class="signal-filter-toggle" data-kind="ai" aria-pressed="false">AI评级</button></td>'
+    + "".join(f'<td class="num" data-ai-cell="{key}">—</td>' for key, _, _ in AI_RATING_PANEL_IDS)
+    + '</tr><tr class="signal-members-row"><td colspan="4">'
+    + "".join(f'<div class="signal-members-panel tone-{key}" id="{pid}" hidden>'
+              f'<p>早报生成后显示名单。</p></div>' for key, pid, _ in AI_RATING_PANEL_IDS)
+    + '</td></tr>')
 
 # 振幅数字的显示着色（2026-11-12）：显示值 >6% 黄、>10% 红。纯显示口径——
 # 不注册信号类别、不写 signal_marks、不改整股灯级、不进统计名单、不加设置项。
@@ -1118,6 +1140,17 @@ class PageRenderer:
             if d.get("group") in ("position", "focus") else None
         sec_html = f'<span class="sec-tag">{html_lib.escape(sec)}</span>' if sec else ""
         cost_cell = '<td class="cost-line" colspan="5" hidden></td>' if d.get("group") == "position" else ""
+        # 2026-12-01 用户：代码本身就是入口，但只给「持仓」组（daily 只分析持仓）。
+        # 重点分组与其它分组保持纯文本、不带 AI 报告；链接文字与原来那个匿名文本节点
+        # 占同一个 grid 格，列宽／行高不变。
+        sym_raw = self._context.normalize_symbol(d["symbol"])
+        sym = html_lib.escape(sym_raw, quote=True)
+        if d.get("group") == "position":
+            anchor = _url_quote(sym_raw, safe="")
+            sym_html = (f'<a class="sym-ai" href="{AI_REPORT_URL}#stock-{anchor}" target="_blank" '
+                        f'rel="noopener" aria-label="查看 {sym} 的 AI 报告">{sym}</a>')
+        else:
+            sym_html = sym
         # 财报整排移到 52 周条那一行，主行只留代码／价格／紫灯框三列。
         band = self._context._earnings_band_html(d, self._render_day(snapshot))
         return (
@@ -1126,7 +1159,7 @@ class PageRenderer:
             f'data-price="{html_lib.escape(str(d.get("price") or ""), quote=True)}" '
             f'data-prev-close="{html_lib.escape(str(d.get("prev_close") or ""), quote=True)}"><td class="sym">'
             f'<span class="sym-box {lamp_cls}{self._etf_cls(d["symbol"], bool(d.get("etf")), d.get("note"))}">'
-            f'{html_lib.escape(self._context.normalize_symbol(d["symbol"]))}{sec_html}{note}{hold_html}'
+            f'{sym_html}{sec_html}{note}{hold_html}'
             f'{self._context._row_tags(d, snapshot)}</span>'
             f'</td><td class="num px">{self._price_rows_html(d, snapshot)}</td>'
             f'{tg_html}{cost_cell}<td class="sig">{self._context._signals_html(d, self._stale_note(d, snapshot))}</td></tr>'
@@ -1710,6 +1743,10 @@ class PageRenderer:
                     type((snapshot.get("summary") or {}).get(level)) is int
                     and snapshot["summary"][level] > 0 for level in ("red", "yellow"))):
             return ""
+        # AI 评级是一整组标准信号行（计数行 + 名单行）：数字与名单由首页脚本填入。
+        # 只在已有信号行时追加，保持「全无异动／只有财报名单时统计卡不画表」的既有行为。
+        if rows:
+            rows += AI_RATING_ROW
         group_order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
         group_labels = {g["item_group"]: g["label"] for g in self._context.GROUPS}
 
@@ -1800,6 +1837,9 @@ class PageRenderer:
                             "relative": bool(sub) and self._context.earnings_bj_relative(event, today),
                         }
 
+        # AI评级由首页脚本读当日报告页填名单；静态先留空占位，未取到数据时
+        # 点筛选按钮也显示「AI评级」而不是内部代号，JS 取到后会整条覆盖。
+        filters.setdefault("ai", {"label": "AI评级", "ok": False, "members": {}})
         filter_data = {kind: {"label": f["label"], "ok": f["ok"],
                               "members": sorted(({"id": key, "a": self._context._stock_anchor_id(rec["s"]), **rec}
                                                  for key, rec in f["members"].items()),
@@ -2309,7 +2349,7 @@ class PageRenderer:
 {self._context.RULES_CSS}</style>
 </head>
 <body>{current_rules}<div class="wrap">
-<div class="brandbar"><h1 class="brand">NIX-Matrix</h1></div>
+<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><a class="ai-report-link" href="{AI_REPORT_URL}" target="_blank" rel="noopener" aria-label="打开每日 AI 报告">AI报告<span class="ai-report-date" data-ai-close></span></a></div>
 <div class="sub">{html_lib.escape(sub_line)}</div>
 
 <div class="runbar">
@@ -2359,5 +2399,6 @@ class PageRenderer:
 {run_js}
 <script>window.MM_SETTINGS={{"signal_single_open":{int(self._context.S.get("signal_single_open", 1))},"group_single_open":{int(self._context.S.get("group_single_open", 0))}}};</script>
 <script>{self._context.PAGE_INTERACTION_JS}</script>
+<script>{AI_RATING_JS}</script>
 {cost_js}
 </div></body></html>""")
