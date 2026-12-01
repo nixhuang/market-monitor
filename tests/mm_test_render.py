@@ -3022,6 +3022,84 @@ check(_asset_js == _expected_asset_js and _asset_page.count(_expected_asset_js) 
 check('合成 CSS 注释' not in _asset_page and '.asset-probe{color:red}' in _asset_page,
       'JS 保留注释不影响原有 CSS 注释剥离')
 
+# 2026-12-01 用户：站名右侧「AI报告」总入口 + 只给持仓组代码直达 daily 精简报告页。
+# 守门点：入口只一个、只有持仓组有链接、重点分组与其它分组保持纯文本、
+# 连字符代码锚点不乱、样式走现有色板。
+_ai_url = "https://nixhuang.github.io/daily_stock_analysis/"
+check(bool(re.search(r'<div class="brandbar"><h1 class="brand">NIX-Matrix</h1>'
+                     r'<a class="ai-report-link" href="' + re.escape(_ai_url) + r'"[^>]*>AI报告'
+                     r'<span class="ai-report-date" data-ai-close></span></a></div>', html)),
+      '顶部「AI报告」入口紧跟站名 NIX-Matrix，指向 daily 报告页且新开页')
+check(html.count('class="ai-report-link"') == 1, '顶部 AI 报告入口全页只有一个')
+
+
+def _ai_row(sym):
+    m = re.search(r'<tr\b[^>]*\bdata-symbol="' + re.escape(sym) + r'"[^>]*>(.*?)</tr>', html, re.S)
+    return m.group(1) if m else ''
+
+
+for _s in ('NTNX', 'SPYM', 'CRSP'):
+    _r = _ai_row(_s)
+    check(f'#stock-{_s}"' in _r and f'>{_s}</a>' in _r and 'target="_blank"' in _r,
+          f'持仓代码 {_s} 本身＝带 #stock-{_s} 锚点的 AI 报告链接')
+for _s in ('TEM', 'SOXL', 'MCD', 'XLU', 'PG', 'BAC', 'JNJ'):
+    _r = _ai_row(_s)
+    check(bool(_r) and 'class="sym-ai"' not in _r and '#stock-' not in _r,
+          f'重点分组及其它分组代码 {_s} 已是纯文本，不再有 AI 报告链接')
+_brk = monitor.render({}, [item("BRK-B", "position", "green")], 1, snapshot={})
+check('#stock-BRK-B"' in _brk and '>BRK-B</a>' in _brk,
+      '带连字符代码 BRK-B 的锚点与报告页规范化一致')
+check('.brandbar>a.ai-report-link{' in monitor.PAGE_CSS
+      and 'table.stk tr[data-symbol]>td.sym>.sym-box>a.sym-ai{' in monitor.PAGE_CSS,
+      '入口与代码链接的样式规则都在 CSS 真源里')
+check('var(--signal-border)' in re.search(r'\.brandbar>a\.ai-report-link\{([^}]*)\}', monitor.PAGE_CSS).group(1)
+      and 'color:inherit' in monitor.PAGE_CSS,
+      '入口边框与代码链接颜色都取现有色板／继承灯色，不新增颜色')
+
+# 2026-12-01 用户：AI评级这一排与布林／均线等信号行完全同构，不允许自定义版式。
+import page_assets as _pa          # noqa: E402
+import monitor_render as _mr       # noqa: E402
+check('id="aiRatingRow"' in _projection_card
+      and 'class="signal-filter-toggle" data-kind="ai"' in _projection_card
+      and _projection_card.count('data-ai-cell=') == 3
+      and '<tr class="signal-members-row"><td colspan="4">' in _mr.AI_RATING_ROW
+      and _mr.AI_RATING_ROW.count('class="signal-members-panel tone-') == 3,
+      '统计面板的 AI评级是标准信号行：筛选按钮 + 三格 + 三色名单面板（有信号行时才画表）')
+check(not any(x in _mr.AI_RATING_ROW for x in ('ai-n', 'ai-lbl', '卖出·减仓', 'style=', '#'))
+      and not any(x in monitor.PAGE_CSS for x in ('.ai-rating-row', '.ai-n{', '.ai-lbl{')),
+      'AI评级行没有自定义小字／大数字／行内样式，跟其它信号行共用现成 CSS')
+check('.sig-cols.ai-only{grid-template-columns:1fr;background:none}' in monitor.PAGE_CSS
+      and '.stk td.sig .signal-item.ai-verdict{' in monitor.PAGE_CSS
+      and all(x in monitor.PAGE_CSS for x in ('var(--lamp-red)', 'var(--lamp-yellow)', 'var(--text)')),
+      '个股描述项沿用现成 signal-item 样式与色板，单列不画中线')
+check('fetch(' not in monitor.PAGE_INTERACTION_JS and 'fetch(' in _pa.AI_RATING_JS
+      and '<script>' + _pa.AI_RATING_JS + '</script>' in html,
+      'AI 取数是独立内联脚本，不混入零联网的主交互 JS')
+check(all(x in _pa.AI_RATING_JS for x in (
+          '"强买", "gray"', '"买入", "gray"', '"持有", "yellow"', '"观望", "yellow"',
+          '"减仓", "red"', '"卖出", "red"', '__AI_REPORT_HTML__', 'data-signal-level')),
+      '6 档→3 色映射齐全，描述项沿用 data-signal-level 的文字色与竖条')
+check(all(x in _pa.AI_RATING_JS for x in (
+          'signal-count-toggle', 'signal-member-groups', 'data-ai-cell=', 'signalFilterResult',
+          'signal-member-jump', 'signal-member-metric', 'aiRatingRow'))
+      and 'ai-verdict' in _pa.AI_RATING_JS,
+      '首页脚本按标准结构填数字胶囊、可展开名单与「同时满足」筛选，并写个股描述项')
+# 2026-12-01 用户：重点分组不接 AI 报告——描述项、三色统计、筛选名单一次性全部排除。
+check('if (!row.querySelector("a.sym-ai")) return;' in _pa.AI_RATING_JS
+      and 'owner === "focus"' not in _pa.AI_RATING_JS
+      and '"重点", o: 1' not in _pa.AI_RATING_JS,
+      'AI 脚本只放行带 AI 链接的持仓行，重点分组不写描述、不计数、不进名单')
+
+# 2026-12-01 用户：标题右侧「AI报告」后跟数据评价的收盘日期 MM-DD。
+check('>AI报告<span class="ai-report-date" data-ai-close></span></a>' in html
+      and '.brandbar .ai-report-date:not(:empty){' in monitor.PAGE_CSS
+      and 'var(--dim)' in re.search(
+          r'\.brandbar \.ai-report-date:not\(:empty\)\{([^}]*)\}', monitor.PAGE_CSS).group(1),
+      '入口后带空日期位（无数据时不占位），样式只取现有灰字色板')
+check(all(x in _pa.AI_RATING_JS for x in (
+          'function fillClose(', '[data-ai-close]', '.topline .dt[data-close]', 'fillClose(doc);')),
+      '收盘日期由 AI 脚本读取报告页 data-close 填入，取不到留空')
+
 _seed_patch.stop()
 print()
 if fail:

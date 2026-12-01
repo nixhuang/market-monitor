@@ -1581,12 +1581,12 @@ class TestGroups(unittest.TestCase):
         # 2026-11-18：ETF 不再强制排最后，与个股同按「级别 + 涨跌幅绝对值」排序
         # 红：NVDA(9%) → XLK(4%)；黄：QQQ(6%) → AAPL(3%)
         # 2026-11-03：代码＋中文名外面多了一层灯色框 <span class="sym-box LEVEL">
-        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">' + s, position).start()
+        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?' + s, position).start()
                  for s in ('NVDA', 'XLK', 'QQQ', 'AAPL')]
         self.assertEqual(order, sorted(order))
         # 2026-11-26：ETF 只靠蓝色代码区分，「ETF」小标签连 DOM 都不再生成。
-        self.assertRegex(position, r'<span class="sym-box [a-z]+ etf-code">XLK')
-        self.assertRegex(position, r'<span class="sym-box [a-z]+">NVDA')
+        self.assertRegex(position, r'<span class="sym-box [a-z]+ etf-code">(?:<a class="sym-ai"[^>]*>)?XLK')
+        self.assertRegex(position, r'<span class="sym-box [a-z]+">(?:<a class="sym-ai"[^>]*>)?NVDA')
         self.assertNotIn('class="tag">ETF', page)
 
     def test_position_etf_normal_sort_and_sector_etf_stays_in_main_when_quiet(self):
@@ -1605,14 +1605,14 @@ class TestGroups(unittest.TestCase):
         pos = page.split('id="group_positions"', 1)[1].split('id="group_focus"', 1)[0]
         # 2026-11-18：ETF 不再强制排最后，与个股同按「级别 + 涨跌幅绝对值」排序
         # 红档 QQQM(8%) 在 NVDA(2%) 前，黄档 SPYM(9%) 在 AAPL(1%) 前
-        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">' + s, pos).start()
+        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?' + s, pos).start()
                  for s in ('QQQM', 'NVDA', 'SPYM', 'AAPL')]
         self.assertEqual(order, sorted(order))
         tech = page.split('<div class=\"group-panel\" data-owner=\"technology\">', 1)[1].split('<div class=\"group-panel\" data-owner=\"healthcare\">', 1)[0]
         main, quiet = tech.split('<details class=\"quiet-list\">', 1)
         # 2026-11-18：板块 ETF 绿灯无警示仍常驻主表，不折叠进「无异动」
-        self.assertRegex(main, r'<td class="sym"><span class="sym-box [\w -]+">XLK')
-        self.assertNotRegex(quiet, r'<td class="sym"><span class="sym-box [\w -]+">XLK')
+        self.assertRegex(main, r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?XLK')
+        self.assertNotRegex(quiet, r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?XLK')
         self.assertIn('无异动 1 只', tech)
         # 板块 ETF 有警示时：排在同一预警级别第一位（红里 XLK 在 MU 前，不越过更高级别）；2026-11-24 用户最终确认保持
         items2 = [mk('XLK', 'red', 1.0, 'technology'), mk('MU', 'red', 5.0, 'technology'),
@@ -1620,14 +1620,14 @@ class TestGroups(unittest.TestCase):
         with patch.object(monitor, 'TARGET_DATE', '2026-10-07'), patch.object(monitor, 'global_dca', return_value=None):
             snap2 = monitor.build_snapshot({}, items2, {'positions': {}})
         tech2 = monitor.render({}, items2, 4, snapshot=snap2).split('<div class=\"group-panel\" data-owner=\"technology\">', 1)[1].split('<div class=\"group-panel\" data-owner=\"healthcare\">', 1)[0]
-        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">' + s, tech2).start()
+        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?' + s, tech2).start()
                  for s in ('XLK', 'MU', 'NVDA2', 'AMD')]
         self.assertEqual(order, sorted(order))
         items3 = [mk('XLK', 'yellow', 0.5, 'technology'), mk('MU', 'red', 5.0, 'technology'), mk('AMD', 'yellow', 7.0, 'technology')]
         with patch.object(monitor, 'TARGET_DATE', '2026-10-07'), patch.object(monitor, 'global_dca', return_value=None):
             snap3 = monitor.build_snapshot({}, items3, {'positions': {}})
         tech3 = monitor.render({}, items3, 3, snapshot=snap3).split('<div class=\"group-panel\" data-owner=\"technology\">', 1)[1].split('<div class=\"group-panel\" data-owner=\"healthcare\">', 1)[0]
-        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">' + s, tech3).start()
+        order = [re.search(r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?' + s, tech3).start()
                  for s in ('MU', 'XLK', 'AMD')]
         self.assertEqual(order, sorted(order))      # 黄档 XLK 排黄档第一，仍在红档 MU 之后
         self.assertNotIn('财报 "', page)             # 手机端不再用 CSS 给每行补「财报」
@@ -3337,8 +3337,8 @@ class TestTargets(unittest.TestCase):
                 for name, value in (('data-quiet-keep', 'false'), ('data-price', '100.0'),
                                     ('data-prev-close', '99.0')):
                     self.assertEqual(re.findall(r'\b' + name + r'="([^"]*)"', attrs), [value])
-                self.assertRegex(body, r'<td class="sym"><span class="sym-box [\w -]+">' + symbol)
-        self.assertRegex(page, r'<td class="sym"><span class="sym-box [\w -]+">DDD')
+                self.assertRegex(body, r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?' + symbol)
+        self.assertRegex(page, r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?DDD')
         # 2026-11-16：持仓合成一张表，普通绿灯不再有折叠段，只以 data-quiet-keep 区分
         position = page.split('id="group_positions"', 1)[1].split('id="group_focus"', 1)[0]
         self.assertNotIn('class="quiet-list"', position)
@@ -7692,7 +7692,8 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                 self.assertEqual([d['symbol'] for d in snap['signal_members'][kind]['red']],
                                  [] if excluded else ['AAA'])
         output = monitor._signal_counts_card(snap)
-        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 3)
+        # 末尾固定多一组 AI评级行（计数行 + 名单行），数字与名单由首页脚本填入。
+        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 3 + 1)
         self.assertNotIn('<td>财报</td>', output)  # 不混入红黄紫交易信号
         self.assertIn('未来15天财报', output)
         self.assertIn('<span class="signal-member-symbol">BBB</span>', output.split('earnings-week', 1)[1])
@@ -7775,11 +7776,11 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertNotRegex(re.search(r'<details[^>]*id="group_technology"[^>]*>', page).group(0), r'\bopen\b')
             self.assertEqual(re.findall(r'<details\b(?=[^>]*\sopen(?:\s|>))[^>]*\bid="(\w+)"[^>]*>', page), ['signalCounts'])  # open不限定末属性；2026-11-19 起仅统计展开，「仓位」同其余分组默认折叠
             self.assertRegex(technology.split('<details class="quiet-list"')[0],
-                                r'<td class="sym"><span class="sym-box [\w -]+">AAPL')
+                                r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?AAPL')
             self.assertIn('无异动 1 只', technology)
             position = page.split('id="group_positions"', 1)[1].split('id="group_focus"', 1)[0]
             self.assertRegex(position.split('<details class="quiet-list"')[0],
-                                r'<td class="sym"><span class="sym-box [\w -]+">BRK-B')
+                                r'<td class="sym"><span class="sym-box [\w -]+">(?:<a class="sym-ai"[^>]*>)?BRK-B')
 
     def test_earnings_row_and_statistics_use_the_same_source_timing(self):
         import html as H
@@ -8735,7 +8736,11 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         self.assertEqual(len(buttons), expected_buttons)
         self.assertEqual(len({b[0] for b in buttons}), expected_buttons)
         panels = re.findall(r'<div class="signal-members-panel tone-\w+" id="([^"]+)" hidden>', output)
-        self.assertEqual([b[0] for b in buttons], panels)
+        # AI评级是固定 3 个空面板（数字胶囊和名单由首页脚本读当日报告页生成），
+        # 不属于后端按 signal_counts 生成的按钮—面板配对，配对校验里单独核数量。
+        ai_ids = [x for x in panels if x.startswith('signal-members-ai-') or x == 'signal-members-gray-ai']
+        self.assertEqual([b[0] for b in buttons], [x for x in panels if x not in ai_ids])
+        self.assertEqual(len(ai_ids), 3)
         for target, controls, label, n in buttons:
             self.assertEqual(target, controls)
             self.assertIn(f'{n} 只', label)
@@ -8760,10 +8765,13 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         output = monitor._signal_counts_card({'signal_counts': counts, 'signal_members': members})
         reverse = monitor._signal_counts_card({'signal_counts': dict(reversed(list(counts.items()))),
                                                'signal_members': members})
-        ids = re.findall(r'id="(signal-members-[^"]+)"', output)
+        # AI评级三个面板用固定 id，跟用户自定义 kind 无关；守门只核按 kind 生成的哈希 id。
+        fixed = lambda x: x.startswith('signal-members-ai-') or x == 'signal-members-gray-ai'
+        ids = [x for x in re.findall(r'id="(signal-members-[^"]+)"', output) if not fixed(x)]
+        reverse_ids = [x for x in re.findall(r'id="(signal-members-[^"]+)"', reverse) if not fixed(x)]
         self.assertEqual(len(ids), 2)
         self.assertEqual(len(set(ids)), 2)
-        self.assertEqual(set(ids), set(re.findall(r'id="(signal-members-[^"]+)"', reverse)))
+        self.assertEqual(set(ids), set(reverse_ids))
         self.assertTrue(all(re.fullmatch(r'signal-members-[0-9a-f]{64}-red', value) for value in ids))
         self.assertNotIn(kind, output)
         self.assertNotIn('<script>', output)

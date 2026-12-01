@@ -692,6 +692,15 @@ h1.brand{color:var(--frame-purple)}
    「Matrix + 定投：999 + FIND」三者在手机 440 净宽 398px 内仍零溢出。 */
 .brandbar{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:15px 0 4px}   /* 2026-11-24 用户：站名页面居中；定投已搬进统计标题栏 */
 .brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap}
+/* 2026-12-01 用户：站名右侧「AI报告」总入口。胶囊净宽 ＝ 4 个 13px 汉字 52 + 左右内距 16 + 边框 2 ＝ 70px；
+   站名 32px 约 178px + gap 10 + 70 ＝ 258px，手机 440 净宽 398px、桌面 718px 都零溢出。
+   整排仍 justify-content:center（站名与入口作为一组居中），站名行盒 39px 不动；
+   胶囊底边距 6px 与站名基线大致齐平。颜色只取 :root 现有色板，不新增色值。 */
+.brandbar>a.ai-report-link{display:inline-flex;align-items:center;box-sizing:border-box;height:26px;padding:0 8px;margin:0 0 6px;border:1px solid var(--signal-border);border-radius:7px;color:var(--head-blue);font-size:13px;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer}
+.brandbar>a.ai-report-link:hover,.brandbar>a.ai-report-link:focus-visible{color:var(--head-blue-on);border-color:var(--head-blue-on)}
+/* 2026-12-01 用户：入口后跟「数据评价的收盘日期」MM-DD，由 AI 脚本读报告页填上。
+   空值时不占位（:not(:empty)），避免报告还没生成时胶囊凭空变宽；颜色只取 --dim。 */
+.brandbar .ai-report-date:not(:empty){margin-left:5px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
 /* 2026-11-20 桌面抬头行距收紧：数据时间→按钮 16→8px，与手机档一致；手机档 @media 自带 8px，改这条不影响手机。 */
 .sub{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:var(--status-font-size);margin-bottom:8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px;margin-bottom:14px;overflow:hidden}
@@ -753,6 +762,8 @@ tr:first-child td{border-top:none}
 #signalCounts td.num{text-align:center}
 #signalCounts td:first-child{width:26%}
 #signalCounts td:first-child:not([colspan]){font-weight:600}
+/* AI 评级行不写专属样式：直接复用上面 #signalCounts 的行高、首格按钮、数字胶囊、
+   名单面板与 tone-red/yellow/gray 三色规则，跟布林／均线等信号行一模一样。 */
 #signalCounts .signal-count-toggle{box-sizing:border-box;height:38px;width:44px;max-width:100%;position:relative;padding:0 17px 0 4px;color:var(--head-blue);font:inherit;font-size:14px;line-height:1;background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:flex-end;touch-action:manipulation}
 #signalCounts .signal-count-toggle::after{content:"▾";font-size:16px;line-height:1;position:absolute;right:2px;top:50%;transform:translateY(-50%)}
 #signalCounts .signal-count-toggle[aria-expanded="true"]::after{content:"▴"}
@@ -1359,6 +1370,13 @@ table.stk tr[data-symbol]>td.sym>.sym-box:has(.sec-tag){grid-template-columns:au
    不需要任何媒体查询。桌面代码区更宽，恒靠右。 */
 table.stk tr[data-symbol]>td.sym>.sym-box .sec-tag{grid-row:1;grid-column:2;justify-self:end;text-align:right;color:var(--dim);font-size:14px;font-weight:400;line-height:var(--row-height);white-space:nowrap;overflow:hidden;text-overflow:clip}
 table.stk tr[data-symbol]>td.sym>.sym-box:has(.sec-tag) .note{grid-row:2;grid-column:1/-1}
+/* 2026-12-01 用户：持仓／重点两组的股票代码本身＝AI 报告直达链接，其余分组仍是纯文本。
+   链接只替换原来那个匿名文本节点，仍是 grid 第 1 行第 1 列唯一子项：14px／17px 字号、
+   --sym-w 列宽、第二行中文名位置一律不动（代码最长 GOOGL 58px 仍在 90px 净宽内）。
+   颜色继承 .sym-box（普通 --text / ETF 蓝），下划线也用 currentColor，不引入新色值。
+   ::after 只把点击热区上下各扩 4px、左右各扩 5px（手机代码 17px／行高 20.8px），不占布局、不改列宽。 */
+table.stk tr[data-symbol]>td.sym>.sym-box>a.sym-ai{position:relative;justify-self:start;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+table.stk tr[data-symbol]>td.sym>.sym-box>a.sym-ai::after{content:"";position:absolute;inset:-4px -5px}
 table.stk tr[data-symbol]>td.sym::after{content:"";position:absolute;left:var(--vl-x);top:var(--lamp-top);height:var(--lamp-h);width:1px;background:var(--section-line);pointer-events:none}
 /* 价格区两排（2026-11-13 定，11-17 加周涨跌幅）：左块上排「现价 涨跌额（无$）」、
    下排「涨跌幅 周涨跌幅」；「振／量」仍是上下两排（上振下量），但整列靠右贴住
@@ -1537,6 +1555,13 @@ table.stk tr[data-symbol]>td.sig{grid-area:sig;display:block;padding:var(--sig-r
 .stk td.sig .sig-sep{display:none}
 .stk td.sig .signal-separator{display:none}
 .stk td.sig .signal-item[data-signal-level="green"]{color:var(--green)}
+/* AI 评级描述（2026-12-01 用户）：与布林/RSI 一样是 .signal-item，字色与 3×10px 竖条
+   全靠 data-signal-level=red/yellow/gray 三档现成规则，不新增颜色。
+   只有这一条描述时退成单列：不留空栏、不画中线，也就不会凭空加高一行。 */
+.sig-cols.ai-only{grid-template-columns:1fr;background:none}
+.sig-cols.ai-only>.sig-col:last-child{display:none}
+.sig-cols.ai-only>.sig-col:first-child{padding-left:0}
+.stk td.sig .signal-item.ai-verdict{font-variant-numeric:tabular-nums;white-space:nowrap}
 .stk tr.range52-row{display:block;width:100%}
 .stk tr.gray:not([data-symbol]){display:block;width:100%}
 .stk tr.range52-row>td{display:block;width:100%}
@@ -2845,6 +2870,197 @@ document.addEventListener("keydown", function(event) {
     findStock();
   }
 }, true);
+"""
+
+# 2026-12-01：AI 评级取数属于「附加数据源」，独立内联，不并入 PAGE_INTERACTION_JS。
+# 后者有守门测试要求纯 DOM 操作（不得出现 fetch / localStorage），首页分组交互仍零联网。
+AI_RATING_JS = r"""
+// 2026-12-01 用户：把 daily 报告页的「档位 + 分数」写进个股描述，并在统计里汇总。
+// 只写「持仓」组：代码本身带 AI 报告链接的行才有 AI 评级，重点分组及其它分组一律跳过
+// （链接由 monitor_render._stock_row 限定为 position 组，这里以它作唯一判据，两处不会跑偏）。
+// 6 档归 3 色：强买/买入=白(gray)、持有/观望=黄(yellow)、卖出/减仓=红(red)；
+// 文字色与竖条都复用 .signal-item[data-signal-level] 现成规则，不再加颜色。
+// 报告页是公开静态页且允许跨域读取；读不到就什么都不加，看板其它内容照常。
+// 预览页可注入 window.__AI_REPORT_HTML__ 直接给文字稿，避免本地 file:// 取不到跨域数据。
+(function aiRating() {
+  var URL = "https://nixhuang.github.io/daily_stock_analysis/";
+  var MAP = [
+    [/强烈买入|^强买$/, "强买", "gray"],
+    [/买入/, "买入", "gray"],
+    [/持有/, "持有", "yellow"],
+    [/观望/, "观望", "yellow"],
+    [/减仓/, "减仓", "red"],
+    [/卖出/, "卖出", "red"]
+  ];
+  function norm(x) { return String(x || "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+  function classify(v) {
+    for (var i = 0; i < MAP.length; i++) if (MAP[i][0].test(v)) return {label: MAP[i][1], level: MAP[i][2]};
+    return {label: "观望", level: "yellow"};   // 未识别措辞按观望兜底，与报告页顶部三分类一致
+  }
+  // 统计行与布林／均线同构：首格筛选按钮 + 三格数字胶囊 + 三色可展开名单。
+  // 白灯格用 tone-gray / data-target 前缀 signal-members-gray-，沿用现成灰底样式。
+  var PANELS = [
+    {key: "red", id: "signal-members-ai-red", label: "红色信号", lamp: "red"},
+    {key: "yellow", id: "signal-members-ai-yellow", label: "黄色信号", lamp: "yellow"},
+    {key: "gray", id: "signal-members-gray-ai", label: "白灯", lamp: "gray"}
+  ];
+  // 个股行跟分组大卡不是父子关系（表格在并列的 zone-panel 里），分组只能读最近的 data-owner：
+  // long/short=长持/短持，和后端 _member_belong 的两字口径一致。重点分组已不接 AI 报告，
+  // apply() 只放行带 .sym-ai 链接的持仓行，所以这里不会再出现「重点／其他」两种归属。
+  function belongOf(row) {
+    var box = row.closest ? row.closest("[data-owner]") : null;
+    var owner = box ? box.getAttribute("data-owner") || "" : "";
+    if (owner === "long") return {g: "长持", o: 0};
+    if (owner === "short") return {g: "短持", o: 0};
+    return {g: "持仓", o: 0};
+  }
+  function fillCell(key, n, panelId, label) {
+    var cell = document.querySelector('#aiRatingRow [data-ai-cell="' + key + '"]');
+    if (!cell) return;
+    while (cell.firstChild) cell.removeChild(cell.firstChild);
+    if (!n) { cell.appendChild(document.createTextNode("—")); return; }
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "signal-count-toggle";
+    btn.setAttribute("data-target", panelId);
+    btn.setAttribute("aria-controls", panelId);
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-label", "AI评级 · " + label + " · " + n + " 只，展开或收起标的");
+    btn.textContent = String(n);
+    cell.appendChild(btn);
+  }
+  function fillPanel(panelId, list) {
+    var panel = document.getElementById(panelId);
+    if (!panel) return;
+    while (panel.firstChild) panel.removeChild(panel.firstChild);
+    if (!list.length) {
+      var empty = document.createElement("p");
+      empty.textContent = "早报生成后显示名单。";
+      panel.appendChild(empty);
+      return;
+    }
+    var wrap = document.createElement("div");
+    wrap.className = "signal-member-groups";
+    var ul = document.createElement("ul");
+    ul.className = "signal-member-list";
+    list.forEach(function(x) {
+      var li = document.createElement("li");
+      li.className = "lamp-" + x.lamp;
+      var a = document.createElement("a");
+      a.className = "signal-member-jump";
+      a.setAttribute("href", "#" + x.anchor);
+      var sym = document.createElement("span");
+      sym.className = "signal-member-symbol";
+      sym.textContent = x.code;
+      a.appendChild(sym);
+      var belong = document.createElement("span");
+      belong.className = "signal-member-belong";
+      belong.textContent = "（" + x.group + "）";
+      var metric = document.createElement("span");
+      metric.className = "signal-member-metric";
+      metric.textContent = "AI·" + x.label + (x.score ? " " + x.score : "");
+      li.append(a, belong, metric);
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    panel.appendChild(wrap);
+  }
+  // 「同时满足」筛选也认 AI评级：把当日名单按同一套 member 结构并进静态筛选数据。
+  function updateFilter(items) {
+    var box = document.getElementById("signalFilterResult");
+    if (!box) return;
+    var data;
+    try { data = JSON.parse(box.dataset.filter || "{}") || {}; } catch (e) { return; }
+    data.ai = {
+      label: "AI评级", ok: items.length > 0,
+      members: items.map(function(x) {
+        return {id: x.id, a: x.anchor, s: x.code, n: "", g: x.group, o: x.order, l: x.level,
+                d: [{l: x.level, t: "AI·" + x.label + (x.score ? " " + x.score : "")}]};
+      })
+    };
+    box.dataset.filter = JSON.stringify(data);
+  }
+  // 标题旁「AI报告」后跟收盘日期：取报告页顶部日期节点上写好的 MM-DD，取不到就留空。
+  // 报告页在生成时按「北京早报 = 美东前一日盘后」算出，撞周末回退最近周五。
+  function fillClose(doc) {
+    var badge = document.querySelector("[data-ai-close]");
+    if (!badge) return;
+    var dt = doc.querySelector(".topline .dt[data-close]");
+    badge.textContent = dt ? (dt.getAttribute("data-close") || "") : "";
+  }
+  function apply(text) {
+    var doc = new DOMParser().parseFromString(text, "text/html");
+    fillClose(doc);
+    var cards = doc.querySelectorAll("details.stock[id^='stock-']");
+    if (!cards.length || !document.getElementById("aiRatingRow")) return;
+    var rows = Array.prototype.slice.call(document.querySelectorAll("table.stk tr[data-symbol]"));
+    var buckets = {red: [], yellow: [], gray: []};
+    var items = [];
+    cards.forEach(function(card) {
+      var key = norm(card.id.replace(/^stock-/, ""));
+      var vd = card.querySelector("summary .vd");
+      if (!vd) return;
+      var sc = vd.querySelector(".sc");
+      var score = sc ? (sc.textContent || "").trim() : "";
+      var first = vd.firstChild;
+      var verdict = (first && first.nodeType === 3 ? first.nodeValue : vd.textContent || "").trim();
+      var info = classify(verdict);
+      var row = rows.filter(function(r) { return norm(r.dataset.symbol) === key; })[0];
+      if (!row) return;                      // 名单里的代码必须能跳到首页个股行
+      // 2026-12-01 用户：重点分组不接 AI 报告。代码链接由渲染层只发给持仓组，
+      // 这里用同一个判据放行，描述项／三色统计／「同时满足」筛选一次性全部排除重点股，
+      // 报告页里残留的重点股卡片也不会把数字算进去。
+      if (!row.querySelector("a.sym-ai")) return;
+      var td = row.querySelector("td.sig");
+      if (td && !td.querySelector(".ai-verdict")) {
+        var cols = td.querySelector(".sig-cols");
+        if (!cols) {                       // 没有技术描述：建一个只有 AI 条的单列容器，不画中线、不空出一栏
+          cols = document.createElement("div");
+          cols.className = "sig-cols ai-only";
+          cols.appendChild(document.createElement("div"));
+          cols.lastChild.className = "sig-col";
+          cols.appendChild(document.createElement("div"));
+          cols.lastChild.className = "sig-col";
+          td.appendChild(cols);
+        }
+        var item = document.createElement("span");
+        item.className = "signal-item ai-verdict";
+        item.dataset.signalLevel = info.level;
+        item.dataset.signalKind = "ai";
+        item.dataset.signalOrder = "999";
+        item.textContent = "AI·" + info.label + (score ? " " + score : "");
+        var col = cols.children[0];
+        // 插到矮的一列，尽量不打乱布林/RSI 既有的两栏平衡（不重建文本、不触发全页重排）。
+        if (!cols.classList.contains("ai-only") && cols.children.length === 2 &&
+            cols.children[1].getBoundingClientRect().height < cols.children[0].getBoundingClientRect().height) col = cols.children[1];
+        col.appendChild(item);
+      }
+      var belong = belongOf(row);
+      var rec = {id: key, code: row.dataset.symbol, anchor: row.id, group: belong.g,
+                 order: belong.o, level: info.level, lamp: info.level,
+                 label: info.label, score: score};
+      items.push(rec);
+      buckets[info.level].push(rec);
+    });
+    PANELS.forEach(function(p) {
+      var list = buckets[p.key];
+      list.sort(function(x, y) { return x.order - y.order || x.code.localeCompare(y.code); });
+      fillCell(p.key, list.length, p.id, p.label);
+      fillPanel(p.id, list);
+    });
+    updateFilter(items);
+  }
+  function boot() {
+    if (window.__AI_REPORT_HTML__) { apply(window.__AI_REPORT_HTML__); return; }
+    if (typeof fetch !== "function") return;   // 离线/测试沙箱没有网络能力，直接跳过
+    fetch(URL + "?t=" + Date.now(), {cache: "no-store"})
+      .then(function(r) { return r.ok ? r.text() : ""; })
+      .then(function(t) { if (t) apply(t); })
+      .catch(function() {});
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
 """
 
 if __name__ == "__main__":
