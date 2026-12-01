@@ -3075,6 +3075,11 @@ check('.sig-cols.ai-only{grid-template-columns:1fr;background:none}' in monitor.
 check('fetch(' not in monitor.PAGE_INTERACTION_JS and 'fetch(' in _pa.AI_RATING_JS
       and '<script>' + _pa.AI_RATING_JS + '</script>' in html,
       'AI 取数是独立内联脚本，不混入零联网的主交互 JS')
+# 2026-12-01 上线失败修复：合成/离线页面若发出报告页请求，浏览器质量门槛会拦下 build。
+check('var host = location.hostname' in _pa.AI_RATING_JS
+      and 'host !== "nixhuang.github.io"' in _pa.AI_RATING_JS
+      and _pa.AI_RATING_JS.index('var host = location.hostname') < _pa.AI_RATING_JS.index('fetch(URL'),
+      'AI 取数先按站点放行，离线合成页面零外网请求（浏览器质量门槛）')
 check(all(x in _pa.AI_RATING_JS for x in (
           '"强买", "gray"', '"买入", "gray"', '"持有", "yellow"', '"观望", "yellow"',
           '"减仓", "red"', '"卖出", "red"', '__AI_REPORT_HTML__', 'data-signal-level')),
