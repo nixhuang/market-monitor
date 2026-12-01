@@ -3052,7 +3052,12 @@ AI_RATING_JS = r"""
   }
   function boot() {
     if (window.__AI_REPORT_HTML__) { apply(window.__AI_REPORT_HTML__); return; }
-    if (typeof fetch !== "function") return;   // 离线/测试沙箱没有网络能力，直接跳过
+    // 2026-12-01 上线修复：合成/离线页面（about:blank、CI 测试域名）不得发起任何外网请求，
+    // 否则浏览器质量门槛「合成页面不尝试任何云端仓位或外网读写」会拦下整个发布。
+    // 只有正式站点才读公开报告页；本地预览走上面的内联注入分支，不需要联网。
+    var host = location.hostname || "";
+    if (host !== "nixhuang.github.io" && host !== "localhost" && host !== "127.0.0.1") return;
+    if (typeof fetch !== "function") return;   // 沙箱没有网络能力，直接跳过
     fetch(URL + "?t=" + Date.now(), {cache: "no-store"})
       .then(function(r) { return r.ok ? r.text() : ""; })
       .then(function(t) { if (t) apply(t); })
