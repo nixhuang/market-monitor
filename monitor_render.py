@@ -251,7 +251,10 @@ def _run_light(snapshot, finished_txt):
     # 无数据状态改叫「缺失」，避免和统计面板里「只出文字不报灯」的白灯撞名
     # （具体文案在下面按「有没有异常」拼，不再单独拼一段）
     # 2026-11-20 用户：抓不到的只数不多时别吓人——3 只以内黄字（partial），4 只起才红字（bad）；
-    # 文案「成功N ·时间（北京） · 失败N：名单」，旧日线另写「旧数据N：名单」；名单只露第一只，其余折进「…」，点一下展开（前端）。
+    # 文案「成功N ·时间（北京）·失败N：名单」，旧日线另写「旧数据N：名单」；名单只露第一只，其余折进「…」，点一下展开（前端）。
+    # 2026-12-02 用户：「（北京）和旧数据间距收窄」——状态灯这排各段之间从「 · 」改成不带空格的「·」，
+    # 与 run-status.js 的 lightState() 同一套（JS 加载前后不跳字）；只有这支链路收窄，
+    # 市场风险缺项那种长句仍用「 · 」保持可读。
     missing = list(dict.fromkeys(summary.get("missing_symbols", [])))
     stale = [s for s in dict.fromkeys(summary.get("stale_symbols", [])) if s not in missing]
     bad = missing + stale
@@ -266,7 +269,7 @@ def _run_light(snapshot, finished_txt):
             parts.append(f"失败 {len(missing)}：{names(missing)}")
         if stale:
             parts.append(f"旧数据 {len(stale)}：{names(stale)}")
-        return ("partial" if len(bad) <= 3 else "bad"), " · ".join(parts)
+        return ("partial" if len(bad) <= 3 else "bad"), "·".join(parts)
     total = summary.get("total", 0)
     unsupported_count = len(summary.get("unsupported_symbols", []))
     if not total:
@@ -295,7 +298,7 @@ def _run_light(snapshot, finished_txt):
     # 再写「保存后抓取成功 · 完成于 …」是废话，手机上还会被撑成两行（2026-10-27）。
     # 括号里只写「北京」不写「北京时间」：手机上这排要跟「已生效」挨着，省两个字（2026-10-29）。
     parts = [f"{finished_txt}（北京）"] + deficits
-    return "ok", "成功 ·" + " · ".join(parts)
+    return "ok", "成功 ·" + "·".join(parts)
 
 
 def _gray_by_kind(snapshot):
@@ -1140,12 +1143,12 @@ class PageRenderer:
             if d.get("group") in ("position", "focus") else None
         sec_html = f'<span class="sec-tag">{html_lib.escape(sec)}</span>' if sec else ""
         cost_cell = '<td class="cost-line" colspan="5" hidden></td>' if d.get("group") == "position" else ""
-        # 2026-12-01 用户：代码本身就是入口，但只给「持仓」组（daily 只分析持仓）。
-        # 重点分组与其它分组保持纯文本、不带 AI 报告；链接文字与原来那个匿名文本节点
-        # 占同一个 grid 格，列宽／行高不变。
+        # 2026-12-02 用户：重点分组也恢复 AI 报告，daily 名单回到「持仓 + 重点」26 只。
+        # 代码本身就是入口，持仓与重点两组都发链接；其它分组保持纯文本。
+        # 链接文字与原来那个匿名文本节点占同一个 grid 格，列宽／行高不变。
         sym_raw = self._context.normalize_symbol(d["symbol"])
         sym = html_lib.escape(sym_raw, quote=True)
-        if d.get("group") == "position":
+        if d.get("group") in ("position", "focus"):
             anchor = _url_quote(sym_raw, safe="")
             sym_html = (f'<a class="sym-ai" href="{AI_REPORT_URL}#stock-{anchor}" target="_blank" '
                         f'rel="noopener" aria-label="查看 {sym} 的 AI 报告">{sym}</a>')
@@ -2349,7 +2352,7 @@ class PageRenderer:
 {self._context.RULES_CSS}</style>
 </head>
 <body>{current_rules}<div class="wrap">
-<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><a class="ai-report-link" href="{AI_REPORT_URL}" target="_blank" rel="noopener" aria-label="打开每日 AI 报告">AI报告<span class="ai-report-date" data-ai-close></span></a></div>
+<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><div class="head-meta"><a class="ai-report-link" href="{AI_REPORT_URL}" target="_blank" rel="noopener" aria-label="打开每日 AI 报告">AI报告</a><span class="ai-report-date" data-ai-close></span><span class="ai-report-state" data-ai-state></span></div></div>
 <div class="sub">{html_lib.escape(sub_line)}</div>
 
 <div class="runbar">

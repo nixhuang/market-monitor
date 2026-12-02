@@ -914,7 +914,11 @@ class WorkflowContractTests(unittest.TestCase):
         daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
         retry = daily[daily.index("      - name: 判断是否允许延迟重试"):]
         self.assertLess(daily.index("git push origin HEAD:main"), daily.index("id: retry-plan"))
-        self.assertEqual(retry.count("always() && !cancelled()"), 2)
+        # 2026-12-02：末尾新增 notify-ai（首页产物提交后叫醒 AI 报告），它同样用 always() && !cancelled()；
+        # 延迟重试链仍是两处，按 notify-ai 起点切开分别数，避免新 job 把计数带偏。
+        retry_chain = retry[:retry.index("  notify-ai:")]
+        self.assertEqual(retry_chain.count("always() && !cancelled()"), 2)
+        self.assertIn("always() && !cancelled()", retry[retry.index("  notify-ai:"):])
         self.assertIn("MM_TEST_RESULT: ${{ needs.test.result }}", retry)
         self.assertIn("MM_STEP_RESULTS: ${{ toJSON(steps) }}", retry)
         self.assertIn('python "$RUNNER_TEMP/build_support.py" retry-plan', retry)

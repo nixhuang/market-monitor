@@ -686,21 +686,26 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system
 .wrap{max-width:718px;margin:0 auto}
 h1{font-size:19px;margin:18px 0 4px;font-weight:600;text-align:center}
 h1.brand{color:var(--frame-purple)}
-/* 顶部一排：站名 + 定投靠左、代码定位 FIND 靠右，底边对齐（flex-end） */
-/* 2026-11-20 站名 26→32px；行盒锁 39px（＝原 26×1.5），盒顶不动、盒底仍与 FIND 对齐，
-   FIND 不下移、整排高度不变。站名改短为 Matrix 并把定投挪到标题右侧后，
-   「Matrix + 定投：999 + FIND」三者在手机 440 净宽 398px 内仍零溢出。 */
-.brandbar{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:15px 0 4px}   /* 2026-11-24 用户：站名页面居中；定投已搬进统计标题栏 */
+/* 2026-12-02 用户：这一行只改两处 —— 站名靠左（space-between）、AI报告日期移到胶囊框外；
+   原本的「数据时间」行、按钮行、状态灯行一律不动，仍是各自独立一排。
+   右侧 .head-meta 依次是：AI报告胶囊 → 框外日期（＝报告的数据时间，收盘日 MM-DD）→ 报告状态
+   （成功／正在出／失败）。胶囊 70px + 日期 5+40px + 状态 8+30px ≈ 153px，站名 178px + gap 10，
+   手机 440 净宽 398px、桌面 718px 都零溢出；align-items:flex-end 保持原来与站名基线对齐。 */
+.brandbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:15px 0 4px}
 .brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap}
-/* 2026-12-01 用户：站名右侧「AI报告」总入口。胶囊净宽 ＝ 4 个 13px 汉字 52 + 左右内距 16 + 边框 2 ＝ 70px；
-   站名 32px 约 178px + gap 10 + 70 ＝ 258px，手机 440 净宽 398px、桌面 718px 都零溢出。
-   整排仍 justify-content:center（站名与入口作为一组居中），站名行盒 39px 不动；
-   胶囊底边距 6px 与站名基线大致齐平。颜色只取 :root 现有色板，不新增色值。 */
-.brandbar>a.ai-report-link{display:inline-flex;align-items:center;box-sizing:border-box;height:26px;padding:0 8px;margin:0 0 6px;border:1px solid var(--signal-border);border-radius:7px;color:var(--head-blue);font-size:13px;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer}
-.brandbar>a.ai-report-link:hover,.brandbar>a.ai-report-link:focus-visible{color:var(--head-blue-on);border-color:var(--head-blue-on)}
-/* 2026-12-01 用户：入口后跟「数据评价的收盘日期」MM-DD，由 AI 脚本读报告页填上。
-   空值时不占位（:not(:empty)），避免报告还没生成时胶囊凭空变宽；颜色只取 --dim。 */
+.head-meta{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+/* 胶囊净宽 ＝ 4 个 13px 汉字 52 + 左右内距 16 + 边框 2 ＝ 70px，圆角 7px、底边距 6px 不变；
+   颜色只取 :root 现有色板，不新增色值。 */
+.brandbar .ai-report-link{display:inline-flex;align-items:center;box-sizing:border-box;height:26px;padding:0 8px;margin:0 0 6px;border:1px solid var(--signal-border);border-radius:7px;color:var(--head-blue);font-size:13px;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer}
+.brandbar .ai-report-link:hover,.brandbar .ai-report-link:focus-visible{color:var(--head-blue-on);border-color:var(--head-blue-on)}
+/* 框外日期＝AI 报告的数据时间（不是出报告的钟点），由 AI 脚本读报告页 data-close 填上；
+   空值时不占位（:not(:empty)），颜色只取 --dim。 */
 .brandbar .ai-report-date:not(:empty){margin-left:5px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+/* 报告状态三色都取 :root 现有色板；空值不占位，取不到状态时不挤歪这一行。 */
+.brandbar .ai-report-state:not(:empty){margin-left:8px;font-size:12px;white-space:nowrap}
+.brandbar .ai-report-state[data-ai-state="ok"]{color:var(--green)}
+.brandbar .ai-report-state[data-ai-state="busy"]{color:var(--yellow)}
+.brandbar .ai-report-state[data-ai-state="bad"]{color:var(--red)}
 /* 2026-11-20 桌面抬头行距收紧：数据时间→按钮 16→8px，与手机档一致；手机档 @media 自带 8px，改这条不影响手机。 */
 .sub{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:var(--status-font-size);margin-bottom:8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px;margin-bottom:14px;overflow:hidden}
@@ -1060,7 +1065,7 @@ tr.gray td{color:var(--dim)}
 .quiet-list[open]>summary{background:none;box-shadow:none;color:var(--head-blue)}
 .group-card summary:focus-visible{outline:2px solid var(--link-blue);outline-offset:-2px}
 .macro-card summary:focus-visible{outline:2px solid var(--link-blue);outline-offset:-2px}
-.runlight{display:flex;align-items:center;gap:7px;font-size:var(--status-font-size);color:var(--dim);line-height:1.4}
+.runlight{display:flex;align-items:center;gap:7px;min-width:0;font-size:var(--status-font-size);color:var(--dim);line-height:1.4}
 .runlight .dot{width:9px;height:9px;border-radius:50%;background:var(--status-idle);flex:none}
 .runlight[data-phase="busy"]{color:var(--yellow)}
 .runlight[data-phase="partial"]{color:var(--yellow)}
@@ -1575,6 +1580,14 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #group_positions>.group-bottom{display:block;margin:0 4px 0}   /* 2026-11-24 用户：仓位底部是固定的向上折叠按钮（不悬浮，悬浮脚本只管 #zoneDualRow／.group-dual 两处） */
 #runLightTxt .run-timestamp{font-size:calc(1em + 1px);line-height:1}
 #runLightTxt[data-expandable]{cursor:pointer}   /* 失败名单超过 3 只时折进「…」，点一下展开 */
+/* 2026-12-01 用户：状态灯这排本来就该单行，放不下时行尾省略号（多只名单另按首只＋…缩短）。
+   之前只量过「成功 ·时间」这句（墨宽约 182px / 行盒约 398px），没量带名单的长句：
+   430 视口下「成功 95 ·时间（北京） · 旧数据 1：SNDK」差 30px，浏览器把不可断的 SNDK 整块
+   挪到第二行，第一行反而留一大截空白。省略号必须落在 #runLightTxt 这个 flex 子项上
+   （flex 容器上的 ellipsis 管不到子项），因此 min-width:0 + flex:1 1 auto + overflow:hidden
+   三者缺一不可；只有点开的状态才放开折行，否则被截掉的名单永远看不全。 */
+.statusrow #runLightTxt{min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statusrow #runLightTxt[data-expandable][aria-expanded="true"]{white-space:pre-wrap;overflow:visible;text-overflow:clip}
 #signalCounts .signal-extra-row{--chip-w:84px;--xr:12px;position:relative;display:block;padding:0;border-top:1px solid var(--line)}
 #signalCounts .signal-extra-row[hidden]{display:none}   /* 「到价」分组按用户要求保留空壳（2026-11-27），加减仓价来源已删除，整行恒隐藏 */
 #signalCounts .signal-extra-row>.text-only>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
@@ -1611,7 +1624,11 @@ body{padding-left:5px;padding-right:5px}
 .runbar{padding-left:16px;padding-right:16px;gap:12px}
 .brandbar{padding-left:16px;padding-right:16px}
 .acts{gap:26px}
-.statusrow{margin:-6px 0 8px;gap:4px;padding-left:16px;padding-right:16px}
+/* 2026-12-02 用户「抓取成功那句话这排文字左右页边距等于下面的和分组栏」：
+   手机 body 左右各 5px，分组栏卡片外框正好落在 5～420；这排原来又多缩 16px，
+   圆点被推到 21px、右缘只到 404，比下面卡片两边都窄一圈。归零后整排（含圆点）
+   贴到分组栏外框，文字左缘约 21px 与上面「数据时间」那行对齐，右边也能用满 420。 */
+.statusrow{margin:-6px 0 8px;gap:4px;padding-left:0;padding-right:0}
 .statusrow .runlight{line-height:16.88px}
 .group-card{padding-top:2px}
 .macro-card{padding-top:2px}
@@ -1745,7 +1762,9 @@ table.stk tr[data-symbol]>td.sig{--sig-borrow:14px}
 .sub{padding-left:var(--head-inset);padding-right:var(--head-inset)}
 .runbar{padding-left:var(--head-inset);padding-right:var(--head-inset)}
 .brandbar{padding-left:var(--head-inset);padding-right:var(--head-inset)}
-.statusrow{padding-left:var(--head-inset);padding-right:var(--head-inset)}
+/* 桌面档同样归零（2026-12-02）：状态灯这排与下面分组栏卡片共用左右边界，
+   不再跟着抬头三行的 --head-inset 再缩进 64px；两档一条口径，窄屏不必再单独覆盖。 */
+.statusrow{padding-left:0;padding-right:0}
 .check-result{padding-left:var(--head-inset);padding-right:var(--head-inset)}
 .dual-row > details[open]{min-height:50px}
 #signalCounts .target-purple h5,#signalCounts .pnl-extra h5{font-size:14px;line-height:17.5px}
@@ -2875,9 +2894,9 @@ document.addEventListener("keydown", function(event) {
 # 2026-12-01：AI 评级取数属于「附加数据源」，独立内联，不并入 PAGE_INTERACTION_JS。
 # 后者有守门测试要求纯 DOM 操作（不得出现 fetch / localStorage），首页分组交互仍零联网。
 AI_RATING_JS = r"""
-// 2026-12-01 用户：把 daily 报告页的「档位 + 分数」写进个股描述，并在统计里汇总。
-// 只写「持仓」组：代码本身带 AI 报告链接的行才有 AI 评级，重点分组及其它分组一律跳过
-// （链接由 monitor_render._stock_row 限定为 position 组，这里以它作唯一判据，两处不会跑偏）。
+// 2026-12-02 用户：重点分组恢复 AI 报告；持仓 + 重点两组都写「档位 + 分数」并汇总。
+// 唯一判据仍是代码本身有没有 AI 报告链接（monitor_render._stock_row 给 position/focus 两组发链接），
+// 其它分组一律跳过，两处不会跑偏。
 // 6 档归 3 色：强买/买入=白(gray)、持有/观望=黄(yellow)、卖出/减仓=红(red)；
 // 文字色与竖条都复用 .signal-item[data-signal-level] 现成规则，不再加颜色。
 // 报告页是公开静态页且允许跨域读取；读不到就什么都不加，看板其它内容照常。
@@ -2905,14 +2924,14 @@ AI_RATING_JS = r"""
     {key: "gray", id: "signal-members-gray-ai", label: "白灯", lamp: "gray"}
   ];
   // 个股行跟分组大卡不是父子关系（表格在并列的 zone-panel 里），分组只能读最近的 data-owner：
-  // long/short=长持/短持，和后端 _member_belong 的两字口径一致。重点分组已不接 AI 报告，
-  // apply() 只放行带 .sym-ai 链接的持仓行，所以这里不会再出现「重点／其他」两种归属。
+  // long/short=长持/短持，和后端 _member_belong 的两字口径一致。
+  // 2026-12-02：重点分组恢复 AI 报告，它没有 data-owner；有链接却不在长短持仓分区的行就是重点组。
   function belongOf(row) {
     var box = row.closest ? row.closest("[data-owner]") : null;
     var owner = box ? box.getAttribute("data-owner") || "" : "";
     if (owner === "long") return {g: "长持", o: 0};
     if (owner === "short") return {g: "短持", o: 0};
-    return {g: "持仓", o: 0};
+    return {g: "重点", o: 1};
   }
   function fillCell(key, n, panelId, label) {
     var cell = document.querySelector('#aiRatingRow [data-ai-cell="' + key + '"]');
@@ -2980,13 +2999,21 @@ AI_RATING_JS = r"""
     };
     box.dataset.filter = JSON.stringify(data);
   }
-  // 标题旁「AI报告」后跟收盘日期：取报告页顶部日期节点上写好的 MM-DD，取不到就留空。
-  // 报告页在生成时按「北京早报 = 美东前一日盘后」算出，撞周末回退最近周五。
+  // 标题旁「AI报告」后跟的是报告的数据时间（收盘日 MM-DD），不是出报告的钟点；
+  // 报告页生成时按「北京早报 = 美东前一日盘后」算出，撞周末回退最近周五。
+  // 2026-12-02 用户：同一处顺带定「报告状态」——报告数据时间追上首页数据时间＝成功，
+  // 没追上＝正在出，报告页连日期都读不到＝失败。不需要额外连任何接口。
   function fillClose(doc) {
     var badge = document.querySelector("[data-ai-close]");
-    if (!badge) return;
     var dt = doc.querySelector(".topline .dt[data-close]");
-    badge.textContent = dt ? (dt.getAttribute("data-close") || "") : "";
+    var close = dt ? (dt.getAttribute("data-close") || "") : "";
+    if (badge) badge.textContent = close;
+    var sub = document.querySelector(".sub");
+    var m = sub ? (sub.textContent || "").match(/(\d{2}-\d{2})/) : null;
+    var home = m ? m[1] : "";
+    if (!dt || !close) fillState("失败");
+    else if (home && close !== home) fillState("正在出");
+    else fillState("成功");
   }
   function apply(text) {
     var doc = new DOMParser().parseFromString(text, "text/html");
@@ -3007,9 +3034,9 @@ AI_RATING_JS = r"""
       var info = classify(verdict);
       var row = rows.filter(function(r) { return norm(r.dataset.symbol) === key; })[0];
       if (!row) return;                      // 名单里的代码必须能跳到首页个股行
-      // 2026-12-01 用户：重点分组不接 AI 报告。代码链接由渲染层只发给持仓组，
-      // 这里用同一个判据放行，描述项／三色统计／「同时满足」筛选一次性全部排除重点股，
-      // 报告页里残留的重点股卡片也不会把数字算进去。
+      // 2026-12-02 用户：重点分组恢复，代码链接由渲染层发给持仓 + 重点两组。
+      // 这里仍以「有没有链接」为唯一判据，其它分组一次性排除；重点股照常写描述、
+      // 进三色统计与「同时满足」筛选，名单归属由 belongOf 标成「重点」。
       if (!row.querySelector("a.sym-ai")) return;
       var td = row.querySelector("td.sig");
       if (td && !td.querySelector(".ai-verdict")) {
@@ -3050,6 +3077,14 @@ AI_RATING_JS = r"""
     });
     updateFilter(items);
   }
+  // 2026-12-02 用户：AI报告按钮右侧的「报告状态」＝成功／正在出／失败。
+  // 判定写在上面的 fillClose 里（报告数据时间 vs 首页数据时间），这里只负责把字与颜色落到节点上。
+  function fillState(txt) {
+    var el = document.querySelector("[data-ai-state]");
+    if (!el) return;
+    el.textContent = txt || "";
+    el.dataset.aiState = !txt ? "" : (txt === "成功" ? "ok" : (txt === "正在出" ? "busy" : "bad"));
+  }
   function boot() {
     if (window.__AI_REPORT_HTML__) { apply(window.__AI_REPORT_HTML__); return; }
     // 2026-12-01 上线修复：合成/离线页面（about:blank、CI 测试域名）不得发起任何外网请求，
@@ -3060,8 +3095,8 @@ AI_RATING_JS = r"""
     if (typeof fetch !== "function") return;   // 沙箱没有网络能力，直接跳过
     fetch(URL + "?t=" + Date.now(), {cache: "no-store"})
       .then(function(r) { return r.ok ? r.text() : ""; })
-      .then(function(t) { if (t) apply(t); })
-      .catch(function() {});
+      .then(function(t) { if (t) apply(t); else fillState("失败"); })
+      .catch(function() { fillState("失败"); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
