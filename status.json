@@ -9,15 +9,15 @@
     "next_in": 8,
     "next_date": "2026-12-11"
   },
-  "run_id": "46823481640",
+  "run_id": "46830246550",
   "request_id": "",
-  "source_sha": "ebf3fc5ce48e932add5e6b147b41202e8011d363",
-  "input_hash": "4c3f07530f5720227a0a8e77cbd9759dcece93f1b18e127df328a5364d815940",
-  "build_id": "46823481640-1",
-  "started_at": "2026-12-02T06:17:24+00:00",
-  "started_at_bj": "2026-12-02T14:17:24+08:00",
-  "finished_at": "2026-12-02T14:20:43.288402+08:00",
-  "finished_at_bj": "2026-12-02T14:20:43+08:00",
+  "source_sha": "c98356b703c3afdfece1adc980ebe197d873c8d2",
+  "input_hash": "324fca7d96f6ff2be48452eeb9aca606b3e022a6b6f05fa5356c9a7f02cba9e5",
+  "build_id": "46830246550-1",
+  "started_at": "2026-12-02T07:08:39+00:00",
+  "started_at_bj": "2026-12-02T15:08:39+08:00",
+  "finished_at": "2026-12-02T15:11:18.920703+08:00",
+  "finished_at_bj": "2026-12-02T15:11:18+08:00",
   "event": "push",
   "target_trade_date": "2026-12-01",
   "mode": "closed",
@@ -1776,15 +1776,15 @@
     "checked_at": "2026-11-25T09:48:42.793969-05:00",
     "result": "ok",
     "schema_version": 2,
-    "asof": "2026-12-02T06:19:24.819453+00:00"
+    "asof": "2026-12-02T07:10:27.253377+00:00"
   },
   "consensus": {
     "source": "stockanalysis.com（S&P Global）",
     "stat": {
-      "due": 5,
+      "due": 0,
       "deferred": 0,
-      "tried": 5,
-      "ok": 5,
+      "tried": 0,
+      "ok": 0,
       "none": 0,
       "fail": 0,
       "stopped": "",
@@ -2504,7 +2504,7 @@
       "retry_symbols": []
     },
     "schema_version": 2,
-    "asof": "2026-12-02T06:20:43.234214+00:00",
+    "asof": "2026-12-02T07:11:18.900942+00:00",
     "entry_meta": {
       "HII": {
         "facts": {
@@ -3822,8 +3822,8 @@
     "dated": 74,
     "pending": 5,
     "failed": 0,
-    "fetched": 19,
-    "cached": 60,
+    "fetched": 0,
+    "cached": 79,
     "deferred": 0,
     "data": {
       "BRK-B": {
@@ -4682,7 +4682,7 @@
       ]
     },
     "schema_version": 2,
-    "asof": "2026-12-02T06:20:34.214977+00:00",
+    "asof": "2026-12-02T07:11:18.883084+00:00",
     "entry_meta": {
       "BRK-B": {
         "facts": {
@@ -6071,9 +6071,9 @@
       "incomplete": false,
       "contract_symbol": "CLF27.NYM"
     },
-    "assessed_at": "2026-12-02T14:19:23.658388+08:00",
+    "assessed_at": "2026-12-02T15:10:26.073906+08:00",
     "schema_version": 2,
-    "asof": "2026-12-02T06:19:25.156466+00:00"
+    "asof": "2026-12-02T07:10:27.560851+00:00"
   },
   "data_lag": {
     "target": "2026-12-01",
