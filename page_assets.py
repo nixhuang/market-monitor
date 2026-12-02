@@ -3026,9 +3026,11 @@ AI_RATING_JS = r"""
     Array.prototype.forEach.call(document.querySelectorAll("a.sym-ai[href*='#stock-']"), function(a) {
       var m = (a.getAttribute("href") || "").match(/#stock-([A-Za-z0-9.\-]+)/);
       if (m && !have[norm(m[1])]) {
+        // 2026-12-02 用户：不要悬停提示，也不要把代码变灰。
+        // 有报告的链接自带下划线、可点进各自详情；没报告的去掉下划线、点了落到当日报告列表，
+        // 这个差别已经足够明显，不再用颜色或 tooltip 补说明。
         a.setAttribute("href", URL);
-        a.style.opacity = ".45";
-        a.title = "今日无预警，未生成 AI 报告";
+        a.style.textDecoration = "none";
       }
     });
     if (!cards.length || !document.getElementById("aiRatingRow")) return;
