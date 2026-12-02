@@ -1,7 +1,7 @@
 {
  "schema_version": 2,
  "real": true,
- "updated_at": "2026-11-26T02:01:17.130Z",
+ "updated_at": "2026-12-02T14:44:56.218Z",
  "cash": 22436.93,
  "cash_extra": 20676.92,
  "fixed": 16916.97,
@@ -12,8 +12,8 @@
    "cost": 325.03
   },
   "APH": {
-   "qty": 30,
-   "cost": 77.008
+   "qty": 25,
+   "cost": 75.66659999999999
   },
   "AVGO": {
    "qty": 4,
