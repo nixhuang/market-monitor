@@ -541,14 +541,17 @@
     const oldPage = current && snap && !samePublication(current, snap);
     const finished = completedTime(snap);
     const kind = {schedule: '自动', workflow_dispatch: '手动', push: '保存后'}[snap && snap.event] || '';
-    // 一切正常只报「成功 ·YYYY-MM-DD HH:MM（北京时间）」：红/黄/绿计数统计卡里已有一份，
+    // 一切正常只报「成功 ·YYYY-MM-DD HH:MM（北京）」：红/黄/绿计数统计卡里已有一份，
     // 「N 项数据已更新」是废话（2026-10-20），「保存后抓取成功 · 完成于 …」在手机上会撑成两行（2026-10-27）。
     // 只有真有缺失（灰）或不支持报价的特殊代码时才补一句，跟 monitor.py 的静态文案同一口径。
+    // 2026-12-02 用户「（北京）和旧数据间距收窄」：这排的各段分隔符统一用不带空格的「·」，
+    // 与 monitor_render._run_light 静态文案一致（JS 接管前后不跳字）；市场风险缺项那种长句仍用「 · 」。
+    const SEP = '·';
     const success = '成功 ·' + (finished || '未记录') + '（北京）';
     // 2026-11-17 用户定：旧页只补一句「新结果已发布」，不再写「，本页仍是旧数据」，
     // 也不在灯上另挂刷新链接（状态查询结果里已有一个，这里重复且会把抬头撑到折行）。
     // 总口径＝灯只报状态，详情去「状态」里看。
-    const suffix = oldPage ? ' · 新结果已发布' : '';
+    const suffix = oldPage ? SEP + '新结果已发布' : '';
     const info = snap ? (snap.summary || {}) : {};
     const busyText = phase => {
       if (phase === 'dispatching' || phase === 'queued') return '正在提交运行请求…';
@@ -584,7 +587,7 @@
         const cut = (list, all) => (all ? list.join('、') : list[0] + (list.length > 1 ? '…' : ''));
         const build = all => ['成功 ' + okN + ' ·' + (finished || '未记录') + '（北京）',
           ...(missingList.length ? ['失败 ' + missingList.length + '：' + cut(missingList, all)] : []),
-          ...(staleList.length ? ['旧数据 ' + staleList.length + '：' + cut(staleList, all)] : [])].join(' · ');
+          ...(staleList.length ? ['旧数据 ' + staleList.length + '：' + cut(staleList, all)] : [])].join(SEP);
         return {phase: bad.length <= 3 ? 'partial' : 'bad', text: build(false), full: build(true)};
       }
       const unsupported = (info.unsupported_symbols || []).length;
@@ -604,7 +607,7 @@
           ...deficits, '完成于 ' + (finished || '未记录') + '（北京时间）'];
         return {phase: 'partial', text: parts.join(' · ') + suffix};
       }
-      const extra = deficits.length ? ' · ' + deficits.join(' · ') : '';
+      const extra = deficits.length ? SEP + deficits.join(SEP) : '';
       return {phase: 'ok', text: success + extra + suffix};
     }
     if (publication.phase === 'waiting') return {phase: 'busy', text: '正在读取运行状态…'};
@@ -635,8 +638,36 @@
       box.replaceChildren(...nodes);
     }
     if (id === 'runLightTxt') {
-      if (full && full !== text) {
-        box.textContent = lightOpen ? full : text;
+      // 2026-12-02 用户「放不下时省略日期里的年份」：收起态量到溢出，先试着把
+      // 「2026-12-01 09:34」压成「12-01 09:34」再量一次（能腾约 40px），够放就既不留
+      // 省略号、也不折行；点开时一律显示带年份的完整原文。时间戳 span 的正则同时认
+      // 带年份/省年份两种格式，保证省年份后字号不变，量到的 scrollWidth 才是真实宽度。
+      const paint = value => {
+        const match = String(value).match(/^(.*?)((?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2})([\s\S]*)$/);
+        if (!match) { box.textContent = value; return; }
+        const timestamp = document.createElement('span');
+        timestamp.className = 'run-timestamp';
+        timestamp.textContent = match[2];
+        box.replaceChildren(document.createTextNode(match[1]), timestamp, document.createTextNode(match[3]));
+      };
+      let shown = (full && full !== text && lightOpen) ? full : text;   // 展开时时间戳也要照样套样式
+      box.setAttribute('aria-expanded', String(lightOpen));   // 先把展开态定准，量到的才是收起态的溢出
+      paint(shown);
+      let clipped = box.scrollWidth > box.clientWidth + 1;
+      let yearTrimmed = false;
+      if (clipped && !lightOpen) {
+        const short = String(shown).replace(/(\d{4})-(\d{2}-\d{2} \d{2}:\d{2})/g, '$2');
+        if (short !== shown) {
+          shown = short; paint(shown); yearTrimmed = true;
+          clipped = box.scrollWidth > box.clientWidth + 1;
+        }
+      }
+      // 2026-12-01 用户：这排恒单行，放不下时行尾省略号；被截到也要能点开看全，
+      // 哪怕名单只有一只（以前只有多只名单才挂展开）。DOM 定型后再量 scrollWidth，
+      // 否则会漏掉时间戳那个 16px span 多出来的宽度。展开态由 CSS 放开折行，此时量不到
+      // 溢出，靠 lightOpen 保持「可点收回」；省了年份也保留展开，好把完整年份看回来。
+      const canExpand = (full && full !== text) || clipped || yearTrimmed || lightOpen;
+      if (canExpand) {
         box.dataset.expandable = '1';
         box.setAttribute('role', 'button');
         box.setAttribute('tabindex', '0');
@@ -652,18 +683,10 @@
         box.onclick = null;
         box.onkeydown = null;
       }
+      box.style.whiteSpace = '';   // 交给 CSS：收起 nowrap、展开由 [aria-expanded=true] 放开折行
+    } else {
+      box.style.whiteSpace = 'pre-wrap';
     }
-    if (id === 'runLightTxt') {
-      const shown = (full && full !== text && lightOpen) ? full : text;   // 展开时时间戳也要照样套样式
-      const match = String(shown).match(/^(.*?)(\d{4}-\d{2}-\d{2} \d{2}:\d{2})([\s\S]*)$/);
-      if (match) {
-        const timestamp = document.createElement('span');
-        timestamp.className = 'run-timestamp';
-        timestamp.textContent = match[2];
-        box.replaceChildren(document.createTextNode(match[1]), timestamp, document.createTextNode(match[3]));
-      }
-    }
-    box.style.whiteSpace = 'pre-wrap';
     box.dataset.phase = phase;
     box.setAttribute('aria-live', 'polite');
   }

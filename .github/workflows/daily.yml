@@ -42,6 +42,8 @@ on:
       - '!position-costs.json'
   # 定时仍仅由 Worker 在美东 20:30 / 20:45 派发 ensure-morning.yml。
   # 首轮由 Worker 派发；缺数后在 20:00–24:00 窗口内延迟重试，不增加 GitHub schedule。
+  # 2026-12-02：本工作流跑完并发布后，由末尾的 notify-ai 叫醒 daily 仓库的 AI 报告，
+  # 报告不再按固定钟点先跑（那会读到前一天的首页灯色）。
   workflow_dispatch:
     inputs:
       request_id:
@@ -78,6 +80,9 @@ jobs:
 
   build:
     needs: test
+    # 供 notify-ai 判断「产物是否真的提交到 main」；publish=no（缺数）时不叫醒，等保险链补跑。
+    outputs:
+      published: ${{ steps.commit.outputs.result }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -246,3 +251,38 @@ jobs:
         run: |
           gh workflow run ensure-morning.yml --ref main -R "$GITHUB_REPOSITORY" \
             -f delay_minutes=30 -f retry_attempt="$RETRY_ATTEMPT" -f retry_day="$RETRY_DAY"
+
+  # 2026-12-02 用户：AI 报告不再赌一个固定钟点，等首页抓数成功、产物提交后再叫醒 daily 仓库。
+  # 只在「每日自动口径」叫醒；push 源码触发的那次不算，避免每次上线代码都白跑一遍 AI。
+  # 缺数（publish=no）不叫醒，由 ensure-morning 延迟重试到成功那一次再叫醒，天然只叫一次。
+  notify-ai:
+    needs: build
+    if: ${{ always() && !cancelled() && github.event.inputs.source == 'schedule-fallback' && needs.build.result == 'success' && (needs.build.outputs.published == 'committed' || needs.build.outputs.published == 'no-change') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 叫醒每日 AI 报告
+        env:
+          DSA_TOKEN: ${{ secrets.DSA_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DSA_TOKEN" ]; then echo "缺少 DSA_DISPATCH_TOKEN，无法叫醒 AI 报告"; exit 1; fi
+          # 叫醒＝更新 daily 仓库里那个专用信号文件，一次提交就等于拍一下「该跑了」。
+          # fork 仓库的手动派发接口会被 GitHub 拒（422），普通提交触发最稳，也留得下记录。
+          FILE_URL="https://api.github.com/repos/nixhuang/daily_stock_analysis/contents/triggers/matrix-ready.txt"
+          sha=$(curl -sS -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer $DSA_TOKEN" "$FILE_URL?ref=main" \
+                | jq -r '.sha // empty')
+          stamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ') home-run=${{ github.run_id }}"
+          content=$(printf '%s' "$stamp" | base64 -w0)
+          body=$(jq -nc --arg msg "首页抓数完成，叫醒 AI 报告 · $stamp" \
+                         --arg c "$content" --arg s "$sha" \
+                 '{message:$msg,content:$c,branch:"main"} + (if $s == "" then {} else {sha:$s} end)')
+          code=$(curl -sS -o "$RUNNER_TEMP/dispatch.json" -w '%{http_code}' -X PUT \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DSA_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$FILE_URL" -d "$body")
+          cat "$RUNNER_TEMP/dispatch.json" 2>/dev/null || true
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then echo "叫醒失败 HTTP $code"; exit 1; fi
+          echo "首页已发布，已叫醒每日 AI 报告"

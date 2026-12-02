@@ -30,6 +30,7 @@ function element() {
   return {_text: '', get textContent() { return this._text + this.children.map(child => child.textContent || '').join(''); },
     set textContent(value) { this._text = value; this.children = []; },
     style: {}, dataset: {}, children: [], disabled: false,
+    scrollWidth: 0, clientWidth: 0,   // 默认不截断；要验证「被省略号截到也能点开」时手动加大
     setAttribute(name, value) { this[name] = value; }, appendChild(child) { this.children.push(child); },
     replaceChildren(...children) { this._text = ''; this.children = children; },
     removeAttribute(name) { delete this[name]; },
@@ -195,7 +196,7 @@ async function check(name, fn) {
     const page = snapshot(); page.summary.missing_symbols = ['NTNX', 'MCD'];
     const f = fixture(page); await f.win.MMRunStatus.refresh();
     assert.equal(f.els.runLight.dataset.phase, 'partial');
-    assert.equal(f.els.runLightTxt.textContent, '成功 127 ·未记录（北京） · 失败 2：NTNX…');   // 与成功时同格式带时间，只露第一只
+    assert.equal(f.els.runLightTxt.textContent, '成功 127 ·未记录（北京）·失败 2：NTNX…');   // 与成功时同格式带时间，只露第一只
     assert.equal(f.els.runLightTxt.dataset.expandable, '1');
     assert.equal(f.els.ruleLight.dataset.phase, 'ok');
   });
@@ -205,18 +206,54 @@ async function check(name, fn) {
     const f = fixture(page); await f.win.MMRunStatus.refresh();
     const box = f.els.runLightTxt;
     assert.equal(f.els.runLight.dataset.phase, 'bad');
-    assert.equal(box.textContent, '成功 123 ·未记录（北京） · 失败 5：A1… · 旧数据 1：S1');
+    assert.equal(box.textContent, '成功 123 ·未记录（北京）·失败 5：A1…·旧数据 1：S1');
     assert.equal(box.dataset.expandable, '1');
     box.onclick();
-    assert.equal(box.textContent, '成功 123 ·未记录（北京） · 失败 5：A1、B2、C3、D4、E5 · 旧数据 1：S1');
+    assert.equal(box.textContent, '成功 123 ·未记录（北京）·失败 5：A1、B2、C3、D4、E5·旧数据 1：S1');
     box.onclick();
-    assert.equal(box.textContent, '成功 123 ·未记录（北京） · 失败 5：A1… · 旧数据 1：S1');
+    assert.equal(box.textContent, '成功 123 ·未记录（北京）·失败 5：A1…·旧数据 1：S1');
   });
   await check('只有一只失败时名单就是它本身，不挂省略号也不可展开', async () => {
     const page = snapshot(); page.summary.missing_symbols = ['ANT'];
     const f = fixture(page); await f.win.MMRunStatus.refresh();
-    assert.equal(f.els.runLightTxt.textContent, '成功 128 ·未记录（北京） · 失败 1：ANT');
+    assert.equal(f.els.runLightTxt.textContent, '成功 128 ·未记录（北京）·失败 1：ANT');
     assert.equal(f.els.runLightTxt.dataset.expandable, undefined);
+    assert.notEqual(f.els.runLightTxt.style.whiteSpace, 'pre-wrap', '抬头灯这排不能被内联 pre-wrap 强制折行');
+  });
+  await check('状态灯被行尾省略号截到时（哪怕名单只有一只）也能点开看全，再点收回', async () => {
+    const page = snapshot(); page.summary.stale_symbols = ['SNDK'];
+    const f = fixture(page);
+    f.els.runLightTxt.scrollWidth = 500; f.els.runLightTxt.clientWidth = 320;
+    await f.win.MMRunStatus.refresh();
+    const box = f.els.runLightTxt;
+    assert.equal(box.textContent, '成功 128 ·未记录（北京）·旧数据 1：SNDK');
+    assert.equal(box.dataset.expandable, '1');
+    assert.equal(box['aria-expanded'], 'false');
+    box.onclick();
+    assert.equal(box['aria-expanded'], 'true', '点开后 CSS 放开折行，被截掉的部分能看见');
+    box.onclick();
+    assert.equal(box['aria-expanded'], 'false');
+    assert.equal(box.textContent, '成功 128 ·未记录（北京）·旧数据 1：SNDK');
+  });
+  await check('放不下时先省略日期里的年份，点开看回完整年份；放得下就一个字不省', async () => {
+    const page = snapshot(); page.finished_at = '2026-10-08T01:05:06Z';
+    page.summary.stale_symbols = ['SNDK'];
+    const full = '成功 128 ·2026-10-08 09:05（北京）·旧数据 1：SNDK';
+    const short = '成功 128 ·10-08 09:05（北京）·旧数据 1：SNDK';
+    const f = fixture(page);
+    f.els.runLightTxt.scrollWidth = 500; f.els.runLightTxt.clientWidth = 320;
+    await f.win.MMRunStatus.refresh();
+    const box = f.els.runLightTxt;
+    assert.equal(box.textContent, short, '收起态溢出：2026- 被省掉，名单照旧保留');
+    assert.equal(box.dataset.expandable, '1', '省了年份也要能点开看回完整时间');
+    box.onclick();
+    assert.equal(box.textContent, full, '展开态一律显示带年份的完整原文');
+    assert.equal(box['aria-expanded'], 'true');
+    box.onclick();
+    assert.equal(box.textContent, short, '收回后回到省年份版');
+    const roomy = fixture(page); await roomy.win.MMRunStatus.refresh();
+    assert.equal(roomy.els.runLightTxt.textContent, full, '默认夹具不溢出，年份原样保留');
+    assert.equal(roomy.els.runLightTxt.dataset.expandable, undefined);
   });
   await check('市场风险缺项保留提示，完整行情不再显示更新计数', async () => {
     const page = snapshot(); page.event = 'push'; page.market_risk = {missing: ['VIX'], valid_count: 4};
@@ -656,7 +693,7 @@ async function check(name, fn) {
     assert.equal(result.manual.phase,'published');
     assert.match(f.els.runLightTxt.textContent,/成功 ·2026-10-08 10:11（北京）/);
     assert.doesNotMatch(f.els.runLightTxt.textContent,/红\d/);
-    assert.match(f.els.runLightTxt.textContent,/ · 新结果已发布$/);
+    assert.match(f.els.runLightTxt.textContent,/·新结果已发布$/);
     assert.doesNotMatch(f.els.runLightTxt.textContent,/本页仍是旧数据|刷新当前看板/);
     await f.els.btnCheckStatus.onclick();
     assert.match(f.els.checkResult.textContent,/已有新版，请刷新当前看板/);

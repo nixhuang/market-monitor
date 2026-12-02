@@ -1582,7 +1582,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         css = page_assets.PAGE_CSS
         self.assertIn('.stat-find{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}', css)
         self.assertIn('.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap}', css)   # 2026-11-20：32px 锁 39px 行盒，FIND 不下移
-        self.assertIn('.brandbar{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:15px 0 4px}', css)   # 2026-11-24：FIND 搬走后顶栏只剩站名＋定投，定投紧贴站名
+        self.assertIn('.brandbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:15px 0 4px}', css)   # 2026-12-02：站名靠左、右侧 AI 报告信息靠右，底边仍与站名基线对齐
         self.assertIn('input.value = "";', js)                 # 点 FIND 后清空输入框
         self.assertIn('background:#1e232d;border:1px solid var(--line)', css)
         self.assertRegex(css, r'\.stat-find input\{[^}]*font-size:16px')   # 16px：iOS 聚焦不自动放大页面

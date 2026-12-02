@@ -2726,12 +2726,12 @@ class TestGroups(unittest.TestCase):
         self.assertIn('id="runLight" data-phase="idle"', unsupported)
         duplicate_failure = monitor.render({}, [], 0, snapshot={'summary': {
             'total': 1, 'missing_symbols': ['AAPL'], 'stale_symbols': ['AAPL']}})
-        self.assertRegex(duplicate_failure, r'成功 0 ·[^<]*(?:<[^>]+>[^<]*)*（北京） · 失败 1：AAPL')   # 与成功时同格式带时间   # 同一代码两处都有只算一次
+        self.assertRegex(duplicate_failure, r'成功 0 ·[^<]*(?:<[^>]+>[^<]*)*（北京）·失败 1：AAPL')   # 与成功时同格式带时间   # 同一代码两处都有只算一次
         self.assertIn('id="runLight" data-phase="partial"', duplicate_failure)   # 3 只以内黄字，不再红字
         # 名单只露前 3 个，其余折进「…」；4 只起红字；旧日线另写「旧数据」
         many = monitor.render({}, [], 0, snapshot={'summary': {
             'total': 20, 'today_prices': 15, 'missing_symbols': ['A1', 'B2', 'C3', 'D4', 'E5'], 'stale_symbols': ['S1']}})
-        self.assertIn('失败 5：A1… · 旧数据 1：S1', many)   # 名单只露第一只，其余折进「…」
+        self.assertIn('失败 5：A1…·旧数据 1：S1', many)   # 名单只露第一只，其余折进「…」
         self.assertIn('id="runLight" data-phase="bad"', many)
         self.assertNotIn('B2', re.search(r'<span id="runLightTxt">(.*?)</span>\s*</div>', many, re.S)[1])
         three = monitor.render({}, [], 0, snapshot={'summary': {

@@ -325,7 +325,7 @@ for _bad in ({"ok": True, "name": "纳斯达克指数", "value": float("nan"), "
 # 2026-10-19：顶栏不再重复念灯级计数（统计卡里已有一份），只保留时间＋数据量；「缺失 N」是告警要留
 # 2026-10-19：一切正常时只报完成时间；「N 项数据已更新」只在有缺失/不支持代码时才写
 check("红2 黄2 绿4" not in html and "10 项数据已更新" not in html
-      and "成功 ·2026-10-07 20:40（北京） · 缺失 2" in re.sub(r'<[^>]+>', '', html),
+      and "成功 ·2026-10-07 20:40（北京）·缺失 2" in re.sub(r'<[^>]+>', '', html),
       "运行灯只报完成时间与缺失，正常时不写数据量与灯级计数")
 check('id="runLight" data-phase="ok"' in html, "运行灯初始为绿")
 check('id="ruleLight" data-phase="busy"' in html and 'id="ruleLightTxt"' in html,
@@ -3022,14 +3022,15 @@ check(_asset_js == _expected_asset_js and _asset_page.count(_expected_asset_js) 
 check('合成 CSS 注释' not in _asset_page and '.asset-probe{color:red}' in _asset_page,
       'JS 保留注释不影响原有 CSS 注释剥离')
 
-# 2026-12-01 用户：站名右侧「AI报告」总入口 + 只给持仓组代码直达 daily 精简报告页。
-# 守门点：入口只一个、只有持仓组有链接、重点分组与其它分组保持纯文本、
+# 2026-12-02 用户：站名右侧「AI报告」总入口 + 持仓/重点两组代码直达 daily 精简报告页。
+# 守门点：入口只一个、持仓与重点有链接、其它分组保持纯文本、
 # 连字符代码锚点不乱、样式走现有色板。
 _ai_url = "https://nixhuang.github.io/daily_stock_analysis/"
-check(bool(re.search(r'<div class="brandbar"><h1 class="brand">NIX-Matrix</h1>'
-                     r'<a class="ai-report-link" href="' + re.escape(_ai_url) + r'"[^>]*>AI报告'
-                     r'<span class="ai-report-date" data-ai-close></span></a></div>', html)),
-      '顶部「AI报告」入口紧跟站名 NIX-Matrix，指向 daily 报告页且新开页')
+check(bool(re.search(r'<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><div class="head-meta">'
+                     r'<a class="ai-report-link" href="' + re.escape(_ai_url) + r'"[^>]*>AI报告</a>'
+                     r'<span class="ai-report-date" data-ai-close></span>'
+                     r'<span class="ai-report-state" data-ai-state></span></div></div>', html)),
+      '站名靠左，右侧 .head-meta 依次是 AI报告胶囊、框外报告数据时间、报告状态')
 check(html.count('class="ai-report-link"') == 1, '顶部 AI 报告入口全页只有一个')
 
 
@@ -3042,17 +3043,20 @@ for _s in ('NTNX', 'SPYM', 'CRSP'):
     _r = _ai_row(_s)
     check(f'#stock-{_s}"' in _r and f'>{_s}</a>' in _r and 'target="_blank"' in _r,
           f'持仓代码 {_s} 本身＝带 #stock-{_s} 锚点的 AI 报告链接')
-for _s in ('TEM', 'SOXL', 'MCD', 'XLU', 'PG', 'BAC', 'JNJ'):
+for _s in ('MCD', 'XLU', 'PG', 'BAC', 'JNJ'):
     _r = _ai_row(_s)
     check(bool(_r) and 'class="sym-ai"' not in _r and '#stock-' not in _r,
-          f'重点分组及其它分组代码 {_s} 已是纯文本，不再有 AI 报告链接')
+          f'其它分组代码 {_s} 保持纯文本，不带 AI 报告链接')
+_focus = monitor.render({}, [item("TEM", "focus", "green")], 1, snapshot={})
+check('#stock-TEM"' in _focus and '>TEM</a>' in _focus and 'target="_blank"' in _focus,
+      '重点分组代码恢复带 #stock-TEM 锚点的 AI 报告链接')
 _brk = monitor.render({}, [item("BRK-B", "position", "green")], 1, snapshot={})
 check('#stock-BRK-B"' in _brk and '>BRK-B</a>' in _brk,
       '带连字符代码 BRK-B 的锚点与报告页规范化一致')
-check('.brandbar>a.ai-report-link{' in monitor.PAGE_CSS
+check('.brandbar .ai-report-link{' in monitor.PAGE_CSS
       and 'table.stk tr[data-symbol]>td.sym>.sym-box>a.sym-ai{' in monitor.PAGE_CSS,
       '入口与代码链接的样式规则都在 CSS 真源里')
-check('var(--signal-border)' in re.search(r'\.brandbar>a\.ai-report-link\{([^}]*)\}', monitor.PAGE_CSS).group(1)
+check('var(--signal-border)' in re.search(r'\.brandbar \.ai-report-link\{([^}]*)\}', monitor.PAGE_CSS).group(1)
       and 'color:inherit' in monitor.PAGE_CSS,
       '入口边框与代码链接颜色都取现有色板／继承灯色，不新增颜色')
 
@@ -3089,21 +3093,54 @@ check(all(x in _pa.AI_RATING_JS for x in (
           'signal-member-jump', 'signal-member-metric', 'aiRatingRow'))
       and 'ai-verdict' in _pa.AI_RATING_JS,
       '首页脚本按标准结构填数字胶囊、可展开名单与「同时满足」筛选，并写个股描述项')
-# 2026-12-01 用户：重点分组不接 AI 报告——描述项、三色统计、筛选名单一次性全部排除。
+# 2026-12-02 用户：重点分组恢复 AI 报告——描述项、三色统计、筛选名单一起放行。
 check('if (!row.querySelector("a.sym-ai")) return;' in _pa.AI_RATING_JS
-      and 'owner === "focus"' not in _pa.AI_RATING_JS
-      and '"重点", o: 1' not in _pa.AI_RATING_JS,
-      'AI 脚本只放行带 AI 链接的持仓行，重点分组不写描述、不计数、不进名单')
+      and '"重点", o: 1' in _pa.AI_RATING_JS,
+      'AI 脚本按链接放行持仓 + 重点两组，重点股写描述、计数并进名单')
 
 # 2026-12-01 用户：标题右侧「AI报告」后跟数据评价的收盘日期 MM-DD。
-check('>AI报告<span class="ai-report-date" data-ai-close></span></a>' in html
+check('>AI报告</a><span class="ai-report-date" data-ai-close></span>' in html
       and '.brandbar .ai-report-date:not(:empty){' in monitor.PAGE_CSS
       and 'var(--dim)' in re.search(
           r'\.brandbar \.ai-report-date:not\(:empty\)\{([^}]*)\}', monitor.PAGE_CSS).group(1),
-      '入口后带空日期位（无数据时不占位），样式只取现有灰字色板')
+      '日期在胶囊框外，空值不占位，样式只取现有灰字色板')
 check(all(x in _pa.AI_RATING_JS for x in (
           'function fillClose(', '[data-ai-close]', '.topline .dt[data-close]', 'fillClose(doc);')),
       '收盘日期由 AI 脚本读取报告页 data-close 填入，取不到留空')
+
+# 2026-12-01 用户：状态灯这排恒单行，放不下就在行尾省略号；430 视口带名单的长句原先
+# 差 30px，浏览器把不可断的 SNDK 整块挤到第二行、第一行反而留一大截空白。
+check('.runlight{display:flex;align-items:center;gap:7px;min-width:0;' in monitor.PAGE_CSS
+      and '.statusrow #runLightTxt{min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' in monitor.PAGE_CSS
+      and '.statusrow #runLightTxt[data-expandable][aria-expanded="true"]{white-space:pre-wrap;overflow:visible;text-overflow:clip}' in monitor.PAGE_CSS,
+      '状态灯单行不折行，省略号落在 flex 子项上；只有点开才放开折行')
+
+# 2026-12-02 用户：状态灯这排左右页边距要跟下面的分组栏卡片一致，不能再额外缩进 16/64px。
+check('.statusrow{margin:-6px 0 8px;gap:4px;padding-left:0;padding-right:0}' in monitor.PAGE_CSS
+      and '.statusrow{padding-left:0;padding-right:0}' in monitor.PAGE_CSS
+      and '.statusrow{margin:-6px 0 8px;gap:4px;padding-left:16px;padding-right:16px}' not in monitor.PAGE_CSS
+      and '.statusrow{padding-left:var(--head-inset);padding-right:var(--head-inset)}' not in monitor.PAGE_CSS,
+      '状态灯两档都贴分组栏卡片外框：手机不再多缩 16px、桌面不再跟抬头内距 64px')
+
+# 2026-12-02 用户：只改抬头这一行——站名靠左、AI报告日期移到胶囊框外；下面三排原位不动。
+_brand_rule = re.search(r'\.brandbar\{([^}]*)\}', monitor.PAGE_CSS).group(1)
+check('justify-content:space-between' in _brand_rule and 'justify-content:center' not in _brand_rule
+      and '.head-meta{' in monitor.PAGE_CSS
+      and html.index('<div class="brandbar">') < html.index('<div class="sub">') < html.index('<div class="runbar">') < html.index('<div class="statusrow">'),
+      '抬头两栏：站名靠左；原本「数据时间 → 按钮 → 状态灯」三排顺序与位置不变')
+
+# 2026-12-02 用户：AI报告按钮右侧显示「报告数据时间」与「成功／正在出／失败」三态。
+check('<span class="ai-report-state" data-ai-state></span>' in html
+      and '.brandbar .ai-report-state[data-ai-state="ok"]{color:var(--green)}' in monitor.PAGE_CSS
+      and '.brandbar .ai-report-state[data-ai-state="busy"]{color:var(--yellow)}' in monitor.PAGE_CSS
+      and '.brandbar .ai-report-state[data-ai-state="bad"]{color:var(--red)}' in monitor.PAGE_CSS
+      and all(x in _pa.AI_RATING_JS for x in (
+          'fillState(', '正在出', '成功', '失败', 'var close = dt', 'close !== home',
+          'var sub = document.querySelector(".sub")'))
+      and 'RUNS_API' not in _pa.AI_RATING_JS and 'api.github.com' not in _pa.AI_RATING_JS
+      and _pa.AI_RATING_JS.index('if (host !== "nixhuang.github.io"')
+          < _pa.AI_RATING_JS.index('fetch(URL'),
+      '报告状态按报告数据时间是否追上首页判三态；零额外接口、离线合成页零外网请求')
 
 _seed_patch.stop()
 print()
