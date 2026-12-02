@@ -3019,6 +3019,18 @@ AI_RATING_JS = r"""
     var doc = new DOMParser().parseFromString(text, "text/html");
     fillClose(doc);
     var cards = doc.querySelectorAll("details.stock[id^='stock-']");
+    // 2026-12-02：每天只给有红/黄/紫灯预警的股票出 AI 报告。
+    // 没生成报告的个股，链接不再指向报告页里的空锚点，点过去只落到当日报告列表。
+    var have = {};
+    cards.forEach(function(c) { have[norm(c.id.replace(/^stock-/, ""))] = 1; });
+    Array.prototype.forEach.call(document.querySelectorAll("a.sym-ai[href*='#stock-']"), function(a) {
+      var m = (a.getAttribute("href") || "").match(/#stock-([A-Za-z0-9.\-]+)/);
+      if (m && !have[norm(m[1])]) {
+        a.setAttribute("href", URL);
+        a.style.opacity = ".45";
+        a.title = "今日无预警，未生成 AI 报告";
+      }
+    });
     if (!cards.length || !document.getElementById("aiRatingRow")) return;
     var rows = Array.prototype.slice.call(document.querySelectorAll("table.stk tr[data-symbol]"));
     var buckets = {red: [], yellow: [], gray: []};
