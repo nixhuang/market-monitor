@@ -255,9 +255,11 @@ jobs:
   # 2026-12-02 用户：AI 报告不再赌一个固定钟点，等首页抓数成功、产物提交后再叫醒 daily 仓库。
   # 只在「每日自动口径」叫醒；push 源码触发的那次不算，避免每次上线代码都白跑一遍 AI。
   # 缺数（publish=no）不叫醒，由 ensure-morning 延迟重试到成功那一次再叫醒，天然只叫一次。
+  # 2026-12-02 晚 用户：先停掉每日自动 AI 报告，改成手动选股运行。整段代码保留，
+  # 只在条件最前面加 false && 让这个 job 恒跳过；以后要恢复自动，删掉「false && 」即可。
   notify-ai:
     needs: build
-    if: ${{ always() && !cancelled() && github.event.inputs.source == 'schedule-fallback' && needs.build.result == 'success' && (needs.build.outputs.published == 'committed' || needs.build.outputs.published == 'no-change') }}
+    if: ${{ false && always() && !cancelled() && github.event.inputs.source == 'schedule-fallback' && needs.build.result == 'success' && (needs.build.outputs.published == 'committed' || needs.build.outputs.published == 'no-change') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
