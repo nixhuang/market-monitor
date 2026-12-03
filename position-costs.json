@@ -1,11 +1,11 @@
 {
  "schema_version": 2,
  "real": true,
- "updated_at": "2026-12-02T14:44:56.218Z",
- "cash": 22436.93,
- "cash_extra": 20676.92,
- "fixed": 16916.97,
- "fixed_cost": 16916.97,
+ "updated_at": "2026-12-03T14:37:00.205Z",
+ "cash": 21292.69,
+ "cash_extra": 20633.78,
+ "fixed": 18907.83,
+ "fixed_cost": 18907.83,
  "items": {
   "AAPL": {
    "qty": 6,
