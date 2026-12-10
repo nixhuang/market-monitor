@@ -10,33 +10,16 @@ from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import quote as _url_quote
 from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
-from page_assets import COST_PANEL_HTML, AI_RATING_JS
+from page_assets import COST_PANEL_HTML, MANUAL_REPORT_JS, notes_body
 
 # 2026-12-01 用户：看板顶部「AI报告」总入口 + 只给「持仓」组代码直达，统一指向这个网址。
 # 重点分组不接 AI 报告（2026-12-01 用户后续要求删除）：代码保持纯文本。
 # 报告页每只股票用 #stock-代码 定位并自动展开（连字符代码按同一套规范化对齐）。
 AI_REPORT_URL = "https://nixhuang.github.io/daily_stock_analysis/"
 
-# 2026-12-01 用户：AI评级这一排与布林／均线等信号行完全同构——首格筛选按钮、
-# 红／黄／白三格数字胶囊、紧跟一行可展开的三色名单面板；不另做自定义版式。
-# 归集：红=卖出·减仓，黄=持有·观望，白=强买·买入（见 page_assets.AI_RATING_JS 的 MAP）。
-# 数字与名单由首页脚本读当日 AI 报告页填入；没数据时三格与其它 0 计数行一样写「—」。
-AI_RATING_PANEL_IDS = (("red", "signal-members-ai-red", "红色信号"),
-                       ("yellow", "signal-members-ai-yellow", "黄色信号"),
-                       ("gray", "signal-members-gray-ai", "白灯"))
-AI_RATING_ROW = (
-    '<tr id="aiRatingRow">'
-    '<td><button type="button" class="signal-filter-toggle" data-kind="ai" aria-pressed="false">AI评级</button></td>'
-    + "".join(f'<td class="num" data-ai-cell="{key}">—</td>' for key, _, _ in AI_RATING_PANEL_IDS)
-    + '</tr><tr class="signal-members-row"><td colspan="4">'
-    + "".join(f'<div class="signal-members-panel tone-{key}" id="{pid}" hidden>'
-              f'<p>早报生成后显示名单。</p></div>' for key, pid, _ in AI_RATING_PANEL_IDS)
-    + '</td></tr>')
-
-# 振幅数字的显示着色（2026-11-12）：显示值 >6% 黄、>10% 红。纯显示口径——
-# 不注册信号类别、不写 signal_marks、不改整股灯级、不进统计名单、不加设置项。
-_DISPLAY_AMP_YELLOW = 6.0
-_DISPLAY_AMP_RED = 10.0
+# 2026-12-02 用户：统计面板不再放 AI 报告内容——原来的「AI评级」计数行、三色名单
+# 与「同时满足」里的 ai 条件整组撤掉。抬头的 AI报告入口、报告日期／状态、个股代码
+# 2026-12-04：个股代码不再跳报告页，改为点一下加入手动出报告清单（见 page_assets.MANUAL_REPORT_JS）。
 
 # 2026-11-20 23:xx 用户定稿：除「仓位」外的其它分组两两并排，与长短持仓同款双卡。
 # 顺序即页面顺序；最后一行只有「房地产」，标题单独占左半、清单仍跨两列。
@@ -54,18 +37,6 @@ GROUP_DUAL_PAIRS = (
     ("real_estate",),
 )
 
-
-def _amp_display_tone(value):
-    """按页面上真正显示的一位小数判色，避免「写着 6.0% 却按原始 6.04% 染黄」。"""
-    if not (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value)):
-        return ""
-    shown = float(f"{value:.1f}")
-    if shown > _DISPLAY_AMP_RED:
-        return "red"
-    if shown > _DISPLAY_AMP_YELLOW:
-        return "yellow"
-    return ""
 
 # 「强制刷新」按钮：清掉 Cache Storage / Service Worker，再带时间戳参数重新加载，绕开浏览器和 CDN 缓存
 HARD_REFRESH_JS = (
@@ -433,7 +404,7 @@ class PageRenderer:
             state = str(d.get("direction") or "")
             hits = d.get("boll_rsi_hits")
             side = next((s for s in ("上轨", "下轨") if state.startswith(s)), "")
-            if side and type(hits) is int and hits in (2, 3):
+            if side and type(hits) is int and hits in (1, 2, 3):
                 return ("▲" if side == "上轨" else "▼", self._context.boll_rsi_text(state, hits))
             return ("", "方向待下次更新")
         if kind in ("ma", "ma_band"):
@@ -519,7 +490,7 @@ class PageRenderer:
             state = str(d.get("direction") or "")
             hits = d.get("boll_rsi_hits")
             side = next((s for s in ("上轨", "下轨") if state.startswith(s)), "")
-            if side and type(hits) is int and hits in (2, 3):
+            if side and type(hits) is int and hits in (1, 2, 3):
                 return self._context.boll_rsi_text(state, hits)
             return "条数待下次更新"
         if kind == "ma":
@@ -1024,8 +995,8 @@ class PageRenderer:
 
 
     def _price_rows_html(self, d, snapshot):
-        """左块上排 现价／涨跌额、下排 涨跌幅／周涨跌幅；右侧振／量仍是上下两排
-        （上振下量），整列靠右贴住紫灯框左侧、从右往左铺开。
+        """左块上排 现价／涨跌额、下排 涨跌幅／周涨跌幅；右侧均／量仍是上下两排
+        （上均下量），整列靠右贴住紫灯框左侧、从右往左铺开。
         开／高／低已下架，但规则层仍用真实日线算 day_amp，
         数据字段与抓取链路一行不动。
 
@@ -1035,8 +1006,9 @@ class PageRenderer:
         只显示、不报灯、不进统计；不足 6 根日线时整项留空（不写「—」）。
         量比只在显示层选口径（判灯仍走规则层）：收盘快照用抓取的完整日量比，
         盘中快照用按已开盘分钟折算的当时量比；开盘静默期拿不到盘中值就写「—」，
-        不悄悄回落到昨天的完整日量比。振幅只在数字上按 >6% 黄／>10% 红着色，
-        判色用显示值；这一层不报灯、不进统计。
+        不悄悄回落到昨天的完整日量比。        2026-12-08 用户：「振」这一格换成「均 ±x.x%」＝现价相对 200 日均线的偏离，
+        每只都显示；达到该股自适应门槛的数字加红色下划线。振幅仍留在数据层供规则用，
+        但不再显示在价格区；这一层不报灯、不进统计，也不写进个股描述。
         """
         def number(value):
             return (isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -1053,10 +1025,9 @@ class PageRenderer:
             sign = raw_amt[0] if raw_amt[0] in "+-" else ""
             amt_txt = raw_amt
             amt_cls = "up" if sign == "+" else "down" if sign == "-" else ""
-        amp = d.get("day_amp")
-        amp_txt = f"{amp:.1f}%" if number(amp) or amp == 0 else "—"
-        amp_tone = _amp_display_tone(amp)
-        amp_cls = f" amp-{amp_tone}" if amp_tone else ""
+        dev = d.get("ma_dev_pct")
+        dev_txt = dev if isinstance(dev, str) and dev else "—"
+        dev_cls = " ma-dev-hit" if dev_txt != "—" and d.get("ma_dev_hit") else ""
         ratio = d.get("rt_vol_ratio") if snapshot.get("mode") != "closed" else d.get("vol_ratio")
         vol_txt = f"{ratio:.1f}×" if number(ratio) else "—"
         # 量比不再写进个股描述，改由这个数字自身表达灯级；等级只读规则层已写入的 marks，
@@ -1085,7 +1056,7 @@ class PageRenderer:
                 f'<span class="px-row px-row-sub">'
                 f'<span class="px-chg {chg_cls}">{chg_txt}</span>{week_item}</span>'
                 f'<span class="px-side">'
-                f'{metric("amp", "振", amp_txt, amp_cls)}'
+                f'{metric("ma", "均", dev_txt, dev_cls)}'
                 f'{metric("vol", "量", vol_txt, vol_cls)}</span></span>')
 
 
@@ -1143,17 +1114,11 @@ class PageRenderer:
             if d.get("group") in ("position", "focus") else None
         sec_html = f'<span class="sec-tag">{html_lib.escape(sec)}</span>' if sec else ""
         cost_cell = '<td class="cost-line" colspan="5" hidden></td>' if d.get("group") == "position" else ""
-        # 2026-12-02 用户：重点分组也恢复 AI 报告，daily 名单回到「持仓 + 重点」26 只。
-        # 代码本身就是入口，持仓与重点两组都发链接；其它分组保持纯文本。
-        # 链接文字与原来那个匿名文本节点占同一个 grid 格，列宽／行高不变。
+        # 2026-12-04 用户定稿：个股代码不再跳报告页，改为点一下加入/移出手动出报告清单。
+        # 所有分组一律纯文本，颜色仍由 .sym-box 的灯色与 etf-code 决定；列宽／行高不变。
         sym_raw = self._context.normalize_symbol(d["symbol"])
         sym = html_lib.escape(sym_raw, quote=True)
-        if d.get("group") in ("position", "focus"):
-            anchor = _url_quote(sym_raw, safe="")
-            sym_html = (f'<a class="sym-ai" href="{AI_REPORT_URL}#stock-{anchor}" target="_blank" '
-                        f'rel="noopener" aria-label="查看 {sym} 的 AI 报告">{sym}</a>')
-        else:
-            sym_html = sym
+        sym_html = sym
         # 财报整排移到 52 周条那一行，主行只留代码／价格／紫灯框三列。
         band = self._context._earnings_band_html(d, self._render_day(snapshot))
         return (
@@ -1449,7 +1414,7 @@ class PageRenderer:
         if kind == "boll_rsi" and level in ("red", "yellow"):
             direction = d.get("direction") if isinstance(d.get("direction"), str) else ""
             hits = d.get("boll_rsi_hits")
-            if direction.startswith(("上轨", "下轨")) and type(hits) is int and hits in (2, 3):
+            if direction.startswith(("上轨", "下轨")) and type(hits) is int and hits in (1, 2, 3):
                 shape = "▲" if direction.startswith("上轨") else "▼"
                 markers = [{"shape": shape, "tone": "red" if level == "red" else "yellow",
                             "label": self._context.boll_rsi_text(direction, hits)}]
@@ -1601,11 +1566,121 @@ class PageRenderer:
                 f'<ul>{"".join(lines)}</ul></details></div>')
 
 
+    # 2026-12-05 用户：统计面板「拆分均线」——「均线偏离」不再占红黄白三格，
+    # 和紫灯／财报一样只留一条展开清单；「均线带／穿越」按箭头 ▲绿→黄灯格、▼红→红灯格。
+    # 只在展示层投影，signal_counts / signal_members / 判灯规则／status.json 原口径全部不动。
+    def _ma_fact_kinds(self, d):
+        """从本轮事实里认出「偏离」与「带／穿越」；旧快照没有 ma_facts 时退回方向标记文字。"""
+        kinds = {f.get("kind") for f in (d.get("ma_facts") or [])
+                 if isinstance(f, dict) and isinstance(f.get("kind"), str)}
+        if not kinds:
+            for marker in d.get("indicators") or []:
+                if not isinstance(marker, dict):
+                    continue
+                label = str(marker.get("label") or "")
+                if label.startswith("偏离"):
+                    kinds.add("ma_dev")
+                elif label.startswith(("上穿", "跌破")):
+                    kinds.add("ma_cross")
+                elif label.startswith(("日内触及", "现价贴近", "触及")):
+                    kinds.add("ma_band")
+        return kinds
+
+    def _ma_band_direction(self, d):
+        """只认均线带／穿越的箭头；偏离事实自带的 ▲▼ 不参与红黄分格。"""
+        shapes = set()
+        for marker in d.get("indicators") or []:
+            if not isinstance(marker, dict):
+                continue
+            label = str(marker.get("label") or "")
+            if label.startswith("偏离"):
+                continue
+            shape = marker.get("shape")
+            if shape in ("▲", "▼"):
+                shapes.add(shape)
+        # 同股多周期方向相反时按较强警示只占红灯一格，名单里 ▲▼ 两块仍照画，不重复计一只。
+        if "▼" in shapes:
+            return "down"
+        if "▲" in shapes:
+            return "up"
+        for fact in d.get("ma_facts") or []:
+            if not isinstance(fact, dict):
+                continue
+            text = str(fact.get("text") or "")
+            if fact.get("kind") == "ma_cross":
+                if text.startswith("上穿"):
+                    return "up"
+                if text.startswith("跌破"):
+                    return "down"
+            sign = re.search(r"([+-])\d+(?:\.\d+)?%", text)
+            if sign:
+                return "down" if sign[1] == "-" else "up"
+        return "down" if str(d.get("ma_distance") or "").startswith("-") else "up"
+
+    def _ma_panel_view(self, counts, members):
+        """统计面板专用投影：(三格计数, 三格名单, 偏离清单)。底层快照保持合并口径不变。"""
+        if not isinstance(members, dict):
+            return None
+        up, down, dev = [], [], []
+        for level in ("red", "yellow", "purple"):
+            entries = members.get(level)
+            if not isinstance(entries, list):
+                continue
+            for d in entries:
+                if not isinstance(d, dict) or not isinstance(d.get("symbol"), str):
+                    continue
+                kinds = self._ma_fact_kinds(d)
+                has_dev = "ma_dev" in kinds or bool(d.get("ma_dev"))
+                if has_dev:
+                    dev.append(d)
+                if kinds & {"ma_cross", "ma_band"} or (not kinds and not has_dev):
+                    (down if self._ma_band_direction(d) == "down" else up).append(d)
+        label = (counts.get("label") if isinstance(counts, dict)
+                 and isinstance(counts.get("label"), str) else "均线")
+        return ({"label": label, "red": len(down), "yellow": len(up), "purple": 0},
+                {"red": down, "yellow": up, "purple": []}, dev)
+
+    def _ma_deviation_panel(self, entries):
+        """和紫灯／财报同款的额外行：按钮 + 展开清单，不写红黄白三格。"""
+        if not entries:
+            return ""
+        esc = lambda v: html_lib.escape(str(v), quote=True)
+        order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
+        lines = []
+        for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
+            symbol = self._context.normalize_symbol(d["symbol"])
+            note = (f'<span class="note">{esc(d["note"])}</span>'
+                    if isinstance(d.get("note"), str) and d["note"].strip() else "")
+            lamp = d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "unknown"
+            dist = str(d.get("dev") or d.get("ma_dev") or d.get("ma_distance") or "")
+            arrow = self._context._grp_arrow("▼" if dist.startswith("-") else "▲") if dist else ""
+            metric_html = (f'<span class="signal-member-metric">{pct_html(esc("偏离" + dist))}</span>'
+                           if dist else "")
+            lines.append(f'<li class="lamp-{lamp}"><a class="signal-member-jump" '
+                         f'href="#{self._context._stock_anchor_id(symbol)}">'
+                         f'<span class="signal-member-symbol{self._etf_cls(symbol, bool(d.get("etf")), d.get("note"))}">{esc(symbol)}</span>{note}</a>'
+                         f'<span class="signal-member-belong">（{esc(self._context._member_belong(d))}）</span> '
+                         f'{arrow} {metric_html}</li>')
+        return (f'<div class="signal-extra-row ma-dev-extra">'
+                f'<button type="button" class="signal-filter-toggle" data-kind="ma_dev" '
+                f'aria-pressed="false" aria-label="选择均线偏离叠加条件">均线偏离</button>'
+                f'<details class="earnings-week ma-deviation"><summary>均线偏离 · {len(lines)} 只</summary>'
+                f'<ul>{"".join(lines)}</ul></details></div>')
+
+
     def _signal_counts_card(self, snapshot, pnl_available=False):
-        """各信号计数及分组明细；空计数不显示，缺失或不一致的成员等待下次更新。"""
+        """各信号计数及分组明细。2026-12-02 用户：所有类目固定显示，没报灯也占一行
+        （三格写「—」），位置不再随当天有无信号跳动；缺失或不一致的成员仍等待下次更新。"""
         snapshot = self._context._merge_ma_snapshot(snapshot)
         counts = snapshot.get("signal_counts") or {}
         members = snapshot.get("signal_members") or {}
+        # 只改统计表这一层的均线投影：偏离进展开清单，带／穿越按 ▲▼ 分进黄／红格。
+        ma_view = self._ma_panel_view(counts.get("ma"), members.get("ma"))
+        # 2026-12-08：偏离和财报一样有独立信息名单；旧快照没有该名单时，退回合并成员里的偏离事实。
+        saved = snapshot.get("ma_deviation")
+        dev_entries = (saved.get("members") if isinstance(saved, dict)
+                       and isinstance(saved.get("members"), list)
+                       else ma_view[2] if ma_view else [])
         levels = (("red", "红色信号"), ("yellow", "黄色信号"))
         group_order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
         group_labels = {g["item_group"]: g["label"] for g in self._context.GROUPS}
@@ -1613,30 +1688,47 @@ class PageRenderer:
         rows = ""
         filters = {}  # 同时满足筛选：每类信号的已核验成员（红/黄/紫合并）
         gray_by_kind = self._context._gray_by_kind(snapshot)
-        kinds_iter = [(kind, value) for kind, value in counts.items() if kind not in ("fund", "target")]
-        for gkind in ("rsi", "boll", "boll_rsi"):
-            if gray_by_kind.get(gkind) and gkind not in counts:
-                kinds_iter.append((gkind, {"label": dict(self._context.SIGNAL_KINDS)[gkind]}))
+        # 2026-12-02 用户：统计表所有类目固定显示——以 SIGNAL_KINDS 为基准逐行铺开，
+        # 快照里没写这个类目就补一个全 0 的壳；fund / 共识价 target 仍不进这张表。
+        # 快照里额外出现的类目（如 ma_band）续在后面，不丢数据。
+        signal_labels = dict(self._context.SIGNAL_KINDS)
+        kinds_iter = []
+        for kind, label in self._context.SIGNAL_KINDS:
+            if kind in ("fund", "target"):
+                continue
+            value = counts.get(kind)
+            kinds_iter.append((kind, value if isinstance(value, dict) else {"label": label}))
+        for kind, value in counts.items():
+            if kind not in ("fund", "target") and kind not in signal_labels:
+                kinds_iter.append((kind, value))
         # 技术三栏与规则表格同序：布林+RSI（组合）排在单独 RSI、单独布林之前，
         # 组合条件触发的标的不再出现在单独条件后面。
         kinds_iter.sort(key=lambda item: self._context._KIND_PANEL_ORDER.get(item[0], len(self._context.SIGNAL_KINDS) * 2))
+        # 「整块统计卡是否出现」仍按旧口径：这一轮真的有红／黄／灰／财报／紫内容才画表，
+        # 免得整只信号都没有的空快照凭空摆一张全「—」的空表。
+        had_active = any(
+            any(v.get(level) for level, _ in levels)
+            or bool(gray_by_kind.get(kind))
+            or (v.get("pending") and kind == "ma")
+            for kind, v in counts.items() if kind not in ("fund", "target")
+        ) or any(gray_by_kind.get(g) for g in ("rsi", "boll", "boll_rsi")) or bool(dev_entries)
         for kind, v in kinds_iter:
-            # 只显示这一轮真的有计数的信号：全 0 的行不占位。
-            # 布林和 RSI 现在都不再单独报灯，计数恒为 0，这两行会自然消失——
-            # 不需要在这里写死排除，免得以后规则再变时要改两处。
+            # 全 0 的类目照样占一行：三格写「—」，名单面板为空，行高／位置每天一致。
             if v.get("pending") and kind == "ma":
                 filters[kind] = {"label": "均线", "ok": False, "members": {}}
                 rows += ('<tr><td><button type="button" class="signal-filter-toggle" data-kind="ma" '
                          'aria-pressed="false">均线</button></td><td colspan="3">明细待下次更新</td></tr>')
                 continue
-            if not any(v.get(level) for level, _ in levels) and not gray_by_kind.get(kind):
-                continue
+            ma_active = kind == "ma" and ma_view is not None
+            if ma_active:
+                v = ma_view[0]
             raw_label = str(v.get("label", ""))
             label = esc(raw_label)
             flt = filters.setdefault(kind, {"label": raw_label, "ok": True, "members": {}})
             kind_id = hashlib.sha256(str(kind).encode("utf-8")).hexdigest()
             cells, panels = [], []
-            kind_members = members.get(kind) if isinstance(members, dict) else None
+            kind_members = (ma_view[1] if ma_active else
+                            members.get(kind) if isinstance(members, dict) else None)
             for level, level_name in levels:
                 n = v.get(level, 0)
                 if not n:
@@ -1741,15 +1833,14 @@ class PageRenderer:
                      f'<tr class="signal-members-row"><td colspan="4">{"".join(panels)}</td></tr>')
         earnings_panel = self._context._earnings_week_panel(snapshot)
         purple_panel = self._context._target_purple_panel(snapshot)
-        if not pnl_available and not rows and not earnings_panel and not purple_panel and (
+        ma_dev_panel = self._ma_deviation_panel(dev_entries)
+        if (not pnl_available and not had_active and not earnings_panel and not purple_panel
+                and not ma_dev_panel and (
                 "target_overlays" in snapshot or not any(
                     type((snapshot.get("summary") or {}).get(level)) is int
-                    and snapshot["summary"][level] > 0 for level in ("red", "yellow"))):
+                    and snapshot["summary"][level] > 0 for level in ("red", "yellow")))):
             return ""
-        # AI 评级是一整组标准信号行（计数行 + 名单行）：数字与名单由首页脚本填入。
-        # 只在已有信号行时追加，保持「全无异动／只有财报名单时统计卡不画表」的既有行为。
-        if rows:
-            rows += AI_RATING_ROW
+        # 2026-12-02：统计表里不再追加 AI 评级行；抬头入口与个股描述仍由 AI 脚本负责。
         group_order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
         group_labels = {g["item_group"]: g["label"] for g in self._context.GROUPS}
 
@@ -1778,6 +1869,12 @@ class PageRenderer:
                                else (level_fn(d) if level_fn else ""), "t": detail_fn(d)}],
                     }
             filters[kind] = rec
+
+        if dev_entries:
+            # 均线偏离只做「同时满足」里的独立条件，字色留白，不冒充红黄白灯。
+            add_overlay_filter("ma_dev", "均线偏离", dev_entries, len(dev_entries),
+                               lambda d: (f"均线偏离 {d.get('dev')}" if d.get("dev")
+                                          else self._context._filter_detail(d, "ma", "均线偏离")))
 
         overlays = snapshot.get("target_overlays")
         if isinstance(overlays, dict):
@@ -1840,9 +1937,7 @@ class PageRenderer:
                             "relative": bool(sub) and self._context.earnings_bj_relative(event, today),
                         }
 
-        # AI评级由首页脚本读当日报告页填名单；静态先留空占位，未取到数据时
-        # 点筛选按钮也显示「AI评级」而不是内部代号，JS 取到后会整条覆盖。
-        filters.setdefault("ai", {"label": "AI评级", "ok": False, "members": {}})
+        # 2026-12-02：不再往「同时满足」里塞 ai 条件，筛选只看真实行情信号。
         filter_data = {kind: {"label": f["label"], "ok": f["ok"],
                               "members": sorted(({"id": key, "a": self._context._stock_anchor_id(rec["s"]), **rec}
                                                  for key, rec in f["members"].items()),
@@ -1874,7 +1969,7 @@ class PageRenderer:
         return (f'<details class="card group-card" id="signalCounts" open><summary class="grp"><span class="grp-name">统计</span>'
                 f'<span class="group-stats">{stats}</span></summary>'
                 f'{f"<table>{rows}</table>" if rows else ""}{purple_panel}'
-                f'{earnings_panel}{pnl_panel}{filter_html}'
+                f'{earnings_panel}{ma_dev_panel}{pnl_panel}{filter_html}'
                 f'{self._context._collapse_button("signalCounts", "统计")}</details>\n')
 
 
@@ -2103,22 +2198,9 @@ class PageRenderer:
 
 
     def _page_notes(self, snapshot):
-        """页底集中收纳说明；不改变任何指标阈值和判断规则。"""
-        return f'''<section class="card page-notes" id="pageNotes" aria-label="综合判断与宏观细则">
-<details class="macro-help" id="marketRiskRules"><summary>综合判断与宏观细则</summary>
-<h5>综合评分</h5>
-<p>{html_lib.escape(self._context.RISK_RULE_TEXT)}</p>
-<h5>宏观指标细则</h5>
-<p>垃圾债利差：低于黄线为绿、达到黄线为黄（写作“利差偏高”）、达到红线为红；即使未到黄线，一周扩大至少 {self._context.HY_WEEK_YELLOW} bp 为黄（写作“走阔转弱”）、至少 {self._context.HY_WEEK_RED} bp 为红（利差水平已过黄线写作“急升偏高”，仍低于黄线写作“急升触红”，说明红灯完全由一周涨幅触发，需观察是否持续）；达到红线写作“压力升高”，达到 500 bp 写作“压力很高”。利差越大代表市场越担心垃圾债还不上钱。红灯代表信用风险升温，不等于股市必跌。</p>
-<p>VIX：低于绿线为绿；从绿线起为黄（紧张），从黄线起仍为黄（恐慌）；达到红线才为红。标普500按收盘价相对 200 日均线判读：在均线上方为绿，下方不足3%仍为绿（贴近均线），低于均线达到3%或8%为黄、达到15%为红；高出均线20%以上只写「偏离偏高」提醒一句，不亮灯。纳斯达克用同一把尺子，只作参考，不影响页面最上面那盏总灯。这些是已发生的偏离，不预测涨跌。</p>
-<p>上涨参与度：数的是标普500成分股里有多少比例站在自己的均线之上，页面写的 200 日均线是中长期、50 日均线是近一两个月。站上 200 日均线的股票不足50%为黄；不足30%时，还需近期垃圾债利差已为红，或金融压力NFCI达到或高于0，才升级红；站上 50 日均线的股票不足30%也为黄。宏观均线沿用数据源固定口径，不随个股均线设置变化。NFCI为周度：达到或高于0为黄，低于0为绿。没有可用数据时显示“无数据”，不当作安全信号。</p>
-<h5>数据有效性</h5>
-<p>综合判定按本轮目标交易日检查有效性：垃圾债利差、VIX、标普500最多落后7个自然日；上涨参与度最多5日；周度金融压力NFCI最多13日。未来日期、缺值或非有限数无效，缺失不当作绿。上涨参与度不足30%升级红还要求自身最多落后5日，且垃圾债利差最多落后5日并已为红，或NFCI最多落后13日且达到或高于0；垃圾债利差仅为黄不足以确认。</p>
-<h5>补充参考</h5>
-<p>WTI原油、10年美债收益率仅作参考，不计入五指标综合分或有效指标数。</p>
-<p>10年美债收益率：变化列上排是相对约30个自然日前的一个月变化（月 bp），下排是相对5个交易日前的一周变化（周 bp），两个数跨度不同、不必相等；评语只按一个月变化来判——上行至少{self._context.UST_MONTH_YELLOW} bp为参考黄（写“急升”），至少{self._context.UST_MONTH_WATCH}但不足{self._context.UST_MONTH_YELLOW} bp只提示、仍绿（写“偏快”），其余写“平稳”；缺历史则不判断。</p>
-</details>
-</section>'''
+        """页底集中收纳说明；正文真源在 page_assets.NOTES_BODY，首页与设置页共用一份。"""
+        return notes_body(self._context.S, self._context._rule_constants())
+
 
 
     def _position_symbols(self):
@@ -2352,14 +2434,14 @@ class PageRenderer:
 {self._context.RULES_CSS}</style>
 </head>
 <body>{current_rules}<div class="wrap">
-<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><div class="head-meta"><a class="ai-report-link" href="{AI_REPORT_URL}" target="_blank" rel="noopener" aria-label="打开每日 AI 报告">AI报告</a><span class="ai-report-date" data-ai-close></span><span class="ai-report-state" data-ai-state></span></div></div>
-<div class="sub">{html_lib.escape(sub_line)}</div>
+<div class="brandbar"><h1 class="brand" id="brandRun" role="button" tabindex="0" aria-label="运行行情自检">NIX-Matrix</h1><div class="head-meta"><span class="pick-list" id="pickList"></span><button type="button" class="make-report" id="btnMakeReport">出报告</button></div></div>
+<div class="sub"><span class="sub-text">{html_lib.escape(sub_line)}</span><span class="report-status" id="reportStatus" data-report="ok"><i class="rep-dot"></i><span id="reportStateText">报告已出</span></span></div>
 
 <div class="runbar">
-  <button class="primary" id="btnRunNow">运行</button>
   <button id="btnCheckStatus">状态</button>
   <button id="btnHardRefresh">刷新</button>
   <button type="button" class="cost-edit-btn" id="costEditBtn" aria-pressed="false" aria-label="就地编辑成本价与数量" disabled>编辑</button>
+  <a class="btnlink" id="reportPageLink" href="{AI_REPORT_URL}" target="_blank" rel="noopener">报告页</a>
   <span class="sync-stack" id="syncStack"><span class="runlight rulelight" id="ruleLight" data-phase="busy"><i class="dot"></i><span id="ruleLightTxt">正在核验</span></span></span>
   <script>{self._context.HARD_REFRESH_JS}</script>
 </div>
@@ -2402,6 +2484,6 @@ class PageRenderer:
 {run_js}
 <script>window.MM_SETTINGS={{"signal_single_open":{int(self._context.S.get("signal_single_open", 1))},"group_single_open":{int(self._context.S.get("group_single_open", 0))}}};</script>
 <script>{self._context.PAGE_INTERACTION_JS}</script>
-<script>{AI_RATING_JS}</script>
+<script>{MANUAL_REPORT_JS}</script>
 {cost_js}
 </div></body></html>""")

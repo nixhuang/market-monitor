@@ -3681,40 +3681,29 @@ def beijing_iso(value):
 
 
 def market_data_time(snapshot):
+    """2026-12-04 定稿：这行只回答「数据是几点的」。
+    收盘同年「美 12-02 收盘」／跨年「美 2025-12-31 收盘」；
+    盘中「12-03 23:00 盘中」／日线没跟上「12-03 23:00 盘中 · 12-01 日线」；
+    完全没取到「未取得行情」。不带秒、不写北京、不写「旧」「仍为」、
+    不写日期范围、不写「（几个旧日线）」计数（那些归状态灯那一行说）。
+    """
     dates = snapshot.get("actual_dates") or {}
     latest = dates.get("max") or dates.get("min")
     if not latest:
-        finished = beijing_iso(snapshot.get("finished_at_bj") or snapshot.get("finished_at"))
-        if snapshot.get("mode") == "manual_or_config" and finished and not plan_run("local", datetime.fromisoformat(finished))["closed_only"]:
-            # 2026-11-20：无数据的计数与名单只归状态灯那一处说，这行只回答「数据是几点的」
-            return f'{finished[:19].replace("T", " ")}（盘中，北京 · 未取得行情）'
         return "未取得行情"
-    earliest = dates.get("min") or latest
-    date_text = f"{earliest}～{latest}" if earliest != latest else latest
+
+    def shown(day):
+        return day[5:] if day[:4] == (TARGET_DATE or latest)[:4] else day
+
     finished = beijing_iso(snapshot.get("finished_at_bj") or snapshot.get("finished_at"))
     if snapshot.get("mode") == "manual_or_config" and finished:
-        when = datetime.fromisoformat(finished)
-        plan = plan_run("local", when)
+        plan = plan_run("local", datetime.fromisoformat(finished))
         if not plan["closed_only"]:
-            counts = snapshot.get("summary", {})
-            # 2026-11-20：「无数据 N 只」归状态灯（那里有名单），这行不再重复；
-            # 只在真有「较早日线」（数据没更新到今天）时写「较早日线 K 只」，不再写「当日价 N 只」
-            detail = ""
-            if "today_prices" in counts:
-                parts = []
-                if counts.get("prior_prices"):
-                    if counts.get("prior_prices"):
-                        parts.append(f"较早日线 {counts['prior_prices']} 只")
-                detail = (" · " + " / ".join(parts)) if parts else ""
-            if latest == plan["target"]:
-                return finished[:19].replace("T", " ") + "（盘中，北京）" + detail
-            return finished[:19].replace("T", " ") + f"（盘中，北京 · 仍为 {date_text} 日线）" + detail
-    # 2026-11-20 用户（方案A）：只写最新一个交易日（不带年份，跨年才带）+「较早日线 N 只」，
-    # 不再写「最早～最晚」两个日期，也不写「（美东交易日）」。
-    shown = latest[5:] if latest[:4] == (TARGET_DATE or latest)[:4] else latest
-    older = (snapshot.get("summary") or {}).get("prior_prices")
-    tail = f" · 较早日线 {older} 只" if earliest != latest and type(older) is int and older > 0 else ""
-    return f"美 {shown} 收盘{tail}"   # 2026-11-20：「美」字标明是美东交易日，与财报「美 11/18 盘后」同写法
+            clock = finished[:16].replace("T", " ")       # 只到分钟，不带秒
+            clock = shown(clock[:10]) + clock[10:]         # 同年 MM-DD，跨年才带年
+            tail = "" if latest == plan["target"] else " · " + shown(latest) + " 日线"
+            return clock + " 盘中" + tail
+    return "美 " + shown(latest) + " 收盘"                # 「美」＝美东交易日，与财报「美 11/18 盘后」同写法
 
 
 signal_counts = _snapshot_builder.signal_counts
@@ -3831,6 +3820,9 @@ signal_count_members = _snapshot_builder.signal_count_members
 
 
 earnings_week_members = _snapshot_builder.earnings_week_members
+
+
+ma_deviation_members = _snapshot_builder.ma_deviation_members
 
 
 _RETIRED_SNAPSHOT_KEYS = monitor_snapshot._RETIRED_SNAPSHOT_KEYS

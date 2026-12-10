@@ -33,16 +33,20 @@ m = re.search(r'<div class="runbar">(.*?)</div>\s*<div class="statusrow">(.*?)</
 check(bool(m), "runbar 与 statusrow 两排结构存在")
 if m:
     bar, row = m.group(1), m.group(2)
-    check('id="btnRunNow"' in bar and 'btnHardRefresh' in bar
-          and bar.index('btnRunNow') < bar.index('btnCheckStatus') < bar.index('btnHardRefresh'),
-          "第三排顺序：立即运行 → 查运行状态 → 强制刷新")
+    check('id="btnRunNow"' not in bar and 'id="brandRun"' in page
+          and 'btnHardRefresh' in bar
+          and bar.index('btnCheckStatus') < bar.index('btnHardRefresh')
+          < bar.index('costEditBtn') < bar.index('reportPageLink'),
+          "第三排顺序：状态 → 刷新 → 编辑 → 报告页（运行已集成进站名）")
     # 2026-11-02：「编辑」从仓位卡标题行搬到顶栏，紧跟「刷新」右边；脚本接管前必须是禁用的
     _edit_btn = re.search(r'<button[^>]*id="costEditBtn"[^>]*>', bar)
     check(bool(_edit_btn) and 'disabled' in _edit_btn.group(0)
           and bar.index('btnHardRefresh') < bar.index('costEditBtn')
           and 'cost-edit-btn' in _edit_btn.group(0),
           "「编辑」在顶栏「刷新」右边，保留原按钮类且绑定前禁用")
-    check('btnlink' not in bar, "「设置」已从顶栏搬走（顶栏只留四个按钮 + 编辑右侧状态两排）")
+    check(bar.count('btnlink') == 1 and 'id="reportPageLink"' in bar
+          and './edit.html' not in bar,
+          "顶栏只新增一个「报告页」链接，「设置」仍留在页底")
     check('id="runLight"' in row and 'id="runLightTxt"' in row, "第四排：状态灯 + 文案")
     check('runLight' not in bar, "灯已从第三排移走")
 # 2026-11-20：规则同步与仓位同步压成上下两排，紧跟「编辑」按钮右侧；抓取灯仍独占下一排

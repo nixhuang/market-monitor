@@ -1268,6 +1268,7 @@
     cancelPoll();
     options = {owner: 'nixhuang', repo: 'market-monitor', branch: 'main', timeoutMs: 15000, ...options, ...opts};
     initialized = true;
+    if (el('brandRun')) el('brandRun').onclick = () => { void startManual(); };
     if (el('btnRunNow')) el('btnRunNow').onclick = () => { void startManual(); };
     if (el('btnCheckStatus')) el('btnCheckStatus').onclick = () => manualCheck();
     render(); // 不等网络请求，先保留本页生成数据并折叠旧版摘要。
@@ -1285,7 +1286,7 @@
   function autoInit() {
     if (initialized || destroyed) return;
     const ids = ['runMsg', 'runSummary', 'runLight', 'runLightTxt',
-                 'ruleLight', 'ruleLightTxt', 'btnRunNow', 'btnCheckStatus', 'appliedState'];
+                 'ruleLight', 'ruleLightTxt', 'brandRun', 'btnRunNow', 'btnCheckStatus', 'appliedState'];
     if (ids.some(id => el(id))) init();
   }
   if (window.document.readyState === 'loading') window.document.addEventListener('DOMContentLoaded', autoInit);

@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 import monitor
 
 import page_assets
-from monitor_render import strip_css_comments, _amp_display_tone
+from monitor_render import strip_css_comments
 import rules_config
 
 
@@ -176,7 +176,9 @@ class RulesRegression(unittest.TestCase):
         source = (ROOT / 'edit.html').read_text(encoding='utf-8')
         # 综合细则注入时移除macro-help；规则说明区统一定 16px，不是首页 13px。
         self.assertRegex(source, r'body\{[^}]*font:15px/1\.55')
-        self.assertIn("if(mr) mr.className='card fold';", source)
+        # 2026-12-05：第三块说明构建期直接写成 details.card.fold，不再靠注入脚本拆壳。
+        self.assertIn('<details class="card fold" id="marketRiskRules">', source)
+        self.assertNotIn("if(mr) mr.className='card fold';", source)
         css = page_assets.RULES_CSS
         for selector in ('.card .rules-body', '.card .rules-body p', '.card .rules-body h4',
                          '.card .rules-body h5', '.card .rules-body .rule-table',
@@ -191,7 +193,7 @@ class RulesRegression(unittest.TestCase):
         self.assertIn('.card .rules-body .rule-table th.cat-col{line-height:12.1px}', css)
         for stable in ('width:calc(100% + 32px)', 'margin-left:-16px;margin-right:-16px',
                        'width:calc(100% + 40px)', 'margin-left:-20px;margin-right:-20px',
-                       'col.cat-col{width:18px}', 'col.col-cond{width:40%}', 'col.col-cond{width:auto}', '#rules-lamp-table col[span]{width:86px}', '#rules-lamp-table td.cell-gray-fold{white-space:nowrap}',
+                       'col.cat-col{width:18px}', 'col.col-cond{width:40%}', 'col.col-cond{width:auto}', '#rules-lamp-table col[span]{width:86px}',
                        '.rule-table td{padding:3px 4px}',
                        '#rules-lamp-table{font-size:14px;'):
             self.assertIn(stable, css)
@@ -393,11 +395,14 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('.card .rules-body .lamp-purple{color:var(--purple);font-weight:600}', css)
 
     def test_settings_page_hosts_the_three_rule_blocks_without_recomputing(self):
-        """三块说明搬进设置页：首页只留 inert 模板，设置页读取最近一次构建的同名模板。"""
+        """三块说明构建期写进设置页，打开即显示；首页只留 inert 模板，不再下载整个首页。"""
         source = (ROOT / "edit.html").read_text(encoding="utf-8")
         markup = source.split('<script src=', 1)[0]
         self.assertIn('<div id="rulesHost">', markup)
-        self.assertIn("fetch('./index.html',{cache:'no-store'})", source)
+        self.assertIn('<!-- MM_RULES_BEGIN', source)
+        self.assertIn('applyRuleValues()', source)
+        self.assertNotIn("fetch('./index.html'", source)
+        self.assertNotIn('正在读取最近一次构建的规则说明', source)
         # 只读取首页模板，不把规则正文复制一份，也不自己按设置重算阈值。
         for dead in ('RULES_SUMMARY', 'glossary_body(', 'rules_body(', 'lamp_table', '${'):
             self.assertNotIn(dead, source)
@@ -663,7 +668,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
 
     def test_price_rows_drop_ohlc_and_keep_only_five_items(self):
         """2026-11-13：开／高／低下架，五项重排成左块上排 现价+涨跌额$／下排 涨跌幅、
-        振／量上下两排靠右贴紫灯框左侧（上振下量）。"""
+        均／量上下两排靠右贴紫灯框左侧（上均下量）。"""
         d = dict(price=123.45, prev_close=120.0, chg=2.88, group='focus', level='gray',
                  signals=[], signal_marks=[('vol_ratio', 'yellow')],
                  day_open=120.5, day_high=124.0, day_low=119.8, day_amp=7.2, vol_ratio=2.1,
@@ -672,7 +677,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         left, sep, side = px.partition('<span class="px-side">')
         self.assertTrue(sep)
         self.assertEqual(px.count('class="px-row '), 2)          # 左块仍是两排
-        self.assertEqual(px.count('class="px-metric'), 3)        # 振、量 + 周涨跌幅
+        self.assertEqual(px.count('class="px-metric'), 3)        # 均、量 + 周涨跌幅
         for cls in ('px-price', 'px-chg ', 'px-amt '):
             self.assertIn('class="' + cls, left)                 # 三项都在左块
         # 2026-11-13 午：涨跌额与涨跌幅交换位置，上排跟现价同行、下排单独一行。
@@ -688,7 +693,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('class="px-metric px-week"', sub)         # 周涨跌幅在涨跌幅与量比之间
         self.assertIn('+3.2%', sub)
         self.assertNotIn('class="px-amt', sub)
-        for cls in ('px-amp', 'px-vol'):
+        for cls in ('px-ma', 'px-vol'):
             self.assertIn(cls, side)                             # 侧列两项
         for label in ('开', '高', '低'):
             self.assertNotIn('>' + label + '</span>', px)
@@ -696,9 +701,10 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
             self.assertNotIn(dead, px)
             self.assertNotIn(dead, page_assets.PAGE_CSS)        # 灰字规则一并删除，不留死选择器
         self.assertIn('+2.88%', px)
-        self.assertIn('7.2%', px)
+        self.assertNotIn('7.2%', px)       # 振幅留在数据层，价格区换成「均」
+        self.assertIn('>均</span>', px)
         self.assertIn('2.1×', px)
-        self.assertIn('px-v amp-yellow', px)                    # 振幅与量比染色不受影响
+        self.assertNotIn('px-v amp-', px)                       # 振幅着色已随「振」格一起撤掉
         self.assertIn('px-v vol-yellow', px)
 
     def test_week_change_gap_and_number_tone_2026_11_17(self):
@@ -853,43 +859,33 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertTrue(monitor.earnings_within_list(ev('2026-10-22'), today))
         self.assertFalse(monitor.earnings_within_list(ev('2026-10-23'), today))
 
-    def test_amplitude_display_tone_colors_number_without_reporting_lamp(self):
-        """振幅显示值 >6% 黄、>10% 红；只染数字，不报灯、不进统计（2026-11-12）。"""
+    def test_price_ma_deviation_metric_shows_for_every_stock_and_underlines_when_hit(self):
+        """2026-12-08 用户：价格区「振」换成「均 ±x.x%」，每只都显示；
+        达到该股自适应门槛的数字加红色下划线；不报灯、不写描述、不进统计三格。"""
         css = page_assets.PAGE_CSS
-        self.assertIn('.px-v.amp-yellow{color:var(--lamp-yellow)}', css)
-        self.assertIn('.px-v.amp-red{color:var(--lamp-red)}', css)
-        cases = (
-            (6.0, '6.0%', ''),
-            (6.04, '6.0%', ''),            # 按显示值判色，避免出现「6.0% 却是黄字」
-            (6.1, '6.1%', 'amp-yellow'),
-            (10.0, '10.0%', 'amp-yellow'),
-            (10.1, '10.1%', 'amp-red'),
-            (18.6, '18.6%', 'amp-red'),
-            (0, '0.0%', ''),
-            (None, '—', ''),
-        )
-        for amp, text, expected in cases:
-            with self.subTest(amp=amp):
+        self.assertIn('.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--lamp-red);', css)
+        self.assertNotIn('.px-v.amp-yellow', css)
+        self.assertNotIn('.px-v.amp-red', css)
+        cases = (('+12.5%', True, True), ('-25.0%', True, True),
+                 ('+3.1%', False, False), ('', False, False))
+        for dev, hit, underline in cases:
+            with self.subTest(dev=dev, hit=hit):
                 d = dict(price=100.0, chg=1.0, group='focus', level='gray',
-                         signals=[], signal_marks=[], day_amp=amp)
+                         signals=[], signal_marks=[], day_amp=7.2,
+                         ma_dev_pct=dev, ma_dev_hit=hit)
                 px = monitor._price_rows_html(d, {'mode': 'closed'})
-                cell = re.search(r'<span class="px-metric px-amp">.*?</span></span>', px, re.S)
+                cell = re.search(r'<span class="px-metric px-ma">.*?</span></span>', px, re.S)
                 self.assertIsNotNone(cell)
-                self.assertIn('>' + text + '</span>', cell.group(0))
-                if expected:
-                    self.assertIn('px-v ' + expected, px)
-                else:
-                    self.assertNotIn('px-v amp-', px)
+                self.assertIn('>均</span>', cell.group(0))
+                self.assertIn('>' + (dev or '—') + '</span>', cell.group(0))
+                self.assertEqual('ma-dev-hit' in cell.group(0), underline)
+                self.assertNotIn('px-amp', px)
+                self.assertNotIn('7.2%', px)          # 振幅仍留在数据层，但不再显示
                 self.assertNotIn('px-v vol-', px)
-                # 纯显示：描述、灯级、信号标记、统计类别、设置项一概不动
-                self.assertNotIn('振幅', monitor._signals_html(d))
+                self.assertNotIn('偏离', monitor._signals_html(d))
                 self.assertEqual(d['level'], 'gray')
                 self.assertEqual(d['signal_marks'], [])
-                self.assertNotIn(('amp', '振幅'), monitor.SIGNAL_KINDS)
-                self.assertNotIn('amp_yellow', monitor.DEFAULT_SETTINGS)
-                self.assertNotIn('amp_red', monitor.DEFAULT_SETTINGS)
-        self.assertEqual(_amp_display_tone(10.04), 'yellow')
-        self.assertEqual(_amp_display_tone('7.2'), '')
+        self.assertNotIn(('amp', '振幅'), monitor.SIGNAL_KINDS)
 
     def test_header_relayout_2026_11_20(self):
         """抬头重排：站名 32px 锁 39px 行盒；定投贴站名；规则/仓位同步上下两排紧贴编辑按钮。"""
@@ -1459,7 +1455,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('border:0;border-bottom:1px solid var(--rules-cell-border)', cell)
         mobile = css[css.index('@media(max-width:600px){.card .rules-body'):]
         self.assertIn('#rules-lamp-table col[span]{width:86px}', mobile)   # 5个15px字 + 内边距
-        self.assertIn('#rules-lamp-table td.cell-gray-fold{white-space:nowrap}', mobile)
+        self.assertNotIn('cell-gray-fold', mobile)
 
     def test_settings_mobile_text_never_below_monitor_toggle_and_tools_share_row(self):
         source = (ROOT / 'edit.html').read_text(encoding='utf-8')
@@ -1552,7 +1548,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         page = self.render()
         brandbar = re.search(r'<div class="brandbar">(.*?)</div>', page, re.S)[1]
         # 2026-11-24 用户：站名改「NIX-Matrix」；FIND 搬到房地产（唯一单标题那行）右侧空位，顶部不再有它，页面里只有一份
-        self.assertIn('<h1 class="brand">NIX-Matrix</h1>', brandbar)
+        self.assertIn('<h1 class="brand" id="brandRun" role="button"', brandbar)
         self.assertNotIn('stat-find', brandbar)
         self.assertEqual(page.count('id="statFindInput"'), 1)
         slot = re.search(r'<div class="find-slot">(.*?)</div>', page, re.S)[1]
@@ -1581,8 +1577,8 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         self.assertIn('target.closest(".stat-find")', js)      # 点 FIND 不触发统计卡「点标题归一化」
         css = page_assets.PAGE_CSS
         self.assertIn('.stat-find{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}', css)
-        self.assertIn('.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap}', css)   # 2026-11-20：32px 锁 39px 行盒，FIND 不下移
-        self.assertIn('.brandbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:15px 0 4px}', css)   # 2026-12-02：站名靠左、右侧 AI 报告信息靠右，底边仍与站名基线对齐
+        self.assertIn('.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap;', css)   # 2026-11-20：32px 锁 39px 行盒；12-04 起后面接运行入口的下划线规则
+        self.assertIn('.brandbar{display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin:15px 0 4px}', css)   # 2026-12-04：第一排放 站名＋三码＋出报告，间距收到 4px
         self.assertIn('input.value = "";', js)                 # 点 FIND 后清空输入框
         self.assertIn('background:#1e232d;border:1px solid var(--line)', css)
         self.assertRegex(css, r'\.stat-find input\{[^}]*font-size:16px')   # 16px：iOS 聚焦不自动放大页面
@@ -1900,8 +1896,8 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                     table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', source, re.S)[0]
                     for condition, expected in (
                             ('布林上轨▲ + RSI 1条 ↓超卖（反）', [(' class="cell-gray"', '白灯'), ('', '仅文字'), ('', '无提示')]),
-                            ('RSI 2条 ↑超买', [(' class="cell-gray"', '白灯'), ('', '仅文字'), ('', '无提示')]),
-                            ('RSI 1条 ↓超卖', [(' colspan="3"', '仅文字')]),
+                            ('RSI 2条 ↑超买', [(' class="cell-yellow"', '黄灯'), ('', '仅文字'), ('', '无提示')]),
+                            ('RSI 1条 ↓超卖', [(' class="cell-gray"', '白灯'), (' colspan="2"', '仅文字')]),
                             ('涨跌幅 · 自适应', [(' colspan="3"', '红灯／黄灯')])):
                         with self.subTest(source=label, condition=condition, settings=settings):
                             rows = [row for row in re.findall(r'<tr\b[^>]*>.*?</tr>', table, re.S)
@@ -1955,6 +1951,10 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                             expected += (['RSI 1条 ↓超卖（≤30）'] if low == 1 else [])
                         elif side is None:
                             expected += ['RSI 1条 ↓超卖（≤30）']
+                            # 2026-12-05：持仓单条超买改白灯，混合 (1,1) 也要写出超买文字，
+                            # 否则旧快照只剩一条超卖文字，会被重判成 (0,1) 白灯。
+                            if group == 'position' and high == 1 and low <= 1:
+                                expected += ['RSI 1条 ↑超买（≥70）']
                         self.assertEqual(alerts.signals, expected)
                         self.assertEqual((alerts.level, alerts.marks), ('green', []))
                         if side:
@@ -1987,7 +1987,10 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                     self.assertEqual(monitor.text_only_members([row])[0]['kind'], 'rsi')
 
     def test_focus_upper_two_rsi_is_gray_visible_and_preserves_other_lamps(self):
-        for high, low in ((2, 0), (2, 1), (0, 2), (1, 2)):
+        # 2026-12-05：重点「上轨 + RSI 2条 ↑超买」白灯改仅文字，不再属于「灰灯可见」样本。
+        self.assertEqual(monitor.classify_technical_facts('focus', 2, 0, '上轨'),
+                         dict(kind=None, level='green', foldable=True))
+        for high, low in ((2, 1), (0, 2), (1, 2)):
             self.assertEqual(monitor.classify_technical_facts('focus', high, low, '上轨'),
                              dict(kind='boll_rsi', level='gray', foldable=False))
             self.assertEqual(monitor.classify_technical_facts('position', high, low, '上轨'),
@@ -2022,7 +2025,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         cells = re.findall(r'<td\b([^>]*)>(.*?)</td>', rows[0], re.S)
         self.assertEqual([(attrs, plain_text(text)) for attrs, text in cells[1:]],
                          [(' class="cell-yellow"', '黄灯'), (' class="cell-yellow"', '黄灯'),
-                          (' class="cell-gray-fold"', '白灯（折）')])
+                          (' class="cell-gray"', '白灯')])
         self.assertIn('.signal-item[data-signal-level="yellow"]{color:var(--lamp-yellow)}', page_assets.PAGE_CSS)
         for index, group in enumerate(('position', 'focus'), 1):
             facts = monitor.classify_technical_facts(group, 0, 3, '上轨')
@@ -2163,13 +2166,15 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 glossary = plain_text(page_assets.glossary_body(monitor.S, monitor._rule_constants()))
                 self.assertIn("均线（当日到过±1%带或收盘穿越）", rules_text)
                 self.assertRegex(rules_text, r"均线（当日到过±1%带或收盘穿越）\s*黄灯")
-                self.assertRegex(rules_text, r"均线偏离（当天刚跨过自适应门槛，上下合一）\s*红灯")
+                self.assertRegex(rules_text, r"均线偏离\s*不报灯 · 价格区「均」加红下划线 · 进统计清单")
                 self.assertIn("均线固定 200 交易日，不在设置页调整", glossary)
                 self.assertNotIn("均线已关闭", rules_text)
                 self.assertNotIn("当前0日", rules_text)
                 self.assertIn('均线 · 固定 200 日', glossary)
                 self.assertIn('黄灯按这八种写', glossary)
-                self.assertIn('红灯两种', glossary)
+                self.assertIn('偏离不报灯', glossary)
+                self.assertNotIn('红灯两种', glossary)
+                self.assertNotIn('红灯优先，同一只当天不再叠黄灯', glossary)
                 self.assertNotRegex(glossary, r"(?:短|长)均线（(?:启用|关闭)）")
                 self.assertNotRegex(rules_text + glossary, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
                 x = monitor._analysis_context("OFFLINE", {},
@@ -2270,7 +2275,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         self.assertIn("关闭自适应或波动无效时固定0.75%", plain_text(body))
         self.assertIn("历史日波动×0（当前0%设置）", plain_text(body))
         rules = plain_text(page_assets.rules_body(monitor.S, monitor._rule_constants()))
-        self.assertIn("布林上轨▲ + RSI 2条 ↑超买黄灯白灯仅文字", rules)
+        self.assertIn("布林上轨▲ + RSI 2条 ↑超买黄灯仅文字仅文字", rules)
         self.assertIn("布林上轨▲ + RSI 2条 ↓超卖（反）黄灯白灯仅文字", rules)
         self.assertIn("布林下轨▼ + RSI 3条 ↓超卖红灯", rules)
 
@@ -2295,7 +2300,10 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         self.assertIn("北京时间", page_assets.rules_body(got, monitor._rule_constants()))
         source = (ROOT / "edit.html").read_text(encoding="utf-8")
         self.assertNotIn('set_fund_', source)
-        self.assertNotIn('基本面', source)
+        # 三块说明是构建期写入的正文，里面「不抓财报内容或基本面」是保留文案；
+        # 退役守门只看 UI/schema 部分。
+        ui_source = re.sub(r'<!-- MM_RULES_BEGIN.*?<!-- MM_RULES_END -->', '', source, flags=re.S)
+        self.assertNotIn('基本面', ui_source)
         self.assertFalse(any(key.startswith("fund_") for key in
             json.loads((ROOT / "settings.json").read_text(encoding="utf-8"))))
 
@@ -2431,9 +2439,12 @@ assert.equal(scrolledBy,-650);     // 短持仓收起后下方内容同样原地
         for tag, attrs in elements.tags:
             if tag == 'a':
                 self.assertNotRegex(attrs.get('href', ''), r'(?i)(?:[?&]rules=|#(?:signalRules|rule[-\w]*))')
-        # 设置页挂载规则说明（id 由模板配对给出），但不提供任何指向规则的站内跳转或入口。
-        self.assertIn("['rulesTpl','signalRules'],['glossaryTpl','glossaryRules']", source)
-        self.assertIn("doc.getElementById('notesTpl')", source)
+        # 2026-12-05：三块说明构建期写入，不提供任何指向规则的站内跳转或入口。
+        for ident in ('id="signalRules"', 'id="glossaryRules"', 'id="marketRiskRules"',
+                      '<!-- MM_RULES_BEGIN', 'applyRuleValues()'):
+            self.assertIn(ident, source)
+        self.assertNotIn("['rulesTpl','signalRules']", source)
+        self.assertNotIn("doc.getElementById('notesTpl')", source)
         self.assertNotRegex(source, r'#signalRules\b|#glossaryRules\b|#pageNotes\b')
         self.assertNotRegex(script, r"\.get\(['\"]rules['\"]\)")
         self.assertNotRegex(script, r'location\.(?:replace|assign)\s*\(')
@@ -2450,7 +2461,7 @@ assert.equal(scrolledBy,-650);     // 短持仓收起后下方内容同样原地
             self.assertNotIn(phrase, generated)
         # 规则样式生成块里的 #rules-lamp-table 等是 CSS 选择器，不是站内跳转锚点。
         without_css = re.sub(r'/\* MM_RULECSS_BEGIN[^\n]*\*/.*?/\* MM_RULECSS_END \*/', '', generated, flags=re.S)
-        self.assertNotRegex(without_css, r'(?i)(?:[?&]rules=|#rule[-\w]*|#signalRules\b|#glossaryRules\b)')
+        self.assertNotRegex(without_css, r'(?i)(?:[?&]rules=|#rule(?!sHost\b)[-\w]*|#signalRules\b|#glossaryRules\b)')
         self.assertNotRegex(generated, r'<details\b[^>]*\sopen(?:\s|=|>)')
         # 生成器与保存前校验仍保留全部参数，不因删除展示说明缩减规则。
         self.assertEqual(json.loads(re.search(r'const SET_SCHEMA=(.*?);\n', generated)[1]),
@@ -2663,7 +2674,7 @@ process.stdout.write(JSON.stringify(result));
         self.assertEqual(result.returncode, 0, result.stderr)
         got = json.loads(result.stdout)
         self.assertNotIn('id="effectiveRuleText"', (ROOT / "edit.html").read_text(encoding="utf-8"))
-        self.assertIn('布林上轨▲ + RSI 3条 ↑超买红灯红灯白灯',
+        self.assertIn('布林上轨▲ + RSI 3条 ↑超买红灯白灯白灯',
                       plain_text(page_assets.rules_body(settings[0], monitor._rule_constants())))
         self.assertEqual(got["errors"], [""] * len(settings))
         self.assertTrue(got['retiredBindings'])

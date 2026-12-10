@@ -63,16 +63,20 @@ class TestRSI(unittest.TestCase):
         self.assertEqual(monitor._rule_engine._rsi_low_boundary(3), '≤35')
 
     def test_standalone_rsi_boundaries_and_lights(self):
-        """单超卖仅文字、单超买无提醒、两条按组判、三超卖红、三超买持仓黄。"""
-        cases = [([50, 50, 50], 0), ([70, 69.999, 50], 0), ([36, 36.001, 50], 0), ([31, 50, 50], 0), ([30, 50, 50], 1),
+        """单条 RSI 持仓白灯、两条超买持仓黄、两条超卖黄、三超卖红、三超买持仓黄。"""
+        # 2026-12-05：持仓「RSI 1条 ↑超买」仅文字改白灯；「RSI 2条 ↑超买」白灯改黄灯；
+        # 混合 (1,1) 要写两条文字，否则旧快照会被重判成单条超卖白灯。
+        cases = [([50, 50, 50], 0), ([70, 69.999, 50], 1), ([36, 36.001, 50], 0), ([31, 50, 50], 0), ([30, 50, 50], 1),
                  ([70, 70, 50], 1), ([80, 70, 50], 1), ([33, 33, 50], 1),
-                 ([70, 70, 70], 1), ([35, 35, 35], 1), ([80, 20, 50], 1),
-                 ([None, 70, 70], 1), ([None, 34, 34], 0), ([None, 33, 33], 1), ([None, None, 80], 0),
-                 ([float('nan'), 50, 80], 0)]
+                 ([70, 70, 70], 1), ([35, 35, 35], 1), ([80, 20, 50], 2),
+                 ([None, 70, 70], 1), ([None, 34, 34], 0), ([None, 33, 33], 1), ([None, None, 80], 1),
+                 ([float('nan'), 50, 80], 1)]
         for values, expected_texts in cases:
             with self.subTest(values=values):
                 level, signals, detail = self.analyze(values)   # 默认 bands 不触轨
-                expected = 'red' if values == [35, 35, 35] else 'yellow' if values == [70, 70, 70] else 'green'
+                expected = ('red' if values == [35, 35, 35] else 'yellow'
+                            if values in ([70, 70, 70], [33, 33, 50], [None, 33, 33],
+                                          [70, 70, 50], [80, 70, 50], [None, 70, 70]) else 'green')
                 self.assertEqual(level, expected)
                 self.assertEqual(detail['signal_marks'], [('rsi', expected)] if expected != 'green' else [])
                 texts = [s for s in signals if s.startswith('RSI')]
@@ -92,13 +96,19 @@ class TestRSI(unittest.TestCase):
                         level, signals, detail = self.analyze(values, group=group)
                         self.assertEqual((level, detail['foldable'], detail['signal_marks']), ('green', True, []))
                         self.assertEqual(signals, ['RSI 1条 ↓超卖（≤28）'])
-                        self.assertEqual(monitor.text_only_members([detail]), [])
+                        # 2026-12-05：持仓单条超卖由「仅文字」改白灯，会进灰名单。
+                        self.assertEqual([m['kind'] for m in monitor.text_only_members([detail])],
+                                         ['rsi'] if group == 'position' else [])
                         self.assertEqual(monitor._signal_description_groups(detail),
-                                         [{'kind': 'rsi', 'level': None, 'texts': signals}])
+                                         [{'kind': 'rsi',
+                                           'level': 'gray' if group == 'position' else None,
+                                           'texts': signals}])
                         values[index] = 28.001
                         self.assertEqual(self.analyze(values, group=group)[1], [])
                         values[index] = 82
-                        self.assertEqual(self.analyze(values, group=group)[1], [])
+                        # 2026-12-03：持仓单条超买由无提示改仅文字；重点／其他分组仍无提示。
+                        self.assertEqual(self.analyze(values, group=group)[1],
+                                         ['RSI 1条 ↑超买（≥82）'] if group == 'position' else [])
 
     def test_focus_two_overbought_with_invalid_or_opposite_period_stays_unlit(self):
         for third in (50, 28, None, float('nan'), float('inf'), -float('inf')):
@@ -127,7 +137,7 @@ class TestRSI(unittest.TestCase):
 
     def test_combined_two_yellow_three_red_on_lower_band(self):
         """下轨：同侧 2 条黄、3 条红；RSI 不够 2 条则只有文字。"""
-        cases = [([50, 50, 50], 'green', None),
+        cases = [([50, 50, 50], 'yellow', None),
                  ([20, 30, 50], 'yellow', '下轨（超卖）'),
                  ([10, 20, 34], 'red', '下轨（超卖）'),
                  ([70, 70, 50], 'yellow', '下轨（RSI超买，方向不一致）'),
@@ -142,19 +152,21 @@ class TestRSI(unittest.TestCase):
                     self.assertIn(('boll_rsi', expected), detail['signal_marks'])
                     self.assertIn(f'布林 + RSI → {"红" if expected == "red" else "黄"}', signals)
                 else:
-                    self.assertFalse(detail['signal_marks'])
+                    # 2026-12-05：持仓「布林下轨▼ + RSI 0条」白灯改黄灯。
+                    self.assertEqual(detail['signal_marks'], [('boll', 'yellow')])
                 self.assertTrue(any('布林下轨' in s for s in signals))
 
     def test_combined_two_yellow_three_red_on_upper_band(self):
         """上轨：同侧 2 条黄、3 条红（持仓组，hold 缺省按短持仓）。"""
-        cases = [([50, 50, 50], 'green'), ([80, 80, 50], 'yellow'),
+        cases = [([50, 50, 50], 'yellow'), ([80, 80, 50], 'yellow'),
                  ([80, 80, 75], 'red'), ([20, 20, 50], 'yellow')]
         for values, expected in cases:
             with self.subTest(values=values):
                 level, signals, detail = self.analyze(values, bands=(100, 101, 90))
                 self.assertEqual(level, expected)
                 if expected != 'green':
-                    self.assertIn(('boll_rsi', expected), detail['signal_marks'])
+                    kind = 'boll' if values == [50, 50, 50] else 'boll_rsi'
+                    self.assertIn((kind, expected), detail['signal_marks'])
         # 3 条同侧才算红，2 条只是黄
         _, _, two = self.analyze([80, 80, 50], bands=(100, 101, 90))
         _, _, three = self.analyze([80, 80, 75], bands=(100, 101, 90))
@@ -194,31 +206,37 @@ class TestRSI(unittest.TestCase):
                 level, signals, detail = self.analyze([80, 80, 50], bands=(100, 101, 90), group=group)
                 self.assertEqual(level, 'yellow' if group == 'position' else 'green')
                 self.assertEqual(('boll_rsi', 'yellow') in detail['signal_marks'], group == 'position')
-                self.assertEqual(detail['foldable'], group != 'focus')
+                # 2026-12-05：重点上轨 2 条超买改「仅文字」，与持仓一样可折叠。
+                self.assertTrue(detail['foldable'])
                 if group == 'focus':
-                    self.assertEqual(monitor.text_only_members([detail])[0]['kind'], 'boll_rsi')
+                    self.assertEqual(monitor.text_only_members([detail]), [])
                 # 状态文字任何分组都要显示
                 self.assertTrue(any('布林上轨' in s for s in signals), signals)
                 # 上轨 + 3 条超买：其他分组照样只展示，不参与灯级
                 level, signals, detail = self.analyze([80, 80, 75], bands=(100, 101, 90), group=group)
-                self.assertEqual(level, 'red' if active else 'green')
+                # 2026-12-05：重点「上轨 + RSI 3条 ↑超买」红灯改白灯，持仓仍红。
+                self.assertEqual(level, 'red' if group == 'position' else 'green')
                 # 下轨方向所有分组一致
                 level, _, detail = self.analyze([20, 30, 50], bands=(100, 110, 99), group=group)
                 self.assertEqual(level, 'yellow')
                 self.assertIn(('boll_rsi', 'yellow'), detail['signal_marks'])
 
     def test_bollinger_text_never_carries_a_light(self):
-        """布林单独命中只展示文字：不进 marks、不进计数、不改灯级。"""
+        """布林单独命中：2026-12-05 持仓组 0 条 RSI 改黄灯；其它分组仍只展示文字。"""
         for bands in ((100, 101.5, 90), (100, 101, 90), (100, 110, 98.6), (100, 110, 99)):
             with self.subTest(bands=bands):
                 level, signals, detail = self.analyze([50, 50, 50], bands=bands)
-                self.assertEqual(level, 'green')
-                self.assertFalse(detail['signal_marks'])
+                self.assertEqual(level, 'yellow')
+                self.assertEqual(detail['signal_marks'], [('boll', 'yellow')])
                 self.assertTrue(any('布林' in s for s in signals), signals)
                 counts = monitor.signal_counts([detail])
-                self.assertEqual(counts['boll'], {'label': '布林', 'red': 0, 'yellow': 0, 'purple': 0})
+                self.assertEqual(counts['boll'], {'label': '布林', 'red': 0, 'yellow': 1, 'purple': 0})
                 self.assertEqual(counts['rsi']['yellow'], 0)
                 self.assertEqual(counts['boll_rsi']['red'], 0)
+                # 非持仓组仍只有文字，不进 marks、不改灯级。
+                level, signals, detail = self.analyze([50, 50, 50], bands=bands, group='technology')
+                self.assertEqual(level, 'green')
+                self.assertFalse(detail['signal_marks'])
 
     # ---------------------------------------------------------------- 持仓规则不分长短
 
@@ -243,8 +261,9 @@ class TestRSI(unittest.TestCase):
         level, _, detail = self.analyze([80, 80, 50], cfg={'hold': 'long'}, bands=(100, 101, 90),
                                         group='focus')
         self.assertEqual(level, 'green')
-        self.assertFalse(detail['foldable'])
-        self.assertEqual(monitor.text_only_members([detail])[0]['kind'], 'boll_rsi')
+        # 2026-12-05：重点「布林上轨▲ + RSI 2条 ↑超买」白灯改仅文字，不折叠、不进灰名单。
+        self.assertTrue(detail['foldable'])
+        self.assertEqual(monitor.text_only_members([detail]), [])
 
     # ---------------------------------------------------------------- 回归护栏
 
@@ -257,26 +276,31 @@ class TestRSI(unittest.TestCase):
         self.assertEqual(level, 'yellow')
         self.assertTrue(any('布林上轨' in s for s in signals), signals)
         # 算不出波动 → 回退固定 0.5%，1.0% 不算贴近
-        level, _, _ = self.analyze([80, 80, 50], bands=bands, sigma=None)
-        self.assertEqual(level, 'green')
+        # 2026-12-05：持仓「RSI 2条 ↑超买」已改黄灯，改看布林文字来区分算不算贴近。
+        level, signals, _ = self.analyze([80, 80, 50], bands=bands, sigma=None)
+        self.assertEqual(level, 'yellow')
+        self.assertFalse(any('布林' in s for s in signals), signals)
 
     def test_lower_band_exact_touch_is_not_labeled_as_breakthrough(self):
         level, signals, detail = self.analyze([50, 50, 50], bands=(100, 110, 99))
-        self.assertEqual(level, 'green')
+        # 2026-12-05：持仓「布林下轨▼ + RSI 0条」白灯改黄灯。
+        self.assertEqual(level, 'yellow')
         self.assertTrue(any(s.startswith('触及布林下轨▼') for s in signals), signals)
         self.assertIn('signal-yellow', monitor._signal_text_html(next(s for s in signals if '布林' in s)))
 
     def test_consecutive_bollinger_hits_do_not_turn_red(self):
         streak = {'up': {'days': 6, 'cross': 2}, 'dn': {'days': 0, 'cross': 0}}
         level, signals, _ = self.analyze([50, 50, 50], bands=(100, 101, 90), streak=streak)
-        self.assertEqual(level, 'green')
+        # 2026-12-05：持仓「布林上轨▲ + RSI 0条」白灯改黄灯，但不会升级成红。
+        self.assertEqual(level, 'yellow')
         self.assertTrue(any('连续第6日' in s for s in signals))
-        self.assertFalse(any('布林 + RSI' in s for s in signals))
+        self.assertFalse(any('布林 + RSI → 红' in s for s in signals))
 
     def test_other_yellow_is_not_a_boll_signal(self):
         data = neutral_data()
         data['prev_close'] = data['price'] / (1 + (monitor.S['chg_yellow'] + 0.5) / 100)
-        level, signals, _ = self.analyze([50, 50, 50], bands=(100, 101, 90), data=data)
+        level, signals, _ = self.analyze([50, 50, 50], bands=(100, 101, 90), data=data,
+                                        group='technology')
         self.assertEqual(level, 'yellow')
         self.assertTrue(any(s.startswith('波动') for s in signals))
         self.assertFalse(any('布林 + RSI' in s for s in signals))
@@ -285,7 +309,8 @@ class TestRSI(unittest.TestCase):
         for cfg, prev in [({}, 100 / (1 + (monitor.S['chg_red'] + 0.5) / 100)), ({'trigger': 100}, 100)]:
             data = neutral_data()
             data['prev_close'] = prev
-            level, signals, detail = self.analyze([50, 50, 50], cfg=cfg, data=data, bands=(100, 101, 90))
+            level, signals, detail = self.analyze([50, 50, 50], cfg=cfg, data=data,
+                                                  bands=(100, 101, 90), group='technology')
             # 真实涨跌幅红灯仍独立；加仓价已退役为常驻描述，不再制造红灯。
             self.assertEqual(level, 'green' if cfg.get('trigger') else 'red')
             self.assertNotIn(('add_price', 'red'), detail['signal_marks'])
@@ -298,7 +323,9 @@ class TestRSI(unittest.TestCase):
         self.assertEqual(level, 'red')
         self.assertTrue(any(s.startswith('RSI') for s in signals))
         self.assertTrue(any(s.startswith('异动') for s in signals))
-        self.assertEqual([m for m in detail['signal_marks'] if m[0] in ('rsi', 'boll')], [])
+        # 2026-12-05：持仓「RSI 2条 ↑超买」白灯改黄灯，涨跌幅红灯仍不降级。
+        self.assertEqual([m for m in detail['signal_marks'] if m[0] in ('rsi', 'boll')],
+                         [('rsi', 'yellow')])
 
     def test_algorithm_periods_and_flat(self):
         for period in (6, 12, 24):

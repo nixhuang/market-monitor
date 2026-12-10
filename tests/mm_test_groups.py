@@ -1842,7 +1842,7 @@ class TestGroups(unittest.TestCase):
         self.assertLess(page.index('id="btnReturnBoard"'), page.index('id="pageNotes"'))
         # 自动计划从头部第二排挪到页底返回看板下方；头部只留数据时间。
         self.assertIn('<div class="autoplan">自动计划：美东周一至五 20:30（北京 ', page)
-        sub = re.search(r'<div class="sub">([^<]*)</div>', page)[1]
+        sub = re.search(r'<div class="sub">.*?<span class="sub-text">(.*?)</span>', page, re.S)[1]
         self.assertIn('数据时间', sub)
         self.assertNotIn('自动计划', sub)
         self.assertLess(page.index('id="btnReturnBoard"'), page.index('class="autoplan"'))
@@ -2051,7 +2051,7 @@ class TestGroups(unittest.TestCase):
                      '2026-10-08T04:00:00+08:00', '2026-10-10T23:00:00+08:00']:
             self.assertEqual(monitor.market_data_time(snap(when)), '美 10-07 收盘')
         live = snap('2026-10-08T21:30:00+08:00', '2026-10-08')
-        self.assertIn('2026-10-08 21:30:00（盘中，北京）', monitor.market_data_time(live))
+        self.assertEqual(monitor.market_data_time(live), '10-08 21:30 盘中')  # 12-04：不带秒、不写北京
         self.assertNotIn('盘中快照', monitor.market_data_time(snap('2026-10-08T21:30:00+08:00')))
         self.assertNotIn('盘中快照', monitor.market_data_time(snap('2026-10-08T21:30:00+08:00', '2026-10-08', 'closed')))
         holiday = monitor.plan_run('workflow_dispatch', monitor.datetime.fromisoformat('2026-12-25T15:00:00-05:00'))
@@ -2320,17 +2320,17 @@ class TestGroups(unittest.TestCase):
             snap['finished_at_bj'] = '2026-10-08T22:35:12+08:00'
             page = monitor.render({}, rows, 3, snapshot=snap)
         self.assertEqual([snap['summary'][k] for k in ('today_prices','prior_prices','missing_prices')], [1,1,1])
-        # 2026-11-20：「无数据 N 只」归状态灯（有名单），数据时间行只留「较早日线」这类数据时间相关的计数
-        self.assertIn('2026-10-08 22:35:12（盘中，北京） · 较早日线 1 只</',page)   # 只写较早日线，不写当日价，也不写无数据
+        # 12-04 定稿：盘中只写时点；旧日线计数归状态灯，这行不再写「较早日线 N 只」。
+        self.assertIn('数据时间 10-08 22:35 盘中</', page)
         self.assertNotIn('当日价', page.split('id="runLight"', 1)[0])
-        self.assertNotIn('较早日线 1 只 / 无数据', page)
+        self.assertNotIn('较早日线', page.split('id="runLight"', 1)[0])
         only_missing = dict(snap, summary=dict(snap['summary'], prior_prices=0))
-        self.assertEqual(monitor.market_data_time(only_missing), '2026-10-08 22:35:12（盘中，北京）')   # 只有无数据时不再挂计数
+        self.assertEqual(monitor.market_data_time(only_missing), '10-08 22:35 盘中')   # 只有无数据时不再挂计数
         self.assertIn('日线 2026-10-07 收盘', page)
         self.assertIn('class="tag quote-note">无数据</span>', page)
         self.assertNotIn('日线 2026-10-08 收盘', page)
         none = dict(snap, actual_dates={'min':'','max':''}, summary={'missing_prices':3})
-        self.assertEqual('2026-10-08 22:35:12（盘中，北京 · 未取得行情）', monitor.market_data_time(none))
+        self.assertEqual('未取得行情', monitor.market_data_time(none))
 
     def test_render_is_side_effect_free_and_layout(self):
         rows = [dict(symbol=s, note=s, price=100, chg=chg, signals=[], level=lv,
@@ -4782,8 +4782,10 @@ class TestBollRsiRules(unittest.TestCase):
                             ([float('inf'), 28, 28], False)):
             with self.subTest(values=values):
                 row = self.analyze(values)
-                self.assertEqual(row['level'], 'red' if red else 'green')
-                self.assertEqual(('rsi', 'red') in row['signal_marks'], red)
+                # 2026-12-03：2 条超卖由白灯改黄灯；3 条仍是红灯，无效值仍不参与。
+                expected = 'red' if red else 'yellow'
+                self.assertEqual(row['level'], expected)
+                self.assertEqual(row['signal_marks'], [('rsi', expected)])
 
     def test_boll_matrix_and_only_designated_text_combinations_stay_visible(self):
         for group in (g['item_group'] for g in monitor.GROUPS):
@@ -4793,20 +4795,15 @@ class TestBollRsiRules(unittest.TestCase):
                     for high_n in range(4):
                         for low_n in range(4 - high_n):
                             values = [70] * high_n + [{0:35,1:30,2:33,3:35}[low_n]] * low_n + [50] * (3 - high_n - low_n)
-                            marks, kept = [], False
-                            if side == '下轨':
-                                if low_n >= 2:
-                                    marks.append(('boll_rsi', 'red' if low_n == 3 else 'yellow'))
-                                elif high_n >= 2:
-                                    marks.append(('boll_rsi', 'yellow'))
-                                kept = max(high_n, low_n) == 1 or group == 'position' and high_n == low_n == 0
-                            else:
-                                kept = (group == 'position' and low_n == 1 and max(high_n, low_n) == 1
-                                        or group == 'focus' and max(high_n, low_n) == 2)
-                                if low_n == 3 and active_up:
-                                    marks.append(('boll_rsi', 'yellow'))
-                                elif active_up and (high_n >= 2 or low_n == 2) and not (group == 'focus' and max(high_n, low_n) == 2):
-                                    marks.append(('boll_rsi', 'red' if high_n == 3 else 'yellow'))
+                            facts = monitor.classify_technical_facts(group, high_n, low_n, side)
+                            marks = ([(facts['kind'], facts['level'])]
+                                     if facts['level'] in ('red', 'yellow') else [])
+                            kept = (side == '下轨' and (max(high_n, low_n) == 1
+                                    or group == 'position' and high_n == low_n == 0)
+                                    or side == '上轨' and (group == 'position' and low_n == 1
+                                    and max(high_n, low_n) == 1
+                                    or group == 'focus' and max(high_n, low_n) == 2
+                                    and (high_n, low_n) != (2, 0)))
                             level = ('red' if any(lv == 'red' for _, lv in marks)
                                      else 'yellow' if marks else 'green')
                             with self.subTest(group=group, hold=hold, side=side,
@@ -4827,7 +4824,9 @@ class TestBollRsiRules(unittest.TestCase):
                                 gray = monitor.text_only_members([row])
                                 text_only = side == '上轨' and (
                                     group == 'focus' and high_n + low_n == 1
-                                    or not active_up and max(high_n, low_n) in (1, 2))
+                                    or not active_up and max(high_n, low_n) in (1, 2)
+                                    # 2026-12-05：重点「上轨 + RSI 2条 ↑超买」改仅文字，不再计白灯。
+                                    or group == 'focus' and (high_n, low_n) == (2, 0))
                                 if level == 'green' and not silent and not text_only:
                                     self.assertEqual(gray[0]['kind'], 'boll_rsi' if high_n or low_n else 'boll')
                                     self.assertEqual(gray[0]['side'], side)
@@ -4862,19 +4861,23 @@ class TestBollRsiRules(unittest.TestCase):
                 with self.subTest(group=group, hold=hold):
                     row = self.analyze([50, 50, 50], group, hold, bands=(100, 101, 90))
                     members = monitor.text_only_members([row])
-                    self.assertEqual(row['level'], 'green')
+                    # 2026-12-05：持仓「单独布林 0条」改黄灯；其它分组仍是无灯/白灯。
+                    self.assertEqual(row['level'], 'yellow' if group == 'position' else 'green')
                     self.assertTrue(row['foldable'])
-                    self.assertEqual(row['signal_marks'], [])
+                    self.assertEqual(row['signal_marks'], [('boll', 'yellow')] if group == 'position' else [])
                     if group == 'position':
                         self.assertTrue(any('布林上轨' in text for text in row['signals']))
-                        self.assertEqual((members[0]['kind'], members[0]['side']), ('boll', '上轨'))
+                        self.assertEqual(members, [])
                     else:
                         self.assertEqual(row['signals'], [])
                         self.assertEqual(row['boll_alert_text'], '')
                         self.assertEqual(members, [])
                     lower = self.analyze([50, 50, 50], group, hold, bands=(100, 110, 99))
-                    lower_member = monitor.text_only_members([lower])[0]
-                    self.assertEqual((lower_member['kind'], lower_member['side']), ('boll', '下轨'))
+                    if group == 'position':
+                        self.assertEqual(monitor.text_only_members([lower]), [])
+                    else:
+                        lower_member = monitor.text_only_members([lower])[0]
+                        self.assertEqual((lower_member['kind'], lower_member['side']), ('boll', '下轨'))
 
     def test_plain_dual_tracks_keep_facts_but_do_not_switch_after_upper_restriction(self):
         for group in ('focus', 'technology'):
@@ -4912,17 +4915,31 @@ class TestBollRsiRules(unittest.TestCase):
                        [70, 70, 50], [33, 33, 50]):
             with self.subTest(values=values):
                 row = self.analyze(values)
+                # 2026-12-03：「RSI 2条 ↓超卖」白灯改黄灯，不再是可折叠的绿行样本。
+                if values == [33, 33, 50]:
+                    self.assertEqual((row['level'], row['signal_marks']),
+                                     ('yellow', [('rsi', 'yellow')]))
+                    self.assertEqual(row['signals'], ['RSI 2条 ↓超卖（≤33）'])
+                    continue
+                # 2026-12-05：持仓「RSI 2条 ↑超买」白灯改黄灯，仍可折叠。
+                if values == [70, 70, 50]:
+                    self.assertEqual((row['level'], row['signal_marks']), ('yellow', [('rsi', 'yellow')]))
+                    continue
                 self.assertEqual(row['level'], 'green')
                 self.assertTrue(row['foldable'])
                 self.assertEqual(row['signal_marks'], [])
-                low_n = 2 if values == [33, 33, 50] else 1 if 30 in values else 0   # 2026-11-24 超卖三档
-                if max(values.count(70), low_n) < 2 or values == [33, 33, 50]:
-                    self.assertEqual(row['signals'], ([f'RSI {low_n}条 ↓超卖（≤{ {1: 30, 2: 33}[low_n] }）'] if low_n else [])
-                                     if values.count(70) < 2 else row['signals'])
+                expected = (['RSI 1条 ↑超买（≥70）'] if values == [70, 50, 50]
+                            else ['RSI 1条 ↓超卖（≤30）', 'RSI 1条 ↑超买（≥70）']
+                            if values == [70, 30, 50]
+                            else ['RSI 1条 ↓超卖（≤30）'] if 30 in values
+                            else ['RSI 2条 ↑超买（≥70）'] if values.count(70) == 2 else [])
+                self.assertEqual(row['signals'], expected)
         for bands in ((100, 101, 90), (100, 110, 99)):
             row = self.analyze([50, 50, 50], bands=bands)
             self.assertEqual(row['foldable'], bands[2] != 99)
-            self.assertEqual(monitor.text_only_members([row])[0]['kind'], 'boll')
+            # 2026-12-05：持仓 0 条布林改黄灯，不再进白灯名单。
+            self.assertEqual(row['signal_marks'], [('boll', 'yellow')])
+            self.assertEqual(monitor.text_only_members([row]), [])
 
     def test_dual_tracks_keep_both_texts_and_use_signed_not_absolute_gap(self):
         cases = ((120, 89, '上轨', 'green', True),
@@ -4976,7 +4993,8 @@ class TestBollRsiRules(unittest.TestCase):
                 self.analyze([70, 50, 50], 'technology', bands=(100, 110, 99), symbol='DOWNONE'),
                 self.analyze([70, 70, 50], 'technology', bands=(100, 101, 90), symbol='UPHIGH'),
                 self.analyze([50, 50, 50], 'technology', bands=(100, 110, 99), symbol='PLAIN'),
-                self.analyze([33, 33, 50], 'technology', symbol='RSIONLY')]
+                # 2026-12-03：[33,33,50] 的「RSI 2条 ↓超卖」已改黄灯，白灯样本换成 RSI 3条 ↑超买。
+                self.analyze([70, 70, 70], 'technology', symbol='RSIONLY')]
         body = monitor._group_body(rows, group, {}, {}, True, 'group_technology', group['label'])
         self.assertNotIn('<details class="quiet-list"', body)
         self.assertNotIn('无异动', body)
@@ -5000,8 +5018,10 @@ class TestBollRsiRules(unittest.TestCase):
                 for high_n in range(4):
                     for low_n in range(4 - high_n):
                         values = [70] * high_n + [{0:35,1:30,2:33,3:35}[low_n]] * low_n + [50] * (3 - high_n - low_n)
-                        expected = ('red' if low_n == 3 else 'yellow'
-                                    if high_n == 3 and group == 'position' else 'green')
+                        # 2026-12-05：持仓「RSI 2条 ↑超买」白→黄、单条 RSI 仅文字→白灯；
+                        # 期望统一取自判灯契约，避免矩阵里再抄一份规则。
+                        facts = monitor.classify_technical_facts(group, high_n, low_n, None)
+                        expected = facts['level'] if facts['level'] in ('red', 'yellow') else 'green'
                         with self.subTest(group=group, hold=hold, high_n=high_n, low_n=low_n):
                             row = self.analyze(values, group, hold)
                             self.assertEqual(row['level'], expected)
@@ -5014,11 +5034,15 @@ class TestBollRsiRules(unittest.TestCase):
                                     self.assertEqual(counts[kind][color], n)
                                     self.assertEqual(len(members[kind][color]), n)
                             gray = monitor.text_only_members([row])
-                            gray_expected = (expected == 'green' and max(high_n, low_n) >= 2
-                                             and not (group != 'position' and high_n == 2))
+                            gray_expected = facts['level'] == 'gray'
                             self.assertEqual(bool(gray), gray_expected)
                             if max(high_n, low_n) < 2:
-                                self.assertEqual(row['signals'], ['RSI 1条 ↓超卖（≤30）'] if low_n else [])
+                                # 2026-12-05：持仓单条改白灯，混合 (1,1) 两条文字都写，便于事实重判。
+                                single = (['RSI 1条 ↓超卖（≤30）', 'RSI 1条 ↑超买（≥70）']
+                                          if high_n and low_n and group == 'position' else
+                                          ['RSI 1条 ↓超卖（≤30）'] if low_n else
+                                          ['RSI 1条 ↑超买（≥70）'] if high_n and group == 'position' else [])
+                                self.assertEqual(row['signals'], single)
                             if high_n and low_n and max(high_n, low_n) == 2:
                                 directions = monitor._member_direction_markers(row, 'rsi')
                                 self.assertEqual({m['shape'] for m in directions}, {'↑', '↓'})
@@ -5035,35 +5059,28 @@ class TestBollRsiRules(unittest.TestCase):
                     for high_n in range(4):
                         for low_n in range(4 - high_n):
                             values = [70] * high_n + [{0:35,1:30,2:33,3:35}[low_n]] * low_n + [50] * (3 - high_n - low_n)
-                            expected = 'green'
-                            if low_n == 3 and (side == '下轨' or group in ('position', 'focus')):
-                                expected = 'yellow' if side == '上轨' else 'red'
-                            elif side == '下轨':
-                                expected = 'yellow' if max(high_n, low_n) >= 2 else 'green'
-                            elif group in ('position', 'focus'):
-                                expected = ('red' if high_n == 3 else 'yellow'
-                                            if group == 'position' and (high_n == 2 or low_n == 2) else 'green')
+                            # 2026-12-05：期望统一取自判灯契约（含 0 条布林、下轨单条超卖等新黄灯）。
+                            facts = monitor.classify_technical_facts(group, high_n, low_n, side)
+                            expected = facts['level'] if facts['level'] in ('red', 'yellow') else 'green'
                             with self.subTest(group=group, hold=hold, side=side,
                                               high_n=high_n, low_n=low_n, high=high, low=low):
                                 row = self.analyze(values, group, hold, high=high, low=low)
                             self.assertEqual(row['level'], expected)
-                            self.assertEqual(row['signal_marks'], [] if expected == 'green' else [('boll_rsi', expected)])
+                            self.assertEqual(row['signal_marks'], [] if expected == 'green'
+                                             else [(facts['kind'], expected)])
                             self.assertIn('布林' + side, row['boll_alert_text'])
                             self.assertTrue(any('布林上轨' in s for s in row['signals']))
                             self.assertTrue(any('布林下轨' in s for s in row['signals']))
                             gray = monitor.text_only_members([row])
-                            gray_expected = (expected == 'green' and not
-                                             (side == '上轨' and group != 'position' and high_n == low_n == 0)
-                                             and not (side == '上轨' and group == 'focus' and high_n + low_n == 1)
-                                             and not (side == '上轨' and group not in ('position', 'focus')
-                                                      and max(high_n, low_n) in (1, 2)))
+                            gray_expected = facts['level'] == 'gray'
                             self.assertEqual(bool(gray), gray_expected)
                             if gray_expected:
                                 self.assertEqual(gray[0]['side'], side)
                             counts = monitor.signal_counts([row])
-                            self.assertTrue(all(not counts[k][c] for k in ('rsi', 'boll') for c in ('red', 'yellow')))
-                            self.assertEqual(counts['boll_rsi']['red'], int(expected == 'red'))
-                            self.assertEqual(counts['boll_rsi']['yellow'], int(expected == 'yellow'))
+                            for indicator in ('rsi', 'boll', 'boll_rsi'):
+                                for color in ('red', 'yellow'):
+                                    self.assertEqual(counts[indicator][color],
+                                                     int(facts['kind'] == indicator and facts['level'] == color))
 
     def test_direction_markers_keep_mixed_rsi_in_separate_or_shared_text(self):
         for signals in (['RSI 2条 ↑超买（≥70）', 'RSI 1条 ↓超卖（≤30）'],
@@ -5131,7 +5148,8 @@ class TestBollRsiRules(unittest.TestCase):
         self.assertEqual(row, before)
 
     def test_gray_coexists_with_other_indicators_but_excludes_technical_lamps_and_bad_data(self):
-        row = self.analyze([33, 33, 50], 'technology', symbol='TEXT')
+        # 2026-12-03：[33,33,50] 的「RSI 2条 ↓超卖」已改黄灯，白灯样本换成 RSI 3条 ↑超买。
+        row = self.analyze([70, 70, 70], 'technology', symbol='TEXT')
         old_overbought = self.analyze([70, 70, 50], 'technology', symbol='OLDHIGH')
         self.assertEqual(monitor.text_only_members([row])[0]['kind'], 'rsi')
         # 技术灰与其他指标红黄及目标紫并存，成员携带最终行灯供交集使用。
@@ -5174,7 +5192,8 @@ class TestBollRsiRules(unittest.TestCase):
         with patch.dict(monitor.S, {'chg_yellow': 2, 'chg_red': 4}):
             for symbol, values, bands, chg, color, kind in (
                 ('STXY', [70, 70, 50], (100, 110, 90), 3, 'yellow', None),
-                ('STXR', [33, 33, 50], (100, 110, 90), -5, 'red', 'rsi'),
+                # 2026-12-03：[33,33,50] 的「RSI 2条 ↓超卖」已改黄灯，白灯＋红灯共存样本用 3条↑超买。
+                ('STXR', [70, 70, 70], (100, 110, 90), -5, 'red', 'rsi'),
                 ('NEEY', [70, 50, 50], (100, 101, 90), 3, 'yellow', None),
             ):
                 row = self.analyze(values, 'technology', bands=bands, symbol=symbol, chg=chg)
@@ -5197,7 +5216,8 @@ class TestBollRsiRules(unittest.TestCase):
         self.assertEqual({m['s']: m['l'] for m in data['chg']['members']},
                          {'STXY': 'yellow', 'STXR': 'red', 'NEEY': 'yellow'})
         self.assertEqual({m['s']: m['l'] for m in data['rsi']['members']}, {'STXR': 'red'})
-        self.assertNotIn('boll_rsi', data)
+        # 2026-12-02：类目固定显示后，0 计数的组合条件也进筛选数据，但成员必须为空。
+        self.assertEqual(data['boll_rsi']['members'], [])
         for kind in ('rsi', 'boll_rsi'):
             for color in ('red', 'yellow'):
                 self.assertEqual(snapshot['signal_counts'][kind][color], 0)
@@ -5208,7 +5228,8 @@ class TestBollRsiRules(unittest.TestCase):
                  '.map(kinds=>intersectSignals(data,kinds));process.stdout.write(JSON.stringify(results));')
         results = json.loads(subprocess.run(['node', '-e', code], capture_output=True,
                                            text=True, encoding='utf-8', check=True).stdout)
-        self.assertEqual(results[2:], [{'pending': ['boll_rsi']}, {'pending': ['boll_rsi']}])
+        # 0 计数是合法空名单，不再是「明细待下次更新」。
+        self.assertEqual(results[2:], [{'members': []}, {'members': []}])
         for result, expected in zip(results[:2], ({'STXR': 'red'}, {'STXR': 'red'})):
             self.assertEqual({m['s']: m['l'] for m in result['members']}, expected)
             for member in result['members']:
@@ -5279,31 +5300,39 @@ class TestTechnicalFacts(unittest.TestCase):
         active = group in ('position', 'focus')
         none = (None, 'green', True)
         rsi_gray = ('rsi', 'gray', True)
+        rsi_yellow = ('rsi', 'yellow', True)
         combo_gray = ('boll_rsi', 'gray', True)
         combo_keep = ('boll_rsi', 'gray', False)
         combo_yellow = ('boll_rsi', 'yellow', True)
         combo_red = ('boll_rsi', 'red', True)
         if side is None:
-            table = {(0, 0): none, (1, 0): none, (0, 1): none, (1, 1): none,
-                     (2, 0): rsi_gray if group == 'position' else none,
+            # 2026-12-03 用户：无轨「RSI 2条 ↓超卖」全组白灯→黄灯；「RSI 2条 ↑超买」不动。
+            # 2026-12-05 用户：持仓单条 RSI 由仅文字改白灯、持仓「RSI 2条 ↑超买」白灯→黄灯。
+            table = {(0, 0): none,
+                     (1, 0): rsi_gray if group == 'position' else none,
+                     (0, 1): rsi_gray if group == 'position' else none, (1, 1): none,
+                     (2, 0): rsi_yellow if group == 'position' else none,
                      (2, 1): rsi_gray if group == 'position' else none,
-                     (0, 2): rsi_gray, (1, 2): rsi_gray,
+                     (0, 2): rsi_yellow, (1, 2): rsi_gray,
                      (3, 0): ('rsi', 'yellow' if group == 'position' else 'gray', group != 'focus'),
                      (0, 3): ('rsi', 'red', True)}
         elif side == '上轨':
-            table = {(0, 0): ('boll', 'gray', True) if group == 'position' else none,
-                     (1, 0): combo_gray if group == 'position' else none,
+            table = {(0, 0): ('boll', 'yellow', True) if group == 'position' else none,
+                     # 2026-12-03 用户：持仓「上轨 + RSI 1条 ↑超买」白灯→黄灯；反向单条超卖仍白灯。
+                     (1, 0): combo_yellow if group == 'position' else none,
                      (0, 1): combo_keep if group == 'position' else none,
                      (1, 1): combo_keep if group == 'position' else combo_gray if group == 'focus' else none,
-                     (2, 0): combo_keep if group == 'focus' else combo_yellow if active else none,
+                     (2, 0): none if group == 'focus' else combo_yellow if active else none,
                      (2, 1): combo_keep if group == 'focus' else combo_yellow if active else none,
                      (0, 2): combo_keep if group == 'focus' else combo_yellow if active else none,
                      (1, 2): combo_keep if group == 'focus' else combo_yellow if active else none,
-                     (3, 0): combo_red if active else combo_gray,
+                     (3, 0): combo_red if group == 'position' else combo_gray,
                      (0, 3): combo_yellow if active else combo_gray}
         else:
-            table = {(0, 0): ('boll', 'gray', group != 'position'),
-                     (1, 0): combo_keep, (0, 1): combo_keep, (1, 1): combo_keep,
+            table = {(0, 0): ('boll', 'yellow', False) if group == 'position' else ('boll', 'gray', True),
+                     (1, 0): combo_keep,
+                     (0, 1): ('boll_rsi', 'yellow', False) if group in ('position', 'focus') else combo_keep,
+                     (1, 1): combo_keep,
                      (2, 0): combo_yellow, (2, 1): combo_yellow, (0, 2): combo_yellow,
                      (1, 2): combo_yellow, (3, 0): combo_yellow, (0, 3): combo_red}
         kind, level, foldable = table[(high, low)]
@@ -5338,7 +5367,7 @@ class TestTechnicalFacts(unittest.TestCase):
         groups = [g['item_group'] for g in monitor.GROUPS] + ['custom_group']
         self.assertEqual(len(groups), len(set(groups)))
         lamp_levels = {'红灯': 'red', '黄灯': 'yellow', '白灯': 'gray',
-                       '白灯（折）': 'gray', '仅文字': 'green', '无提示': 'green'}
+                       '仅文字': 'green', '无提示': 'green'}
         bands = {None: (100, 110, 90), '上轨': (100, 101, 90), '下轨': (100, 110, 99)}
         checked, projections = 0, 0
         for category, condition, lamps in table_rows:
@@ -5360,7 +5389,9 @@ class TestTechnicalFacts(unittest.TestCase):
                     expected_marks = [(kind, expected_level)] if expected_level in ('red', 'yellow') else []
                     self.assertEqual(row['signal_marks'], expected_marks)
                     self.assertEqual(row['level'], expected_level if expected_marks else 'green')
-                    has_description = (count > 0 if side else count >= 2 or low == 1)
+                    # 2026-12-03：持仓「RSI 1条 ↑超买」由无提示改为仅文字，重点／其他仍无文字。
+                    has_description = (count > 0 if side else
+                                       count >= 2 or low == 1 or (high == 1 and group == 'position'))
                     if side and count == 0:
                         has_description = side == '下轨' or group == 'position'
                     if count and has_description:
@@ -5405,8 +5436,9 @@ class TestTechnicalFacts(unittest.TestCase):
     def test_current_three_changes_preserve_independent_lamps_and_legacy_gray_projection(self):
         import copy
         for group in (g['item_group'] for g in monitor.GROUPS):
+            # 2026-12-05：持仓「RSI 2条 ↑超买」白灯改黄灯，样本换成仍是白灯的 (2,1)。
             cases = [([30, 50, 50], None), ([70, 30, 50], None),
-                     ([70, 70, 50], None), ([70, 70, 30], None),
+                     ([70, 70, 30], None), ([70, 70, 30], None),
                      ([70, 33, 33], None), ([30, 50, 50], '上轨'),
                      ([70, 30, 50], '上轨')]
             for values, side in cases:
@@ -5425,9 +5457,12 @@ class TestTechnicalFacts(unittest.TestCase):
                             technical_marks = [m for m in row['signal_marks'] if m[0] in ('rsi', 'boll', 'boll_rsi')]
                             self.assertEqual(technical_marks, [])
                             rsi_texts = [s for s in row['signals'] if s.startswith('RSI ')]
-                            self.assertEqual(len(rsi_texts), 1 if side is None and max(high, low) < 2
-                                             else int(high > 0) + int(low > 0))
-                            if side is None and max(high, low) < 2:
+                            # 无轨 max<2：单条超卖所有分组都写；单条超买只有持仓组写。
+                            expected_rsi_n = (int(high > 0) + int(low > 0)
+                                              if side or max(high, low) >= 2
+                                              else int(low == 1) + int(high == 1 and group == 'position'))
+                            self.assertEqual(len(rsi_texts), expected_rsi_n)
+                            if side is None and max(high, low) < 2 and low and not high:
                                 self.assertEqual(rsi_texts, ['RSI 1条 ↓超卖（≤30）'])
                                 self.assertFalse(any('超买' in s for s in row['signals']))
                             self.assertEqual(row['signals'].count('RSI 1条 ↓超卖（≤30）'), int(low == 1))
@@ -5458,7 +5493,7 @@ class TestTechnicalFacts(unittest.TestCase):
                             self.assertEqual(row, before)
 
     def test_nonposition_two_overbought_legacy_texts_do_not_become_gray_from_other_lamps(self):
-        for signals in (['RSI 2条 ↑超买（≥70）'],
+        for signals in (['RSI 1条 ↑超买（≥70）'],
                         ['RSI 2条 ↑超买（≥70）', 'RSI 1条 ↓超卖（≤30）'],
                         ['RSI 2条 ↑超买 / 1条 ↓超卖']):
             for level in ('green', 'yellow', 'red'):
@@ -5483,10 +5518,10 @@ class TestTechnicalFacts(unittest.TestCase):
 
     def test_four_authorized_changes_keep_statistics_and_other_lamps_independent(self):
         import copy
-        cases = [('position', [50, 50, 50], (100, 110, 99), 'boll', 'gray', False),
+        cases = [('focus', [50, 50, 50], (100, 110, 99), 'boll', 'gray', True),
                  ('focus', [70, 70, 70], (100, 110, 90), 'rsi', 'gray', False)]
         cases += [('focus', values, (100, 101, 90), 'boll_rsi', 'gray', False)
-                  for values in ([70, 70, 50], [70, 70, 30], [33, 33, 50], [70, 33, 33])]
+                  for values in ([70, 70, 30], [33, 33, 50], [70, 33, 33])]
         for group in [g['item_group'] for g in monitor.GROUPS
                       if g['item_group'] not in ('position', 'focus')] + ['custom_group']:
             cases += [(group, values, (100, 101, 90), kind, level, True)
@@ -5575,23 +5610,33 @@ class TestTechnicalFacts(unittest.TestCase):
                     for chg in (0, 3, 6):
                         with self.subTest(group=group, values=values, side=side, chg=chg):
                             row = self.analyzer.analyze(values, group, bands=bands, chg=chg)
+                            # 2026-12-03：持仓「上轨 + RSI 1条 ↑超买」白灯→黄灯，不再进白灯名单。
+                            new_yellow = group == 'position' and side == '上轨' and values[0] == 70
+                            new_yellow_lower = (side == '下轨' and values == [30, 50, 50]
+                                                and group in ('position', 'focus'))
                             excluded = group != 'position' and side == '上轨'
+                            want_gray = not excluded and not new_yellow and not new_yellow_lower
                             gray = monitor.text_only_members([row])
-                            self.assertEqual(bool(gray), not excluded)
+                            self.assertEqual(bool(gray), want_gray)
                             self.assertTrue(any('布林' + side in s for s in row['signals']))
                             self.assertTrue(any(s.startswith('RSI 1条') for s in row['signals']))
                             keep = side == '下轨' or group == 'position' and values[0] == 30
                             self.assertEqual(row['foldable'], not keep)
-                            self.assertFalse(any(k in ('boll', 'rsi', 'boll_rsi') for k, _ in row['signal_marks']))
-                            self.assertEqual(row['level'], 'red' if chg == 6 else 'yellow' if chg == 3 else 'green')
+                            technical = [(k, lv) for k, lv in row['signal_marks']
+                                         if k in ('boll', 'rsi', 'boll_rsi')]
+                            self.assertEqual(technical, [('boll_rsi', 'yellow')]
+                                             if new_yellow or new_yellow_lower else [])
+                            level = ('red' if chg == 6 else 'yellow'
+                                     if chg == 3 or new_yellow or new_yellow_lower else 'green')
+                            self.assertEqual(row['level'], level)
                             # 旧快照仅有文字也按同一例外排除；其它独立红黄保持。
                             old = {k: v for k, v in row.items() if k not in ('foldable', 'boll_alert_text')}
-                            self.assertEqual(bool(monitor.text_only_members([old])), not excluded)
+                            self.assertEqual(bool(monitor.text_only_members([old])), want_gray)
                             with patch.object(monitor, 'global_dca', return_value=None):
                                 snapshot = monitor.build_snapshot({}, [row], {}, group_counts={})
-                            self.assertEqual(bool(snapshot['text_only']), not excluded)
+                            self.assertEqual(bool(snapshot['text_only']), want_gray)
                             if chg:
-                                self.assertEqual(snapshot['signal_counts']['chg'][row['level']], 1)
+                                self.assertEqual(snapshot['signal_counts']['chg'][level], 1)
         # 双向各一条：持仓/重点仍灰，其他上轨无灰；不改变各组折叠契约。
         for group in (g['item_group'] for g in monitor.GROUPS):
             row = self.analyzer.analyze([70, 30, 50], group, bands=(100, 101, 90))
@@ -5600,13 +5645,15 @@ class TestTechnicalFacts(unittest.TestCase):
             self.assertTrue(any('超买' in s for s in row['signals']))
             self.assertTrue(any('超卖' in s for s in row['signals']))
             self.assertEqual(row['foldable'], group != 'position')
-        # 重点两条同侧技术灰不折，三条原红/黄不变。
-        for values, expected in (([70, 70, 50], 'gray'), ([33, 33, 50], 'gray'),
-                                  ([70, 70, 70], 'red'), ([35, 35, 35], 'yellow')):
+        # 2026-12-05：重点上轨 (2,0) 改仅文字、(3,0) 红改白灯；期望统一取自判灯契约。
+        for values in ([70, 70, 50], [33, 33, 50], [70, 70, 70], [35, 35, 35]):
+            facts = monitor.classify_technical_facts('focus', values.count(70), _low_hits(values), '上轨')
+            expected = facts['level'] if facts['level'] in ('red', 'yellow') else 'green'
             row = self.analyzer.analyze(values, 'focus', bands=(100, 101, 90))
-            self.assertEqual(row['signal_marks'], [] if expected == 'gray' else [('boll_rsi', expected)])
-            self.assertEqual(bool(monitor.text_only_members([row])), expected == 'gray')
-            self.assertEqual(row['foldable'], expected != 'gray')
+            self.assertEqual(row['signal_marks'], [] if expected == 'green'
+                             else [(facts['kind'], expected)])
+            self.assertEqual(bool(monitor.text_only_members([row])), facts['level'] == 'gray')
+            self.assertEqual(row['foldable'], facts['foldable'])
 
     def test_focus_single_rsi_dual_rail_respects_selected_side(self):
         for values in ([70, 50, 50], [30, 50, 50]):
@@ -5617,7 +5664,7 @@ class TestTechnicalFacts(unittest.TestCase):
                 self.assertTrue(any('布林上轨' in s for s in row['signals']))
                 self.assertTrue(any('布林下轨' in s for s in row['signals']))
                 self.assertEqual([m['side'] for m in monitor.text_only_members([row])],
-                                 ['下轨'] if side == '下轨' else [])
+                                 ['下轨'] if side == '下轨' and values == [70, 50, 50] else [])
 
     def test_pure_api_complete_group_count_and_selected_side_matrix(self):
         with patch.object(monitor, 'calc_rsi', side_effect=AssertionError('纯API不得计算RSI')), \
@@ -5700,7 +5747,7 @@ class TestTechnicalFacts(unittest.TestCase):
                     self.assertTrue(any('布林下轨' in text for text in row['signals']))
                     self.assertEqual(row['level'], facts['level'] if facts['level'] in ('red', 'yellow') else 'green')
                     self.assertEqual(row['foldable'], facts['foldable'])
-                    self.assertTrue(all(mark[0] == 'boll_rsi' for mark in row['signal_marks']))
+                    self.assertTrue(all(mark[0] in ('boll', 'boll_rsi') for mark in row['signal_marks']))
 
     def test_real_rsi_boll_and_history_use_api_for_all_three_oversold_paths(self):
         import copy
@@ -5759,8 +5806,9 @@ class TestIndependentLampChain(unittest.TestCase):
             return monitor.analyze_symbol(symbol, cfg or {}, data, group)[2]
 
     def test_gray_survives_independent_lamps_and_never_duplicates_combo_technical_counts(self):
+        # 2026-12-03：(33,33,50) 的「RSI 2条 ↓超卖」已改黄灯，白灯样本换成 3条↑超买。
         for values, bands, technical in (((50, 50, 50), (100, 110, 90), []),
-                                        ((33, 33, 50), (100, 110, 90), ['rsi']),
+                                        ((70, 70, 70), (100, 110, 90), ['rsi']),
                                         ((70, 70, 50), (100, 110, 90), []),
                                         ((70, 50, 50), (100, 110, 99), ['boll_rsi']),
                                         ((35, 35, 35), (100, 110, 99), [])):
@@ -6275,6 +6323,146 @@ class TestMaMergedStatistics(unittest.TestCase):
         self.assertIn('跌破250均线', data['ma']['members'][0]['d'][0]['t'])
         self.assertNotIn(' / ', data['ma']['members'][0]['d'][0]['t'])
         self.assertEqual(rows, before)
+
+    def test_real_ma_deviation_is_a_persistent_state_shown_in_price_area(self):
+        """2026-12-08 用户：偏离是持续状态；价格区「均 ±x.x%」每只显示、达标红下划线，
+        个股描述不写偏离；清单灯色用个股原本灯级；同日进带／穿越的黄灯不被压掉。"""
+        from types import SimpleNamespace
+
+        def rule(price, day_low, day_high, prev_c=101.0, tier='mid'):
+            n = 251
+            closes = [100.0] * (n - 2) + [prev_c, price]
+            x = SimpleNamespace(closes=closes, price=price, moving_averages=[(200, 100.0)],
+                                vol_sigma=None, vol_tier=tier,
+                                data={'dates': ['2026-12-08'] * n,
+                                      'highs': [100.0] * (n - 1) + [day_high],
+                                      'lows': [100.0] * (n - 1) + [day_low]})
+            al = monitor._Alerts()
+            with patch.dict(monitor.S, {'ma_short': 0, 'ma_long': 200}), \
+                    patch.object(monitor, 'TARGET_DATE', '2026-12-08'), \
+                    patch.object(monitor, 'sma', return_value=100.0):
+                monitor._rule_moving_averages(al, x)
+            return al, x
+
+        # 单独偏离：不报灯、不写描述，只记状态供价格区／名单用。
+        alone, state = rule(125.0, 124.0, 126.0)
+        self.assertEqual(alone.marks, [])
+        self.assertEqual(alone.signals, [])
+        self.assertEqual(alone.level, 'green')
+        self.assertEqual(state.ma_dev_pct, '+25.0%')
+        self.assertTrue(state.ma_dev_hit)
+        # 昨天就已经偏远，今天仍算达标，不要求「刚跨过门槛」。
+        _, persistent = rule(125.0, 124.0, 126.0, prev_c=125.0)
+        self.assertTrue(persistent.ma_dev_hit)
+        self.assertEqual(persistent.ma_dev_pct, '+25.0%')
+        # 门槛按波动分档：高档 28%，25% 不达标。
+        _, high_tier = rule(125.0, 124.0, 126.0, tier='high')
+        self.assertFalse(high_tier.ma_dev_hit)
+        # 同日进带／穿越：黄灯照常报，整体黄色，绝不被染红。
+        with_band, _ = rule(125.0, 99.0, 126.0)
+        self.assertEqual(with_band.marks, [('ma_band', 'yellow')])
+        self.assertEqual(with_band.level, 'yellow')
+        with_cross, _ = rule(75.0, 74.0, 76.0)
+        self.assertEqual(with_cross.marks, [('ma_cross', 'yellow')])
+        self.assertEqual(with_cross.level, 'yellow')
+
+        # 真实快照：偏离是独立信息名单，灯色照抄个股原本灯级。
+        row = {'symbol': 'DEV', 'group': 'position', 'level': 'green', 'price': 125.0,
+               'note': '', 'hold': 'long', 'signal_marks': alone.marks[:],
+               'signals': alone.signals[:],
+               'ma_dev_pct': state.ma_dev_pct, 'ma_dev_hit': True}
+        px = monitor._price_rows_html(row, {'mode': 'closed'})
+        self.assertIn('<span class="px-metric px-ma"><span class="px-k">均</span>', px)
+        self.assertIn('<span class="px-v ma-dev-hit">+25.0%</span>', px)
+        self.assertNotIn('偏离', monitor._signals_html(row))
+        snap = monitor.build_snapshot({}, [row], {}, group_counts={})
+        members = snap['ma_deviation']['members']
+        self.assertEqual([m['symbol'] for m in members], ['DEV'])
+        self.assertEqual(members[0]['level'], 'green')
+        self.assertEqual(members[0]['dev'], '+25.0%')
+        out = monitor._signal_counts_card(snap)
+        extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
+        self.assertIn('lamp-green', extra)
+        self.assertNotIn('lamp-red', extra)
+        self.assertIn('偏离<span class="num-up">+25.0%</span>', extra)
+        self.assertIn('>DEV<', extra)
+        # 没达标的股票不进名单，但价格区照样显示「均」，且不加下划线。
+        plain = dict(row, ma_dev_pct='+3.1%', ma_dev_hit=False)
+        plain_px = monitor._price_rows_html(plain, {'mode': 'closed'})
+        self.assertIn('>均</span>', plain_px)
+        self.assertNotIn('ma-dev-hit', plain_px)
+        self.assertEqual(monitor.build_snapshot({}, [plain], {}, group_counts={})['ma_deviation']['members'], [])
+
+    def test_statistics_panel_splits_ma_deviation_from_band_arrows(self):
+        """2026-12-05 用户：均线偏离和紫灯／财报一样只留展开清单，不占红黄白三格；
+        均线带／穿越按 ▲绿箭头进黄灯格、▼红箭头进红灯格。底层计数/名单口径不变。"""
+        import hashlib
+        def make_row(symbol, group, level, marks, signals, dev=None, side=''):
+            d = {'symbol': symbol, 'group': group, 'level': level, 'price': 100.0,
+                 'note': '', 'hold': 'long', 'signal_marks': marks, 'signals': signals,
+                 'ma_settings': {'ma_short': 0, 'ma_long': 200}, 'ma_band_direction': side}
+            if dev:
+                d['ma_dev'] = dev
+            return d
+        rows = [
+            make_row('DEV', 'position', 'red', [('ma', 'red')], ['偏离200日均线 +12.5%'], '+12.5%'),
+            make_row('UP', 'focus', 'yellow', [('ma_band', 'yellow')],
+                     ['日内触及200日均线 ±1%区间（日内 99~101，现价偏离 +0.8%）'], side='up'),
+            make_row('DOWN', 'technology', 'yellow', [('ma_cross', 'yellow')],
+                     ['跌破200日均线'], side='down'),
+        ]
+        snap = monitor.build_snapshot({}, rows, {}, group_counts={})
+        out = monitor._signal_counts_card(snap)
+        data = self.filters(out)
+        # 展示层拆分不回写快照：status.json 里仍是原来合并过的三档计数。
+        self.assertEqual(snap['signal_counts']['ma'], {'label': '均线', 'red': 1, 'yellow': 2, 'purple': 0})
+        ma_row = out.split('data-kind="ma"', 1)[1].split('</tr>', 1)[0]
+        self.assertIn('均线 · 红色信号 · 1 只', ma_row)
+        self.assertIn('均线 · 黄色信号 · 1 只', ma_row)
+        self.assertIn('<td class="num">—</td>', ma_row)
+
+        def panel(level, source=None):
+            pid = f'signal-members-{hashlib.sha256("ma".encode("utf-8")).hexdigest()}-{level}'
+            match = re.search(r'<div class="signal-members-panel tone-' + level + r'" id="' + pid
+                              + r'" hidden>(.*?)</div>(?=<div class="signal-members-panel|</td>)',
+                              source or out, re.S)
+            self.assertIsNotNone(match)
+            return match.group(1)
+        self.assertIn('DOWN', panel('red'))
+        self.assertIn('arrow-band-down', panel('red'))
+        self.assertIn('UP', panel('yellow'))
+        self.assertIn('arrow-band-up', panel('yellow'))
+        for level in ('red', 'yellow'):
+            self.assertNotIn('>DEV<', panel(level))
+        # 偏离只出现在额外展开清单里，名字、方向、数值都看得见，不靠悬停。
+        self.assertIn('data-kind="ma_dev"', out)
+        extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
+        self.assertIn('均线偏离 · 1 只', extra)
+        self.assertIn('>DEV<', extra)
+        self.assertIn('arrow-band-up', extra)
+        self.assertIn('偏离<span class="num-up">+12.5%</span>', extra)
+        self.assertNotIn('>UP<', extra)
+        self.assertNotIn('>DOWN<', extra)
+        self.assertEqual([m['id'] for m in data['ma']['members']], ['UP', 'DOWN'])
+        self.assertEqual([m['id'] for m in data['ma_dev']['members']], ['DEV'])
+        self.assertEqual(data['ma_dev']['label'], '均线偏离')
+        # 同一只股票既偏离又进带：两处各写一次，不互相顶掉。
+        both = make_row('BOTH', 'position', 'red', [('ma', 'red'), ('ma_band', 'yellow')],
+                        ['偏离200日均线 +22.0%',
+                         '日内触及200日均线 ±1%区间（日内 99~125，现价偏离 +22.0%）'],
+                        '+22.0%', 'up')
+        out2 = monitor._signal_counts_card(monitor.build_snapshot({}, [both], {}, group_counts={}))
+        self.assertIn('均线偏离 · 1 只', out2)
+        self.assertIn('>BOTH<', out2.split('ma-dev-extra', 1)[1].split('</details>', 1)[0])
+        self.assertIn('>BOTH<', panel('yellow', out2))
+
+    def test_ma_deviation_extra_row_absent_when_ma_members_pending(self):
+        legacy = {'signal_counts': {'ma_cross': {'yellow': 1}, 'ma_band': {'yellow': 1}}}
+        out = monitor._signal_counts_card(legacy)
+        self.assertIn('明细待下次更新', out)
+        self.assertNotIn('ma-dev-extra', out)
+        self.assertFalse(self.filters(out)['ma']['ok'])
+        self.assertNotIn('ma_dev', self.filters(out))
 
     def test_multiple_periods_and_opposite_directions_remain_in_one_member(self):
         _, row = self.rule_row()
@@ -7286,8 +7474,10 @@ class TestPositionZones(unittest.TestCase):
 
 class TestSnapshotDataBoundaries(unittest.TestCase):
     def row(self, symbol='SAFE', **changes):
+        # 2026-12-05：持仓「RSI 2条 ↑超买」已改黄灯；白灯样本换成仍报白灯的 (2↑,1↓)。
         row = dict(symbol=symbol, group='position', price=100.0, level='yellow',
-                   signals=['RSI 2条↓超卖'], signal_marks=[('chg', 'yellow'), ('ma_cross', 'yellow')],
+                   signals=['RSI 2条↑超买', 'RSI 1条↓超卖'],
+                   signal_marks=[('chg', 'yellow'), ('ma_cross', 'yellow')],
                    foldable=False, data_date='2026-10-20')
         row.update(changes)
         return row
@@ -7692,8 +7882,10 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                 self.assertEqual([d['symbol'] for d in snap['signal_members'][kind]['red']],
                                  [] if excluded else ['AAA'])
         output = monitor._signal_counts_card(snap)
-        # 末尾固定多一组 AI评级行（计数行 + 名单行），数字与名单由首页脚本填入。
-        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 3 + 1)
+        # 2026-12-02：所有类目固定显示（target 除外），AI评级行整组撤掉；没报灯的类目也占一行。
+        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 1)
+        self.assertNotIn('aiRatingRow', output)
+        self.assertNotIn('data-kind="ai"', output)
         self.assertNotIn('<td>财报</td>', output)  # 不混入红黄紫交易信号
         self.assertIn('未来15天财报', output)
         self.assertIn('<span class="signal-member-symbol">BBB</span>', output.split('earnings-week', 1)[1])
@@ -7769,7 +7961,11 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertIn('<li><a class="signal-member-jump" href="#s-bad">', red)          # 未知灯级不画灯、不注入
             self.assertEqual(red.count('class="lamp-red"'), 1)   # 只有 NOC 有灯
             self.assertNotIn('<strong>LATE</strong>', panel)
-            self.assertNotIn('<table>', panel)  # 只有财报名单时不画信号计数表，不伪造信号
+            # 2026-12-02：所有类目固定显示，只有财报名单时统计表也画全「—」的空壳，
+            # 但不出现任何数字胶囊，不伪造信号。
+            self.assertIn('<table>', panel)
+            self.assertEqual(panel.count('class="signal-count-toggle"'), 0)
+            self.assertEqual(panel.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 1))
             page = monitor.render({}, rows, len(rows), snapshot=snap)
             technology = page.split('<div class="group-panel" data-owner="technology">', 1)[1].split('<div class="group-panel" data-owner="energy">', 1)[0]
             # 近期财报不自动展开分类，用户点开后才看到；并排双卡后直接看标题卡有没有 open
@@ -7923,10 +8119,10 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
 
     def test_text_only_boll_rsi_detail_names_rsi_count(self):
         row = {'symbol': 'XLP', 'group': 'focus', 'level': 'green', 'note': '',
-               'signals': ['盘中突破布林上轨▲（盘中触及）', 'RSI 2条 ↑超买（RSI6 80）']}
+               'signals': ['盘中突破布林上轨▲（盘中触及）', 'RSI 2条 ↓超卖（RSI6 30）']}
         member = monitor.text_only_members([row])[0]
         self.assertEqual(member['kind'], 'boll_rsi')
-        self.assertEqual(member['detail'], '盘中突破布林上轨▲ · RSI 2条 ↑超买')
+        self.assertEqual(member['detail'], '盘中突破布林上轨▲ · RSI 2条 ↓超卖')
 
     def test_snapshot_carries_signal_counts(self):
         snap = monitor.build_snapshot({}, [self.row('red', ('chg', 'red'))], {}, group_counts={})
@@ -7950,7 +8146,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                 self.member_row('SHORT', 'position', 'yellow', ('chg', 'yellow')),
                 self.member_row('BRK.B', 'focus', 'red', ('chg', 'red')),
                 dict(self.member_row('GRAY', 'position', 'green'), hold='long',
-                     signals=['RSI 2条 ↑超买（≥70）'])]
+                     signals=['RSI 2条 ↑超买（≥70）', 'RSI 1条 ↓超卖（≤30）'])]
         snap = {'signal_counts': monitor.signal_counts(rows),
                 'signal_members': monitor.signal_count_members(rows),
                 'text_only': monitor.text_only_members(rows)}
@@ -8197,18 +8393,24 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                 with self.subTest(kind=kind, title=title):
                     self.assertIn(title, panel)
             self.assertNotIn('signal-member-icon', panel)
-        # 均线合并一栏：同一成员的穿越与触及事实都写在标题里，不重复名单。
+        # 均线合并一栏：2026-12-05 拆分后 ▲绿箭头进黄灯格、▼红箭头进红灯格，
+        # 同一成员的穿越与触及事实仍写在框标题里，不重复名单。
         for kind, titles in (('ma', [f'<span class="grp-arrow arrow-band-up">▲</span> 上穿60均线，进120均线带，在上方',
                                    f'<span class="grp-arrow arrow-band-down">▼</span> 跌破120均线',
                                    '■ 与120均线相等']),):
-            panel = self.panel(output, kind, 'yellow')
+            yellow = self.panel(output, kind, 'yellow')
+            red = self.panel(output, kind, 'red')
+            panel = yellow + red
             with self.subTest(kind=kind):
                 self.assertEqual(panel.count('class="signal-member-block"'), len(titles))
                 for title in titles:
                     self.assertIn(f'<h5>{title}</h5>', panel)
                 # 同一指标内部只用「，」；白色「 / 」只留给指标之间切换。
                 self.assertNotIn('signal-member-icon', panel)
-        ma_panel = self.panel(output, 'ma', 'yellow')
+            self.assertIn('<span class="grp-arrow arrow-band-up">▲</span>', yellow)
+            self.assertIn('<span class="grp-arrow arrow-band-down">▼</span>', red)
+            self.assertNotIn('<span class="grp-arrow arrow-band-down">▼</span>', yellow)
+        ma_panel = self.panel(output, 'ma', 'yellow') + self.panel(output, 'ma', 'red')
         self.assertNotIn(' / ', ' '.join(re.findall(r'<h5>(.*?)</h5>', ma_panel)))
         self.assertEqual(snap['signal_counts']['target']['purple'], 4)
         target = output.split('class="text-only target-purple"', 1)[1].split('</details>', 1)[0]
@@ -8533,11 +8735,18 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                        ma_settings={'ma_short': 50, 'ma_long': 250})
         output = monitor._signal_counts_card({'signal_counts': monitor.signal_counts(rows),
                                               'signal_members': monitor.signal_count_members(rows)})
-        panel = self.panel(output, 'ma', 'yellow')
-        for title in ('<span class="grp-arrow arrow-band-up">▲</span> 跳空上穿250均线', '<span class="grp-arrow arrow-band-down">▼</span> 跌破120均线',
-                      '<span class="grp-arrow arrow-band-up">▲</span> 进250均线带，在上方',
+        # 2026-12-05 拆分均线：▲绿箭头归黄灯格、▼红箭头归红灯格，两块各自带方向框标题。
+        yellow = self.panel(output, 'ma', 'yellow')
+        red = self.panel(output, 'ma', 'red')
+        for title in ('<span class="grp-arrow arrow-band-up">▲</span> 跳空上穿250均线',
+                      '<span class="grp-arrow arrow-band-up">▲</span> 进250均线带，在上方'):
+            self.assertIn(f'<h5>{title}</h5>', yellow)
+            self.assertNotIn(f'<h5>{title}</h5>', red)
+        for title in ('<span class="grp-arrow arrow-band-down">▼</span> 跌破120均线',
                       '<span class="grp-arrow arrow-band-down">▼</span> 进250均线带，在下方'):
-            self.assertIn(f'<h5>{title}</h5>', panel)
+            self.assertIn(f'<h5>{title}</h5>', red)
+            self.assertNotIn(f'<h5>{title}</h5>', yellow)
+        panel = yellow + red
         for group in ('长持', '重点', '短持', '金融'):
             self.assertIn(f'<span class="signal-member-belong">（{group}）</span>', panel)
         self.assertNotIn('signal-member-icon', panel)
@@ -8570,7 +8779,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
     def test_text_only_members_cover_text_signals_without_a_light(self):
         """仅规则表允许的技术灰按归因分类，不把仅文字或无提示计灰。"""
         rows = [{'symbol': 'RSIONLY', 'group': 'position', 'level': 'green',
-                 'signal_marks': [], 'signals': ['RSI 2条 ↑超买（≥70）']},
+                 'signal_marks': [], 'signals': ['RSI 2条 ↑超买（≥70）', 'RSI 1条 ↓超卖（≤30）']},
                 {'symbol': 'BOLLONLY', 'group': 'focus', 'level': 'green',
                  'signal_marks': [], 'signals': ['逼近布林下轨▼ 还差0.30%']},
                 {'symbol': 'BOTH', 'group': 'technology', 'level': 'green',
@@ -8722,7 +8931,8 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         output = monitor._signal_counts_card({'signal_counts': counts, 'signal_members': members})
         self.assertIn('class="signal-member-jump"', self.panel(output, 'ma', 'yellow'))
         self.assertNotIn('行业备注', output)
-        self.assertNotIn('data-kind="boll"', output)
+        # 2026-12-02：boll 计数为 0 也固定占一行（三格「—」），不再整行消失。
+        self.assertIn('data-kind="boll"', output)
 
     def test_every_nonzero_cell_has_accessible_hidden_adjacent_panel(self):
         rows = [self.member_row('AAA', 'position', 'red', ('rsi', 'red'), ('rsi', 'yellow'), ('target', 'purple')),
@@ -8736,17 +8946,15 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         self.assertEqual(len(buttons), expected_buttons)
         self.assertEqual(len({b[0] for b in buttons}), expected_buttons)
         panels = re.findall(r'<div class="signal-members-panel tone-\w+" id="([^"]+)" hidden>', output)
-        # AI评级是固定 3 个空面板（数字胶囊和名单由首页脚本读当日报告页生成），
-        # 不属于后端按 signal_counts 生成的按钮—面板配对，配对校验里单独核数量。
-        ai_ids = [x for x in panels if x.startswith('signal-members-ai-') or x == 'signal-members-gray-ai']
-        self.assertEqual([b[0] for b in buttons], [x for x in panels if x not in ai_ids])
-        self.assertEqual(len(ai_ids), 3)
+        # 2026-12-02：AI 评级面板整组撤掉，统计里每个数字按钮都对应一个真实名单面板。
+        self.assertEqual([b[0] for b in buttons], panels)
+        self.assertFalse([x for x in panels if x.startswith('signal-members-ai-') or x == 'signal-members-gray-ai'])
         for target, controls, label, n in buttons:
             self.assertEqual(target, controls)
             self.assertIn(f'{n} 只', label)
-        # 只有有计数的行才出现（RSI 行 + 目标价行）
+        # 2026-12-02：所有类目固定占位，行数不再随当天有没有报灯增减（紫灯仍单独折叠展示）。
         pairs = re.findall(r'<tr><td>.*?</tr><tr class="signal-members-row"><td colspan="4">.*?</td></tr>', output, re.S)
-        self.assertEqual(len(pairs), 1)  # 紫灯移出统计表的计数行，单独折叠展示
+        self.assertEqual(len(pairs), len(monitor.SIGNAL_KINDS) - 1)
         self.assertIn('button.closest("tr")', monitor.PAGE_INTERACTION_JS)
         self.assertIn('scope.querySelectorAll(".signal-count-toggle[data-target]")', monitor.PAGE_INTERACTION_JS)
         # 2026-10-15：展开范围受设置控制——默认关掉整块统计面板里已打开的，关掉开关只收同一行的
@@ -8765,10 +8973,9 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         output = monitor._signal_counts_card({'signal_counts': counts, 'signal_members': members})
         reverse = monitor._signal_counts_card({'signal_counts': dict(reversed(list(counts.items()))),
                                                'signal_members': members})
-        # AI评级三个面板用固定 id，跟用户自定义 kind 无关；守门只核按 kind 生成的哈希 id。
-        fixed = lambda x: x.startswith('signal-members-ai-') or x == 'signal-members-gray-ai'
-        ids = [x for x in re.findall(r'id="(signal-members-[^"]+)"', output) if not fixed(x)]
-        reverse_ids = [x for x in re.findall(r'id="(signal-members-[^"]+)"', reverse) if not fixed(x)]
+        # 2026-12-02：统计里不再有 AI 固定面板，所有面板 id 都按 kind 哈希生成。
+        ids = re.findall(r'id="(signal-members-[^"]+)"', output)
+        reverse_ids = re.findall(r'id="(signal-members-[^"]+)"', reverse)
         self.assertEqual(len(ids), 2)
         self.assertEqual(len(set(ids)), 2)
         self.assertEqual(set(ids), set(reverse_ids))
@@ -8855,7 +9062,11 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertEqual(monitor._signal_counts_card(snap), '')
         output = monitor._signal_counts_card({'signal_counts': {'boll': {'label': '布林', 'yellow': 1}}})
         self.assertEqual(output.count('class="signal-count-toggle"'), 1)
-        self.assertEqual(output.count('<td class="num">—</td>'), 2)
+        # 2026-12-02：所有类目固定显示，量比／52周低位等没报灯的行也三格写「—」；
+        # 7 个类目共 21 格，只有布林那格是数字胶囊。
+        self.assertIn('data-kind="vol_ratio"', output)
+        self.assertIn('data-kind="low52"', output)
+        self.assertEqual(output.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 1) - 1)
         self.assertIn('明细待下次更新', self.panel(output, 'boll', 'yellow'))
 
 
@@ -9203,26 +9414,30 @@ class TestSignalDescriptionLamps(unittest.TestCase):
             self.assertTrue(text.endswith('（反）'))
             self.assertNotIn('反向', text)
 
-    def test_upper_single_rsi_render_is_unlit_except_positions_stay_white(self):
+    def test_upper_single_rsi_render_follows_2026_12_03_position_up_yellow(self):
         import copy
         analyzer = TestBollRsiRules()
         analyzer.setUp()
         self.addCleanup(analyzer.doCleanups)
+        # 2026-12-03：持仓「上轨 + RSI 1条 ↑超买」白灯改黄灯；反向单条超卖仍是白灯，
+        # 重点／其他分组仍不带灯级、也不进白灯名单。
         for values, direction in (([70, 50, 50], '↑超买'), ([30, 50, 50], '↓超卖')):
             for group in ('position', 'focus', 'technology'):
                 with self.subTest(group=group, direction=direction):
                     row = analyzer.analyze(values, group, bands=(100, 101, 90))
                     before = copy.deepcopy(row)
                     output = monitor._signals_html(row)
+                    position_level = ('yellow' if direction == '↑超买' else 'gray') if group == 'position' else ''
                     self.assertEqual(re.findall(r'<span class="signal-item" data-signal-kind="([^"]*)"'
                                                r'(?: data-signal-level="([^"]*)")?[^>]*>', output),
-                                     [('boll_rsi', 'gray' if group == 'position' else '')] * 2)
+                                     [('boll_rsi', position_level)] * 2)
                     self.assertIn('布林上轨▲', plain_text(output))
                     self.assertIn('RSI 1条 ' + direction, plain_text(output))
                     self.assertNotIn('signal-dot', monitor._stock_row(row, {}))
                     self.assertEqual(monitor._signal_lamps(row), '')
                     self.assertEqual(row['foldable'], not (group == 'position' and direction == '↓超卖'))
-                    self.assertEqual(bool(monitor.text_only_members([row])), group == 'position')
+                    self.assertEqual(bool(monitor.text_only_members([row])),
+                                     group == 'position' and direction == '↓超卖')
                     self.assertEqual(row, before)
         css = monitor.PAGE_CSS
         self.assertIn('.signal-item{color:var(--dim)}', css)
@@ -9235,8 +9450,9 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         import copy
         row = dict(symbol='MIXSAFE', note='备注 <b>不可执行</b>', group='technology',
                    price=100.123, prev_close=101.456, chg=-6, level='red', trigger=None,
+                   # 2026-12-03：「RSI 2条 ↓超卖」改黄灯；其他分组仍是白灯的是 3条↑超买。
                    signals=['仅文字 <img src=x onerror="bad()"> & \'保留\'',
-                            'RSI 2条 ↓超卖（≤33）', '量比 2.8x', '异动 -6%'],
+                            'RSI 3条 ↑超买（≥70）', '量比 2.8x', '异动 -6%'],
                    signal_marks=[('chg', 'red'), ('vol_ratio', 'yellow')])
         before = copy.deepcopy(row)
         output = monitor._signals_html(row)
@@ -9248,7 +9464,7 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         self.assertIn('data-signal-kind="rsi" data-signal-level="gray"', output)
         self.assertIn(monitor.html_lib.escape(row['signals'][0]), output)
         self.assertEqual(monitor.html_lib.unescape(plain_text(output)),
-                         '异动 -6%' + row['signals'][0] + 'RSI 2条 ↓超卖')
+                         '异动 -6%' + row['signals'][0] + 'RSI 3条 ↑超买')
         stock = monitor._stock_row(row, {})
         self.assertNotIn('signal-dot', stock)
         self.assertNotRegex(stock, r'<img\b|<b\b|<[^>]+\sonerror\s*=')
@@ -9436,8 +9652,9 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         self.assertNotIn('data-signal-level="yellow"', _row_signals(row))
 
     def test_gray_is_only_true_technical_gray_and_context_has_no_lamp(self):
+        # 2026-12-05：持仓「RSI 2条 ↑超买」改黄灯；白灯样本换成改白灯的「RSI 1条 ↑超买」。
         row = {'symbol': 'GRAYTEST', 'group': 'position', 'level': 'green', 'price': 10,
-               'signals': ['RSI 2条 ↓超卖（≤33）'], 'signal_marks': []}
+               'signals': ['RSI 1条 ↑超买（≥70）'], 'signal_marks': []}
         self.assertIn('data-signal-kind="rsi" data-signal-level="gray"', _row_signals(row))
         row['level'] = 'red'
         row['signal_marks'] = [('chg', 'red')]
@@ -9449,8 +9666,9 @@ class TestSignalDescriptionLamps(unittest.TestCase):
         import copy
         row = {'symbol': 'ORDER', 'level': 'red', 'group': 'technology', 'price': 100,
                'target': {'kind': 'manual'}, 'ma_settings': {'ma_short': 50, 'ma_long': 200},
+               # 2026-12-03：「RSI 2条 ↓超卖」改黄灯；其他分组仍是白灯的是 3条↑超买。
                'signals': ['手填目标价说明 <b>尾部</b>', '无灯说明 <img onerror=x>',
-                           'RSI 2条 ↓超卖（≤33）', '日内触及200日均线±1%',
+                           'RSI 3条 ↑超买（≥70）', '日内触及200日均线±1%',
                            '量比 2.8x', '异动 -12.1%', '距加仓价 90 还差 1%',
                            '另条无灯说明 & 未触发', '日内触及200日均线±1%'],
                'signal_marks': [('target', 'purple'), ('ma_band', 'yellow'),
@@ -10191,8 +10409,9 @@ class NewListingTests(unittest.TestCase):
         item["earnings"] = {"status": "unknown"}
         snap = monitor.build_snapshot({}, [item], {"focus": {"ANT": {}}, "positions": {}})
         row = monitor._stock_row(item, snap)
-        self.assertIn("4.2%", row)
-        self.assertNotIn('>振</span><span class="px-v">—</span>', row)
+        self.assertNotIn("4.2%", row)          # 振幅留在数据层，价格区不再显示
+        self.assertIn('<span class="px-metric px-ma"><span class="px-k">均</span>', row)
+        self.assertIn('>均</span><span class="px-v">—</span>', row)
 
     def test_stat_chg_and_vol_lists_sorted_by_value_ignoring_group(self):
         # 2026-11-24 用户：统计里涨跌幅栏、量比栏按「持仓／重点／其他」三段、段内按数值大小，不管灯级
