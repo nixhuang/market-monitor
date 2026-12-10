@@ -9,16 +9,16 @@
     "next_in": 1,
     "next_date": "2026-12-11"
   },
-  "run_id": "48580658916",
-  "request_id": "864c9309-73e6-4109-9ed5-5b4c4e8461be",
-  "source_sha": "8091beaaed7615e34e2d0aab2c2e2ce5f667e22d",
-  "input_hash": "7bb3968c5ee7f20850abab3b4bb2e239e99a443eb970c9a6947408edad6241a9",
-  "build_id": "48580658916-1",
-  "started_at": "2026-12-10T15:27:57+00:00",
-  "started_at_bj": "2026-12-10T23:27:57+08:00",
-  "finished_at": "2026-12-10T23:31:14.762314+08:00",
-  "finished_at_bj": "2026-12-10T23:31:14+08:00",
-  "event": "workflow_dispatch",
+  "run_id": "48593193813",
+  "request_id": "",
+  "source_sha": "4ab29a1b19798d78907bef3fbf987ed93779c30b",
+  "input_hash": "45f854ce1542425fcda1310f48862db7e3116ed8c424efaa3dafda516b92b638",
+  "build_id": "48593193813-1",
+  "started_at": "2026-12-10T16:28:36+00:00",
+  "started_at_bj": "2026-12-11T00:28:36+08:00",
+  "finished_at": "2026-12-11T00:32:02.662457+08:00",
+  "finished_at_bj": "2026-12-11T00:32:02+08:00",
+  "event": "push",
   "target_trade_date": "2026-12-10",
   "mode": "manual_or_config",
   "schedule": "美东周一至周五20:30；北京时间夏季次日08:30、冬季次日09:30",
@@ -191,11 +191,11 @@
     "dca": 1
   },
   "summary": {
-    "red": 5,
-    "yellow": 23,
-    "green": 68,
+    "red": 4,
+    "yellow": 26,
+    "green": 66,
     "gray": 0,
-    "purple": 30,
+    "purple": 33,
     "total": 96,
     "macro_ok": 7,
     "stale_symbols": [],
@@ -215,8 +215,8 @@
     },
     "vol_ratio": {
       "label": "量比",
-      "red": 1,
-      "yellow": 9,
+      "red": 0,
+      "yellow": 11,
       "purple": 0
     },
     "rsi": {
@@ -234,13 +234,13 @@
     "boll_rsi": {
       "label": "布林+RSI",
       "red": 1,
-      "yellow": 3,
+      "yellow": 4,
       "purple": 0
     },
     "ma": {
       "label": "均线",
       "red": 0,
-      "yellow": 10,
+      "yellow": 11,
       "purple": 0
     },
     "low52": {
@@ -253,7 +253,7 @@
       "label": "共识价",
       "red": 0,
       "yellow": 0,
-      "purple": 30
+      "purple": 33
     }
   },
   "signal_members": {
@@ -270,35 +270,34 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌5.17%"
+              "label": "2026-12-10股价下跌5.18%"
             }
           ],
-          "metric": "涨跌幅 -5.17% -1.47",
-          "mv": 5.173072949662472
+          "metric": "涨跌幅 -5.18% -1.47",
+          "mv": 5.181532589877502
         }
       ],
       "purple": []
     },
     "vol_ratio": {
-      "red": [
+      "red": [],
+      "yellow": [
         {
           "symbol": "AVGO",
           "note": "博通",
           "group": "position",
           "hold": "long",
-          "level": "red",
+          "level": "yellow",
           "indicators": [
             {
               "shape": "▲",
               "tone": "white",
-              "label": "2026-12-10股价上涨4.04%"
+              "label": "2026-12-10股价上涨4.17%"
             }
           ],
-          "metric": "盘中量比 4.2×（截至 10:30 ET）",
-          "mv": 4.2043648046957225
-        }
-      ],
-      "yellow": [
+          "metric": "盘中量比 2.6×（截至 11:30 ET）",
+          "mv": 2.6382428574042476
+        },
         {
           "symbol": "DRAM",
           "note": "存储芯片ETF",
@@ -309,11 +308,11 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌2.40%"
+              "label": "2026-12-10股价下跌2.61%"
             }
           ],
-          "metric": "盘中量比 2.3×（截至 10:30 ET）",
-          "mv": 2.2788647366225234
+          "metric": "盘中量比 1.8×（截至 11:30 ET）",
+          "mv": 1.821160165178512
         },
         {
           "symbol": "XLI",
@@ -325,11 +324,43 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌2.48%"
+              "label": "2026-12-10股价下跌2.49%"
             }
           ],
-          "metric": "盘中量比 2.8×（截至 10:30 ET）",
-          "mv": 2.7904777121954134
+          "metric": "盘中量比 2.3×（截至 11:31 ET）",
+          "mv": 2.3151008376589157
+        },
+        {
+          "symbol": "TSM",
+          "note": "台积电",
+          "group": "focus",
+          "hold": "short",
+          "level": "yellow",
+          "indicators": [
+            {
+              "shape": "▼",
+              "tone": "white",
+              "label": "2026-12-10股价下跌3.74%"
+            }
+          ],
+          "metric": "盘中量比 1.9×（截至 11:31 ET）",
+          "mv": 1.8671075471851644
+        },
+        {
+          "symbol": "IBIT",
+          "note": "比特币ETF",
+          "group": "index_funds",
+          "hold": "short",
+          "level": "red",
+          "indicators": [
+            {
+              "shape": "▼",
+              "tone": "white",
+              "label": "2026-12-10股价下跌5.18%"
+            }
+          ],
+          "metric": "盘中量比 1.6×（截至 11:31 ET）",
+          "mv": 1.5731076613300583
         },
         {
           "symbol": "SOXX",
@@ -341,11 +372,11 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌2.53%"
+              "label": "2026-12-10股价下跌2.66%"
             }
           ],
-          "metric": "盘中量比 2.4×（截至 10:30 ET）",
-          "mv": 2.3781188944546487
+          "metric": "盘中量比 1.6×（截至 11:31 ET）",
+          "mv": 1.5921125232953077
         },
         {
           "symbol": "MU",
@@ -357,27 +388,11 @@
             {
               "shape": "▲",
               "tone": "white",
-              "label": "2026-12-10股价上涨0.61%"
+              "label": "2026-12-10股价上涨0.96%"
             }
           ],
-          "metric": "盘中量比 2.9×（截至 10:30 ET）",
-          "mv": 2.920400642493555
-        },
-        {
-          "symbol": "SNDK",
-          "note": "闪迪",
-          "group": "technology",
-          "hold": "short",
-          "level": "yellow",
-          "indicators": [
-            {
-              "shape": "▼",
-              "tone": "white",
-              "label": "2026-12-10股价下跌4.42%"
-            }
-          ],
-          "metric": "盘中量比 2.0×（截至 10:30 ET）",
-          "mv": 1.988067663881898
+          "metric": "盘中量比 2.0×（截至 11:31 ET）",
+          "mv": 2.0250376786766564
         },
         {
           "symbol": "SPCX",
@@ -389,11 +404,27 @@
             {
               "shape": "▲",
               "tone": "white",
-              "label": "2026-12-10股价上涨1.02%"
+              "label": "2026-12-10股价上涨1.12%"
             }
           ],
-          "metric": "盘中量比 2.6×（截至 10:30 ET）",
-          "mv": 2.6420501027352583
+          "metric": "盘中量比 1.7×（截至 11:31 ET）",
+          "mv": 1.6903329468046626
+        },
+        {
+          "symbol": "ASML",
+          "note": "阿斯麦",
+          "group": "technology",
+          "hold": "short",
+          "level": "yellow",
+          "indicators": [
+            {
+              "shape": "▼",
+              "tone": "white",
+              "label": "2026-12-10股价下跌2.69%"
+            }
+          ],
+          "metric": "盘中量比 1.7×（截至 11:31 ET）",
+          "mv": 1.6915156044654958
         },
         {
           "symbol": "CAT",
@@ -405,11 +436,11 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌6.40%"
+              "label": "2026-12-10股价下跌5.79%"
             }
           ],
-          "metric": "盘中量比 2.5×（截至 10:30 ET）",
-          "mv": 2.5439142220873165
+          "metric": "盘中量比 1.8×（截至 11:31 ET）",
+          "mv": 1.8082261536420672
         },
         {
           "symbol": "XLB",
@@ -421,27 +452,11 @@
             {
               "shape": "▼",
               "tone": "white",
-              "label": "2026-12-10股价下跌2.84%"
+              "label": "2026-12-10股价下跌2.64%"
             }
           ],
-          "metric": "盘中量比 2.3×（截至 10:30 ET）",
-          "mv": 2.257225636583889
-        },
-        {
-          "symbol": "TSLA",
-          "note": "特斯拉",
-          "group": "consumer_discretionary",
-          "hold": "short",
-          "level": "yellow",
-          "indicators": [
-            {
-              "shape": "▲",
-              "tone": "white",
-              "label": "2026-12-10股价上涨1.30%"
-            }
-          ],
-          "metric": "盘中量比 2.1×（截至 10:30 ET）",
-          "mv": 2.0567034251347653
+          "metric": "盘中量比 1.9×（截至 11:31 ET）",
+          "mv": 1.877080305032422
         }
       ],
       "purple": []
@@ -548,6 +563,15 @@
       ],
       "yellow": [
         {
+          "symbol": "BRK-B",
+          "note": "伯克希尔",
+          "group": "position",
+          "hold": "long",
+          "level": "yellow",
+          "direction": "下轨（超卖）",
+          "boll_rsi_hits": 1
+        },
+        {
           "symbol": "UBER",
           "note": "优步",
           "group": "position",
@@ -602,17 +626,44 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 75.7,
-          "ma_price": 75.93597493743897,
-          "ma_distance": "-0.3%",
+          "price": 75.06,
+          "ma_price": 75.93277493743896,
+          "ma_distance": "-1.1%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 75.58~77.78，现价偏离 -0.3%）"
+              "text": "日内触及200日均线 ±1%区间（日内 75.06~77.78，现价偏离 -1.1%）"
             },
             {
               "kind": "ma_cross",
               "text": "跌破200日均线"
+            }
+          ]
+        },
+        {
+          "symbol": "MSFT",
+          "note": "微软",
+          "group": "focus",
+          "hold": "short",
+          "level": "yellow",
+          "indicators": [
+            {
+              "shape": "▲",
+              "tone": "cyan",
+              "label": "日内触及200日均线，现价在均线上方"
+            }
+          ],
+          "ma_settings": {
+            "ma_short": 0,
+            "ma_long": 200
+          },
+          "price": 450.76,
+          "ma_price": 448.48274897460936,
+          "ma_distance": "+0.5%",
+          "ma_facts": [
+            {
+              "kind": "ma_band",
+              "text": "日内触及200日均线 ±1%区间（日内 450.66~463.36，现价偏离 +0.5%）"
             }
           ]
         },
@@ -624,31 +675,22 @@
           "level": "yellow",
           "indicators": [
             {
-              "shape": "▼",
+              "shape": "▲",
               "tone": "cyan",
-              "label": "跌破200日均线"
-            },
-            {
-              "shape": "▼",
-              "tone": "cyan",
-              "label": "日内触及200日均线，现价在均线下方"
+              "label": "日内触及200日均线，现价在均线上方"
             }
           ],
           "ma_settings": {
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 249.12,
-          "ma_price": 249.93065035400392,
-          "ma_distance": "-0.3%",
+          "price": 253.33,
+          "ma_price": 249.95170035400392,
+          "ma_distance": "+1.4%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 248.51~258.70，现价偏离 -0.3%）"
-            },
-            {
-              "kind": "ma_cross",
-              "text": "跌破200日均线"
+              "text": "日内触及200日均线 ±1%区间（日内 248.02~258.70，现价偏离 +1.4%）"
             }
           ]
         },
@@ -669,13 +711,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 347.05,
-          "ma_price": 362.35589964294434,
-          "ma_distance": "-4.2%",
+          "price": 344.25,
+          "ma_price": 362.3418996429443,
+          "ma_distance": "-5.0%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 344.61~360.67，现价偏离 -4.2%）"
+              "text": "日内触及200日均线 ±1%区间（日内 343.90~360.67，现价偏离 -5.0%）"
             }
           ]
         },
@@ -687,22 +729,31 @@
           "level": "yellow",
           "indicators": [
             {
-              "shape": "▼",
+              "shape": "▲",
               "tone": "cyan",
-              "label": "日内触及200日均线，现价在均线下方"
+              "label": "上穿200日均线"
+            },
+            {
+              "shape": "▲",
+              "tone": "cyan",
+              "label": "日内触及200日均线，现价在均线上方"
             }
           ],
           "ma_settings": {
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 570.765,
-          "ma_price": 571.5616251403809,
-          "ma_distance": "-0.1%",
+          "price": 572.26,
+          "ma_price": 571.5691001403808,
+          "ma_distance": "+0.1%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 565.66~573.57，现价偏离 -0.1%）"
+              "text": "日内触及200日均线 ±1%区间（日内 565.66~574.79，现价偏离 +0.1%）"
+            },
+            {
+              "kind": "ma_cross",
+              "text": "上穿200日均线"
             }
           ]
         },
@@ -728,13 +779,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 50.31,
-          "ma_price": 51.13990000991821,
-          "ma_distance": "-1.6%",
+          "price": 50.4115,
+          "ma_price": 51.14040750991821,
+          "ma_distance": "-1.4%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 50.29~51.22，现价偏离 -1.6%）"
+              "text": "日内触及200日均线 ±1%区间（日内 50.29~51.22，现价偏离 -1.4%）"
             },
             {
               "kind": "ma_cross",
@@ -759,13 +810,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 110.33,
-          "ma_price": 111.54829981842042,
-          "ma_distance": "-1.1%",
+          "price": 110.05,
+          "ma_price": 111.5468998184204,
+          "ma_distance": "-1.3%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 110.33~111.98，现价偏离 -1.1%）"
+              "text": "日内触及200日均线 ±1%区间（日内 109.96~111.98，现价偏离 -1.3%）"
             }
           ]
         },
@@ -791,13 +842,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 115.19,
-          "ma_price": 115.45909994812011,
-          "ma_distance": "-0.2%",
+          "price": 115.005,
+          "ma_price": 115.45817494812012,
+          "ma_distance": "-0.4%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 115.19~116.70，现价偏离 -0.2%）"
+              "text": "日内触及200日均线 ±1%区间（日内 114.95~116.70，现价偏离 -0.4%）"
             },
             {
               "kind": "ma_cross",
@@ -827,13 +878,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 87.86,
-          "ma_price": 88.1847499053955,
-          "ma_distance": "-0.4%",
+          "price": 87.675,
+          "ma_price": 88.18382490539551,
+          "ma_distance": "-0.6%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 87.86~89.54，现价偏离 -0.4%）"
+              "text": "日内触及200日均线 ±1%区间（日内 87.48~89.54，现价偏离 -0.6%）"
             },
             {
               "kind": "ma_cross",
@@ -858,13 +909,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 281.04,
-          "ma_price": 277.1665509368897,
-          "ma_distance": "+1.4%",
+          "price": 281.35,
+          "ma_price": 277.16810093688963,
+          "ma_distance": "+1.5%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 279.35~282.36，现价偏离 +1.4%）"
+              "text": "日内触及200日均线 ±1%区间（日内 279.35~282.36，现价偏离 +1.5%）"
             }
           ]
         },
@@ -885,13 +936,13 @@
             "ma_short": 0,
             "ma_long": 200
           },
-          "price": 43.72,
-          "ma_price": 43.585300057983396,
-          "ma_distance": "+0.3%",
+          "price": 43.67,
+          "ma_price": 43.5850500579834,
+          "ma_distance": "+0.2%",
           "ma_facts": [
             {
               "kind": "ma_band",
-              "text": "日内触及200日均线 ±1%区间（日内 43.70~44.15，现价偏离 +0.3%）"
+              "text": "日内触及200日均线 ±1%区间（日内 43.64~44.15，现价偏离 +0.2%）"
             }
           ]
         }
@@ -906,7 +957,7 @@
           "group": "technology",
           "hold": "short",
           "level": "red",
-          "low52_price": "80.88"
+          "low52_price": "80.26"
         },
         {
           "symbol": "NVDA",
@@ -934,16 +985,28 @@
       "yellow": [],
       "purple": [
         {
+          "symbol": "APH",
+          "note": "安费诺",
+          "group": "position",
+          "hold": "long",
+          "level": "yellow",
+          "space": 40.94058086863842,
+          "band": "medium",
+          "price": 105.79,
+          "kind": "consensus",
+          "detail": "共识价 105.79，空间 +40.9%"
+        },
+        {
           "symbol": "AVGO",
           "note": "博通",
           "group": "position",
           "hold": "long",
-          "level": "red",
-          "space": 53.905514203250796,
+          "level": "yellow",
+          "space": 53.71404296637942,
           "band": "medium",
           "price": 506.58,
           "kind": "consensus",
-          "detail": "共识价 506.58，空间 +53.9%"
+          "detail": "共识价 506.58，空间 +53.7%"
         },
         {
           "symbol": "CRSP",
@@ -951,11 +1014,11 @@
           "group": "position",
           "hold": "short",
           "level": "green",
-          "space": 88.4403264945952,
+          "space": 89.48535936113576,
           "band": "medium",
           "price": 85.42,
           "kind": "consensus",
-          "detail": "共识价 85.42，空间 +88.4%"
+          "detail": "共识价 85.42，空间 +89.5%"
         },
         {
           "symbol": "GOOGL",
@@ -963,11 +1026,11 @@
           "group": "position",
           "hold": "long",
           "level": "green",
-          "space": 42.71632389970161,
+          "space": 43.770467942653376,
           "band": "medium",
           "price": 395.11,
           "kind": "consensus",
-          "detail": "共识价 395.11，空间 +42.7%"
+          "detail": "共识价 395.11，空间 +43.8%"
         },
         {
           "symbol": "UBER",
@@ -975,7 +1038,7 @@
           "group": "position",
           "hold": "short",
           "level": "yellow",
-          "space": 60.602094240837694,
+          "space": 60.62837506136475,
           "band": "medium",
           "price": 98.16,
           "kind": "consensus",
@@ -987,35 +1050,35 @@
           "group": "position",
           "hold": "short",
           "level": "green",
-          "space": 83.75962673562314,
+          "space": 85.77517617640373,
           "band": "medium",
           "price": 326.89,
           "kind": "consensus",
-          "detail": "共识价 326.89，空间 +83.8%"
+          "detail": "共识价 326.89，空间 +85.8%"
         },
         {
           "symbol": "TSM",
           "note": "台积电",
           "group": "focus",
           "hold": "short",
-          "level": "green",
-          "space": 77.39779874213836,
+          "level": "yellow",
+          "space": 78.50427480451516,
           "band": "medium",
           "price": 586.69,
           "kind": "consensus",
-          "detail": "共识价 586.69，空间 +77.4%"
+          "detail": "共识价 586.69，空间 +78.5%"
         },
         {
           "symbol": "MSFT",
           "note": "微软",
           "group": "focus",
           "hold": "short",
-          "level": "green",
-          "space": 40.3258476442096,
+          "level": "yellow",
+          "space": 41.3967521519212,
           "band": "medium",
           "price": 637.36,
           "kind": "consensus",
-          "detail": "共识价 637.36，空间 +40.3%"
+          "detail": "共识价 637.36，空间 +41.4%"
         },
         {
           "symbol": "SKHY",
@@ -1023,7 +1086,7 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 96.24142650542616,
+          "space": 96.22392804528185,
           "band": "high",
           "price": 253.07,
           "kind": "consensus",
@@ -1035,23 +1098,23 @@
           "group": "technology",
           "hold": "short",
           "level": "yellow",
-          "space": 98.06880228085747,
+          "space": 97.37468088100296,
           "band": "high",
           "price": 1472.8,
           "kind": "consensus",
-          "detail": "共识价 1472.8，空间 +98.1%"
+          "detail": "共识价 1472.8，空间 +97.4%"
         },
         {
           "symbol": "SNDK",
           "note": "闪迪",
           "group": "technology",
           "hold": "short",
-          "level": "yellow",
-          "space": 164.30731324896405,
+          "level": "green",
+          "space": 164.81149012567326,
           "band": "high",
           "price": 236.0,
           "kind": "consensus",
-          "detail": "共识价 236，空间 +164.3%"
+          "detail": "共识价 236，空间 +164.8%"
         },
         {
           "symbol": "STX",
@@ -1059,11 +1122,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 88.85843890286037,
+          "space": 85.2731501257772,
           "band": "medium",
-          "price": 1004.42,
+          "price": 975.88,
           "kind": "consensus",
-          "detail": "共识价 1004.42，空间 +88.9%"
+          "detail": "共识价 975.88，空间 +85.3%"
         },
         {
           "symbol": "NOW",
@@ -1071,11 +1134,11 @@
           "group": "technology",
           "hold": "short",
           "level": "red",
-          "space": 90.95056096658858,
+          "space": 91.51724990725856,
           "band": "high",
           "price": 154.88,
           "kind": "consensus",
-          "detail": "共识价 154.88，空间 +91.0%"
+          "detail": "共识价 154.88，空间 +91.5%"
         },
         {
           "symbol": "INTC",
@@ -1083,11 +1146,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 64.35636686695561,
+          "space": 64.11426485351829,
           "band": "medium",
           "price": 89.91,
           "kind": "consensus",
-          "detail": "共识价 89.91，空间 +64.4%"
+          "detail": "共识价 89.91，空间 +64.1%"
         },
         {
           "symbol": "AMAT",
@@ -1095,11 +1158,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 80.40199378560331,
+          "space": 81.99836734693878,
           "band": "medium",
           "price": 557.37,
           "kind": "consensus",
-          "detail": "共识价 557.37，空间 +80.4%"
+          "detail": "共识价 557.37，空间 +82.0%"
         },
         {
           "symbol": "LITE",
@@ -1107,11 +1170,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 77.49541570079231,
+          "space": 78.04829375374177,
           "band": "medium",
           "price": 1026.03,
           "kind": "consensus",
-          "detail": "共识价 1026.03，空间 +77.5%"
+          "detail": "共识价 1026.03，空间 +78.0%"
         },
         {
           "symbol": "MRVL",
@@ -1119,11 +1182,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 85.93308354696642,
+          "space": 87.74101483423489,
           "band": "medium",
           "price": 282.86,
           "kind": "consensus",
-          "detail": "共识价 282.86，空间 +85.9%"
+          "detail": "共识价 282.86，空间 +87.7%"
         },
         {
           "symbol": "CRDO",
@@ -1131,11 +1194,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 183.2774901005178,
+          "space": 186.21766280107047,
           "band": "high",
           "price": 256.68,
           "kind": "consensus",
-          "detail": "共识价 256.68，空间 +183.3%"
+          "detail": "共识价 256.68，空间 +186.2%"
         },
         {
           "symbol": "TER",
@@ -1143,11 +1206,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 83.81185648841112,
+          "space": 79.35994901443074,
           "band": "medium",
-          "price": 405.25,
+          "price": 394.0,
           "kind": "consensus",
-          "detail": "共识价 405.25，空间 +83.8%"
+          "detail": "共识价 394，空间 +79.4%"
         },
         {
           "symbol": "LRCX",
@@ -1155,11 +1218,11 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 91.69706071658442,
+          "space": 94.59871501687901,
           "band": "high",
           "price": 357.4,
           "kind": "consensus",
-          "detail": "共识价 357.4，空间 +91.7%"
+          "detail": "共识价 357.4，空间 +94.6%"
         },
         {
           "symbol": "NVDA",
@@ -1167,11 +1230,11 @@
           "group": "technology",
           "hold": "short",
           "level": "red",
-          "space": 86.73174541194845,
+          "space": 87.64027309110884,
           "band": "medium",
           "price": 239.11,
           "kind": "consensus",
-          "detail": "共识价 239.11，空间 +86.7%"
+          "detail": "共识价 239.11，空间 +87.6%"
         },
         {
           "symbol": "SPCX",
@@ -1179,11 +1242,11 @@
           "group": "technology",
           "hold": "short",
           "level": "yellow",
-          "space": 83.07626085085013,
+          "space": 82.90580770198373,
           "band": "medium",
           "price": 255.19,
           "kind": "consensus",
-          "detail": "共识价 255.19，空间 +83.1%"
+          "detail": "共识价 255.19，空间 +82.9%"
         },
         {
           "symbol": "GLW",
@@ -1191,23 +1254,23 @@
           "group": "technology",
           "hold": "short",
           "level": "green",
-          "space": 66.59236286101958,
+          "space": 68.20844366069602,
           "band": "medium",
           "price": 171.89,
           "kind": "consensus",
-          "detail": "共识价 171.89，空间 +66.6%"
+          "detail": "共识价 171.89，空间 +68.2%"
         },
         {
           "symbol": "ASML",
           "note": "阿斯麦",
           "group": "technology",
           "hold": "short",
-          "level": "green",
-          "space": 62.3073508453589,
+          "level": "yellow",
+          "space": 63.57999497676755,
           "band": "medium",
           "price": 2084.14,
           "kind": "consensus",
-          "detail": "共识价 2084.14，空间 +62.3%"
+          "detail": "共识价 2084.14，空间 +63.6%"
         },
         {
           "symbol": "NTNX",
@@ -1215,11 +1278,11 @@
           "group": "technology",
           "hold": "short",
           "level": "red",
-          "space": 50.14957264957265,
+          "space": 51.020846765527615,
           "band": "medium",
           "price": 70.27,
           "kind": "consensus",
-          "detail": "共识价 70.27，空间 +50.1%"
+          "detail": "共识价 70.27，空间 +51.0%"
         },
         {
           "symbol": "CRCL",
@@ -1227,11 +1290,11 @@
           "group": "financials",
           "hold": "short",
           "level": "green",
-          "space": 97.97570850202429,
+          "space": 98.44083724903888,
           "band": "high",
           "price": 92.91,
           "kind": "consensus",
-          "detail": "共识价 92.91，空间 +98.0%"
+          "detail": "共识价 92.91，空间 +98.4%"
         },
         {
           "symbol": "CAT",
@@ -1239,11 +1302,11 @@
           "group": "industrials",
           "hold": "short",
           "level": "yellow",
-          "space": 50.02880666084339,
+          "space": 49.05233615524516,
           "band": "medium",
           "price": 807.26,
           "kind": "consensus",
-          "detail": "共识价 807.26，空间 +50.0%"
+          "detail": "共识价 807.26，空间 +49.1%"
         },
         {
           "symbol": "CEG",
@@ -1251,11 +1314,11 @@
           "group": "utilities",
           "hold": "short",
           "level": "green",
-          "space": 41.88364951836117,
+          "space": 41.73162174086602,
           "band": "medium",
           "price": 337.3,
           "kind": "consensus",
-          "detail": "共识价 337.3，空间 +41.9%"
+          "detail": "共识价 337.3，空间 +41.7%"
         },
         {
           "symbol": "NFLX",
@@ -1263,11 +1326,23 @@
           "group": "communications",
           "hold": "short",
           "level": "green",
-          "space": 41.12835920547488,
+          "space": 41.14013855270846,
           "band": "medium",
           "price": 84.55,
           "kind": "consensus",
           "detail": "共识价 84.55，空间 +41.1%"
+        },
+        {
+          "symbol": "BKNG",
+          "note": "在线旅游",
+          "group": "consumer_discretionary",
+          "hold": "short",
+          "level": "green",
+          "space": 40.15445273550784,
+          "band": "medium",
+          "price": 215.06,
+          "kind": "consensus",
+          "detail": "共识价 215.06，空间 +40.2%"
         },
         {
           "symbol": "AAPL",
@@ -1275,11 +1350,11 @@
           "group": "position",
           "hold": "long",
           "level": "yellow",
-          "space": -0.13512347986085158,
+          "space": 0.4409617303049142,
           "band": "low",
           "price": 347.36,
           "kind": "consensus",
-          "detail": "现价超347.36 -0.1%（±3% 内）"
+          "detail": "跌破 347.36 +0.4%（±3% 内）"
         },
         {
           "symbol": "ZS",
@@ -1287,11 +1362,23 @@
           "group": "focus",
           "hold": "short",
           "level": "green",
-          "space": -4.4022812837812655,
+          "space": -4.505510872803098,
           "band": "low",
           "price": 256.46,
           "kind": "consensus",
-          "detail": "现价超256.46 -4.4%"
+          "detail": "现价超256.46 -4.5%"
+        },
+        {
+          "symbol": "COST",
+          "note": "好市多",
+          "group": "focus",
+          "hold": "short",
+          "level": "green",
+          "space": 3.018174354381251,
+          "band": "low",
+          "price": 1104.19,
+          "kind": "consensus",
+          "detail": "现价低1104.19 +3.0%"
         }
       ]
     }
@@ -1299,16 +1386,28 @@
   "target_overlays": {
     "space": [
       {
+        "symbol": "APH",
+        "note": "安费诺",
+        "group": "position",
+        "hold": "long",
+        "level": "yellow",
+        "space": 40.94058086863842,
+        "band": "medium",
+        "price": 105.79,
+        "kind": "consensus",
+        "detail": "共识价 105.79，空间 +40.9%"
+      },
+      {
         "symbol": "AVGO",
         "note": "博通",
         "group": "position",
         "hold": "long",
-        "level": "red",
-        "space": 53.905514203250796,
+        "level": "yellow",
+        "space": 53.71404296637942,
         "band": "medium",
         "price": 506.58,
         "kind": "consensus",
-        "detail": "共识价 506.58，空间 +53.9%"
+        "detail": "共识价 506.58，空间 +53.7%"
       },
       {
         "symbol": "CRSP",
@@ -1316,11 +1415,11 @@
         "group": "position",
         "hold": "short",
         "level": "green",
-        "space": 88.4403264945952,
+        "space": 89.48535936113576,
         "band": "medium",
         "price": 85.42,
         "kind": "consensus",
-        "detail": "共识价 85.42，空间 +88.4%"
+        "detail": "共识价 85.42，空间 +89.5%"
       },
       {
         "symbol": "GOOGL",
@@ -1328,11 +1427,11 @@
         "group": "position",
         "hold": "long",
         "level": "green",
-        "space": 42.71632389970161,
+        "space": 43.770467942653376,
         "band": "medium",
         "price": 395.11,
         "kind": "consensus",
-        "detail": "共识价 395.11，空间 +42.7%"
+        "detail": "共识价 395.11，空间 +43.8%"
       },
       {
         "symbol": "UBER",
@@ -1340,7 +1439,7 @@
         "group": "position",
         "hold": "short",
         "level": "yellow",
-        "space": 60.602094240837694,
+        "space": 60.62837506136475,
         "band": "medium",
         "price": 98.16,
         "kind": "consensus",
@@ -1352,35 +1451,35 @@
         "group": "position",
         "hold": "short",
         "level": "green",
-        "space": 83.75962673562314,
+        "space": 85.77517617640373,
         "band": "medium",
         "price": 326.89,
         "kind": "consensus",
-        "detail": "共识价 326.89，空间 +83.8%"
+        "detail": "共识价 326.89，空间 +85.8%"
       },
       {
         "symbol": "TSM",
         "note": "台积电",
         "group": "focus",
         "hold": "short",
-        "level": "green",
-        "space": 77.39779874213836,
+        "level": "yellow",
+        "space": 78.50427480451516,
         "band": "medium",
         "price": 586.69,
         "kind": "consensus",
-        "detail": "共识价 586.69，空间 +77.4%"
+        "detail": "共识价 586.69，空间 +78.5%"
       },
       {
         "symbol": "MSFT",
         "note": "微软",
         "group": "focus",
         "hold": "short",
-        "level": "green",
-        "space": 40.3258476442096,
+        "level": "yellow",
+        "space": 41.3967521519212,
         "band": "medium",
         "price": 637.36,
         "kind": "consensus",
-        "detail": "共识价 637.36，空间 +40.3%"
+        "detail": "共识价 637.36，空间 +41.4%"
       },
       {
         "symbol": "SKHY",
@@ -1388,7 +1487,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 96.24142650542616,
+        "space": 96.22392804528185,
         "band": "high",
         "price": 253.07,
         "kind": "consensus",
@@ -1400,23 +1499,23 @@
         "group": "technology",
         "hold": "short",
         "level": "yellow",
-        "space": 98.06880228085747,
+        "space": 97.37468088100296,
         "band": "high",
         "price": 1472.8,
         "kind": "consensus",
-        "detail": "共识价 1472.8，空间 +98.1%"
+        "detail": "共识价 1472.8，空间 +97.4%"
       },
       {
         "symbol": "SNDK",
         "note": "闪迪",
         "group": "technology",
         "hold": "short",
-        "level": "yellow",
-        "space": 164.30731324896405,
+        "level": "green",
+        "space": 164.81149012567326,
         "band": "high",
         "price": 236.0,
         "kind": "consensus",
-        "detail": "共识价 236，空间 +164.3%"
+        "detail": "共识价 236，空间 +164.8%"
       },
       {
         "symbol": "STX",
@@ -1424,11 +1523,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 88.85843890286037,
+        "space": 85.2731501257772,
         "band": "medium",
-        "price": 1004.42,
+        "price": 975.88,
         "kind": "consensus",
-        "detail": "共识价 1004.42，空间 +88.9%"
+        "detail": "共识价 975.88，空间 +85.3%"
       },
       {
         "symbol": "NOW",
@@ -1436,11 +1535,11 @@
         "group": "technology",
         "hold": "short",
         "level": "red",
-        "space": 90.95056096658858,
+        "space": 91.51724990725856,
         "band": "high",
         "price": 154.88,
         "kind": "consensus",
-        "detail": "共识价 154.88，空间 +91.0%"
+        "detail": "共识价 154.88，空间 +91.5%"
       },
       {
         "symbol": "INTC",
@@ -1448,11 +1547,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 64.35636686695561,
+        "space": 64.11426485351829,
         "band": "medium",
         "price": 89.91,
         "kind": "consensus",
-        "detail": "共识价 89.91，空间 +64.4%"
+        "detail": "共识价 89.91，空间 +64.1%"
       },
       {
         "symbol": "AMAT",
@@ -1460,11 +1559,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 80.40199378560331,
+        "space": 81.99836734693878,
         "band": "medium",
         "price": 557.37,
         "kind": "consensus",
-        "detail": "共识价 557.37，空间 +80.4%"
+        "detail": "共识价 557.37，空间 +82.0%"
       },
       {
         "symbol": "LITE",
@@ -1472,11 +1571,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 77.49541570079231,
+        "space": 78.04829375374177,
         "band": "medium",
         "price": 1026.03,
         "kind": "consensus",
-        "detail": "共识价 1026.03，空间 +77.5%"
+        "detail": "共识价 1026.03，空间 +78.0%"
       },
       {
         "symbol": "MRVL",
@@ -1484,11 +1583,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 85.93308354696642,
+        "space": 87.74101483423489,
         "band": "medium",
         "price": 282.86,
         "kind": "consensus",
-        "detail": "共识价 282.86，空间 +85.9%"
+        "detail": "共识价 282.86，空间 +87.7%"
       },
       {
         "symbol": "CRDO",
@@ -1496,11 +1595,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 183.2774901005178,
+        "space": 186.21766280107047,
         "band": "high",
         "price": 256.68,
         "kind": "consensus",
-        "detail": "共识价 256.68，空间 +183.3%"
+        "detail": "共识价 256.68，空间 +186.2%"
       },
       {
         "symbol": "TER",
@@ -1508,11 +1607,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 83.81185648841112,
+        "space": 79.35994901443074,
         "band": "medium",
-        "price": 405.25,
+        "price": 394.0,
         "kind": "consensus",
-        "detail": "共识价 405.25，空间 +83.8%"
+        "detail": "共识价 394，空间 +79.4%"
       },
       {
         "symbol": "LRCX",
@@ -1520,11 +1619,11 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 91.69706071658442,
+        "space": 94.59871501687901,
         "band": "high",
         "price": 357.4,
         "kind": "consensus",
-        "detail": "共识价 357.4，空间 +91.7%"
+        "detail": "共识价 357.4，空间 +94.6%"
       },
       {
         "symbol": "NVDA",
@@ -1532,11 +1631,11 @@
         "group": "technology",
         "hold": "short",
         "level": "red",
-        "space": 86.73174541194845,
+        "space": 87.64027309110884,
         "band": "medium",
         "price": 239.11,
         "kind": "consensus",
-        "detail": "共识价 239.11，空间 +86.7%"
+        "detail": "共识价 239.11，空间 +87.6%"
       },
       {
         "symbol": "SPCX",
@@ -1544,11 +1643,11 @@
         "group": "technology",
         "hold": "short",
         "level": "yellow",
-        "space": 83.07626085085013,
+        "space": 82.90580770198373,
         "band": "medium",
         "price": 255.19,
         "kind": "consensus",
-        "detail": "共识价 255.19，空间 +83.1%"
+        "detail": "共识价 255.19，空间 +82.9%"
       },
       {
         "symbol": "GLW",
@@ -1556,23 +1655,23 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "space": 66.59236286101958,
+        "space": 68.20844366069602,
         "band": "medium",
         "price": 171.89,
         "kind": "consensus",
-        "detail": "共识价 171.89，空间 +66.6%"
+        "detail": "共识价 171.89，空间 +68.2%"
       },
       {
         "symbol": "ASML",
         "note": "阿斯麦",
         "group": "technology",
         "hold": "short",
-        "level": "green",
-        "space": 62.3073508453589,
+        "level": "yellow",
+        "space": 63.57999497676755,
         "band": "medium",
         "price": 2084.14,
         "kind": "consensus",
-        "detail": "共识价 2084.14，空间 +62.3%"
+        "detail": "共识价 2084.14，空间 +63.6%"
       },
       {
         "symbol": "NTNX",
@@ -1580,11 +1679,11 @@
         "group": "technology",
         "hold": "short",
         "level": "red",
-        "space": 50.14957264957265,
+        "space": 51.020846765527615,
         "band": "medium",
         "price": 70.27,
         "kind": "consensus",
-        "detail": "共识价 70.27，空间 +50.1%"
+        "detail": "共识价 70.27，空间 +51.0%"
       },
       {
         "symbol": "CRCL",
@@ -1592,11 +1691,11 @@
         "group": "financials",
         "hold": "short",
         "level": "green",
-        "space": 97.97570850202429,
+        "space": 98.44083724903888,
         "band": "high",
         "price": 92.91,
         "kind": "consensus",
-        "detail": "共识价 92.91，空间 +98.0%"
+        "detail": "共识价 92.91，空间 +98.4%"
       },
       {
         "symbol": "CAT",
@@ -1604,11 +1703,11 @@
         "group": "industrials",
         "hold": "short",
         "level": "yellow",
-        "space": 50.02880666084339,
+        "space": 49.05233615524516,
         "band": "medium",
         "price": 807.26,
         "kind": "consensus",
-        "detail": "共识价 807.26，空间 +50.0%"
+        "detail": "共识价 807.26，空间 +49.1%"
       },
       {
         "symbol": "CEG",
@@ -1616,11 +1715,11 @@
         "group": "utilities",
         "hold": "short",
         "level": "green",
-        "space": 41.88364951836117,
+        "space": 41.73162174086602,
         "band": "medium",
         "price": 337.3,
         "kind": "consensus",
-        "detail": "共识价 337.3，空间 +41.9%"
+        "detail": "共识价 337.3，空间 +41.7%"
       },
       {
         "symbol": "NFLX",
@@ -1628,11 +1727,23 @@
         "group": "communications",
         "hold": "short",
         "level": "green",
-        "space": 41.12835920547488,
+        "space": 41.14013855270846,
         "band": "medium",
         "price": 84.55,
         "kind": "consensus",
         "detail": "共识价 84.55，空间 +41.1%"
+      },
+      {
+        "symbol": "BKNG",
+        "note": "在线旅游",
+        "group": "consumer_discretionary",
+        "hold": "short",
+        "level": "green",
+        "space": 40.15445273550784,
+        "band": "medium",
+        "price": 215.06,
+        "kind": "consensus",
+        "detail": "共识价 215.06，空间 +40.2%"
       }
     ],
     "reached": [
@@ -1642,11 +1753,11 @@
         "group": "position",
         "hold": "long",
         "level": "yellow",
-        "space": -0.13512347986085158,
+        "space": 0.4409617303049142,
         "band": "low",
         "price": 347.36,
         "kind": "consensus",
-        "detail": "现价超347.36 -0.1%（±3% 内）"
+        "detail": "跌破 347.36 +0.4%（±3% 内）"
       },
       {
         "symbol": "ZS",
@@ -1654,15 +1765,40 @@
         "group": "focus",
         "hold": "short",
         "level": "green",
-        "space": -4.4022812837812655,
+        "space": -4.505510872803098,
         "band": "low",
         "price": 256.46,
         "kind": "consensus",
-        "detail": "现价超256.46 -4.4%"
+        "detail": "现价超256.46 -4.5%"
+      },
+      {
+        "symbol": "COST",
+        "note": "好市多",
+        "group": "focus",
+        "hold": "short",
+        "level": "green",
+        "space": 3.018174354381251,
+        "band": "low",
+        "price": 1104.19,
+        "kind": "consensus",
+        "detail": "现价低1104.19 +3.0%"
       }
     ]
   },
   "text_only": [
+    {
+      "symbol": "SPYM",
+      "kind": "rsi",
+      "shape": "▼",
+      "side": "",
+      "rsi_n": 1,
+      "rsi_side": "超卖",
+      "detail": "RSI 1条 ↓超卖",
+      "group": "position",
+      "level": "green",
+      "hold": "long",
+      "note": "标普ETF"
+    },
     {
       "symbol": "SCHD",
       "kind": "rsi",
@@ -1696,11 +1832,24 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差5.18% · RSI 1条 ↓超卖",
+      "detail": "逼近布林下轨▼ 还差3.36% · RSI 1条 ↓超卖",
       "group": "technology",
       "level": "green",
       "hold": "short",
       "note": "高速互连"
+    },
+    {
+      "symbol": "TMO",
+      "kind": "boll",
+      "shape": "▼",
+      "side": "下轨",
+      "rsi_n": 0,
+      "rsi_side": "",
+      "detail": "逼近布林下轨▼ 还差1.10%",
+      "group": "healthcare",
+      "level": "green",
+      "hold": "short",
+      "note": "赛默飞世尔科技"
     },
     {
       "symbol": "ISRG",
@@ -1709,7 +1858,7 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差0.18% · RSI 1条 ↓超卖",
+      "detail": "跌破布林下轨▼ · RSI 1条 ↓超卖",
       "group": "healthcare",
       "level": "green",
       "hold": "short",
@@ -1722,7 +1871,7 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差0.37% · RSI 1条 ↓超卖",
+      "detail": "逼近布林下轨▼ 还差0.44% · RSI 1条 ↓超卖",
       "group": "healthcare",
       "level": "green",
       "hold": "short",
@@ -1735,11 +1884,24 @@
       "side": "下轨",
       "rsi_n": 0,
       "rsi_side": "",
-      "detail": "逼近布林下轨▼ 还差0.19%",
+      "detail": "逼近布林下轨▼ 还差0.20%",
       "group": "financials",
       "level": "green",
       "hold": "short",
       "note": "安达保险"
+    },
+    {
+      "symbol": "AXP",
+      "kind": "boll",
+      "shape": "▼",
+      "side": "下轨",
+      "rsi_n": 0,
+      "rsi_side": "",
+      "detail": "逼近布林下轨▼ 还差0.90%",
+      "group": "financials",
+      "level": "green",
+      "hold": "short",
+      "note": "美国运通"
     },
     {
       "symbol": "BX",
@@ -1748,7 +1910,7 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差1.05% · RSI 1条 ↓超卖",
+      "detail": "逼近布林下轨▼ 还差0.89% · RSI 1条 ↓超卖",
       "group": "financials",
       "level": "green",
       "hold": "short",
@@ -1761,7 +1923,7 @@
       "side": "下轨",
       "rsi_n": 0,
       "rsi_side": "",
-      "detail": "逼近布林下轨▼ 还差0.81%",
+      "detail": "逼近布林下轨▼ 还差0.75%",
       "group": "materials",
       "level": "green",
       "hold": "short",
@@ -1774,7 +1936,7 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差0.51% · RSI 1条 ↓超卖",
+      "detail": "逼近布林下轨▼ 还差0.50% · RSI 1条 ↓超卖",
       "group": "utilities",
       "level": "green",
       "hold": "short",
@@ -1787,7 +1949,7 @@
       "side": "下轨",
       "rsi_n": 0,
       "rsi_side": "",
-      "detail": "逼近布林下轨▼ 还差0.19%",
+      "detail": "逼近布林下轨▼ 还差0.21%",
       "group": "consumer_staples",
       "level": "green",
       "hold": "short",
@@ -1800,7 +1962,7 @@
       "side": "下轨",
       "rsi_n": 1,
       "rsi_side": "超卖",
-      "detail": "逼近布林下轨▼ 还差0.26% · RSI 1条 ↓超卖",
+      "detail": "逼近布林下轨▼ 还差0.24% · RSI 1条 ↓超卖",
       "group": "consumer_staples",
       "level": "green",
       "hold": "short",
@@ -1813,7 +1975,7 @@
       "side": "下轨",
       "rsi_n": 0,
       "rsi_side": "",
-      "detail": "逼近布林下轨▼ 还差0.77%",
+      "detail": "逼近布林下轨▼ 还差0.83%",
       "group": "consumer_staples",
       "level": "green",
       "hold": "short",
@@ -1821,18 +1983,8 @@
     }
   ],
   "earnings_week": {
-    "asof": "2026-12-10",
+    "asof": "2026-12-11",
     "members": [
-      {
-        "symbol": "AVGO",
-        "note": "博通",
-        "group": "position",
-        "level": "red",
-        "hold": "long",
-        "date": "2026-12-09",
-        "timing": "post",
-        "kind": "expected"
-      },
       {
         "symbol": "COST",
         "note": "好市多",
@@ -1874,7 +2026,7 @@
         "group": "position",
         "hold": "short",
         "level": "green",
-        "dev": "-33.7%"
+        "dev": "-34.4%"
       },
       {
         "symbol": "MA",
@@ -1882,7 +2034,7 @@
         "group": "focus",
         "hold": "short",
         "level": "green",
-        "dev": "+20.5%"
+        "dev": "+20.2%"
       },
       {
         "symbol": "V",
@@ -1890,7 +2042,7 @@
         "group": "focus",
         "hold": "short",
         "level": "green",
-        "dev": "+21.4%"
+        "dev": "+21.1%"
       },
       {
         "symbol": "ZS",
@@ -1898,7 +2050,7 @@
         "group": "focus",
         "hold": "short",
         "level": "green",
-        "dev": "+55.0%"
+        "dev": "+55.2%"
       },
       {
         "symbol": "IBIT",
@@ -1914,7 +2066,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-30.6%"
+        "dev": "-31.2%"
       },
       {
         "symbol": "CRDO",
@@ -1922,7 +2074,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-49.6%"
+        "dev": "-50.1%"
       },
       {
         "symbol": "CRWD",
@@ -1930,7 +2082,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "+29.8%"
+        "dev": "+29.7%"
       },
       {
         "symbol": "GLW",
@@ -1938,7 +2090,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-33.3%"
+        "dev": "-33.9%"
       },
       {
         "symbol": "INTC",
@@ -1946,7 +2098,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-38.0%"
+        "dev": "-37.9%"
       },
       {
         "symbol": "LITE",
@@ -1954,7 +2106,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-28.8%"
+        "dev": "-29.0%"
       },
       {
         "symbol": "LRCX",
@@ -1962,7 +2114,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-33.6%"
+        "dev": "-34.6%"
       },
       {
         "symbol": "NVDA",
@@ -1970,7 +2122,7 @@
         "group": "technology",
         "hold": "short",
         "level": "red",
-        "dev": "-36.1%"
+        "dev": "-36.5%"
       },
       {
         "symbol": "PANW",
@@ -1978,15 +2130,15 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "+50.3%"
+        "dev": "+50.5%"
       },
       {
         "symbol": "SNDK",
         "note": "闪迪",
         "group": "technology",
         "hold": "short",
-        "level": "yellow",
-        "dev": "-44.7%"
+        "level": "green",
+        "dev": "-44.8%"
       },
       {
         "symbol": "TER",
@@ -1994,7 +2146,7 @@
         "group": "technology",
         "hold": "short",
         "level": "green",
-        "dev": "-35.9%"
+        "dev": "-36.1%"
       },
       {
         "symbol": "ABBV",
@@ -2010,7 +2162,7 @@
         "group": "healthcare",
         "hold": "short",
         "level": "green",
-        "dev": "+22.0%"
+        "dev": "+21.4%"
       },
       {
         "symbol": "MRNA",
@@ -2026,7 +2178,7 @@
         "group": "financials",
         "hold": "short",
         "level": "green",
-        "dev": "-44.7%"
+        "dev": "-44.8%"
       },
       {
         "symbol": "CAT",
@@ -2034,7 +2186,7 @@
         "group": "industrials",
         "hold": "short",
         "level": "yellow",
-        "dev": "-32.0%"
+        "dev": "-31.6%"
       },
       {
         "symbol": "NFLX",
@@ -2061,7 +2213,7 @@
   },
   "treasury_reference": {
     "ok": true,
-    "value": 4.950999736785889,
+    "value": 4.936999797821045,
     "date": "2026-12-10",
     "source": "Yahoo ^TNX",
     "unit": "%",
@@ -2070,10 +2222,10 @@
     "quote_name": null,
     "observed_date": null,
     "observed_value": null,
-    "delta_month": -0.032000064849853516
+    "delta_month": -0.046000003814697266
   },
   "coverage": "数据源日线；完整23小时夜盘/日盘覆盖尚未验证。自动日报不并入实时价；手动常规盘中按当前报价重算。",
-  "data_time_text": "12-10 23:31 盘中",
+  "data_time_text": "12-11 00:32 盘中",
   "market_risk": {
     "level": "yellow",
     "label": "留意",
@@ -2092,17 +2244,17 @@
   "risk_quotes": {
     "vix": {
       "ok": true,
-      "value": 21.760000228881836,
+      "value": 23.3799991607666,
       "date": "2026-12-10",
       "source": "Yahoo ^VIX",
       "drawdown": null
     },
     "sp500": {
       "ok": true,
-      "value": 7152.18994140625,
+      "value": 7127.10009765625,
       "date": "2026-12-10",
       "source": "Yahoo ^GSPC",
-      "drawdown": -8.527256534918227
+      "drawdown": -8.848142425774686
     }
   },
   "nfci_cache": {
@@ -2144,33 +2296,29 @@
     "checked_at": "2026-12-09T20:33:15.017431-05:00",
     "result": "ok",
     "schema_version": 2,
-    "asof": "2026-12-10T15:30:18.419991+00:00"
+    "asof": "2026-12-10T16:30:50.347198+00:00"
   },
   "consensus": {
     "source": "stockanalysis.com（S&P Global）",
     "stat": {
       "due": 8,
-      "deferred": 8,
-      "tried": 0,
-      "ok": 0,
+      "deferred": 0,
+      "tried": 8,
+      "ok": 8,
       "none": 0,
       "fail": 0,
       "stopped": "",
       "quota": {
-        "date": "2026-12-10",
+        "date": "2026-12-11",
         "symbols": [
-          "ASML",
-          "AVGO",
-          "CEG",
-          "COST",
-          "CRSP",
-          "DELL",
-          "GLW",
-          "GS",
-          "MRK",
-          "MRNA",
-          "NTNX",
-          "TTWO"
+          "JNJ",
+          "JPM",
+          "KO",
+          "NXPI",
+          "SPGI",
+          "STX",
+          "TER",
+          "V"
         ],
         "retry_symbols": []
       }
@@ -2200,7 +2348,8 @@
         "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-12-10"
+        "try": "2026-12-10",
+        "ne": "2027-03-03"
       },
       "CRSP": {
         "avg": 85.42,
@@ -2304,12 +2453,12 @@
         "ne": "2027-01-28"
       },
       "V": {
-        "avg": 454.1,
-        "upd": "2026-11-24",
-        "r": "2026-11-26",
+        "avg": 456.97,
+        "upd": "2026-12-09",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-01-28"
       },
       "MSFT": {
@@ -2331,12 +2480,12 @@
         "ne": "2027-01-28"
       },
       "NXPI": {
-        "avg": 302.21,
-        "upd": "2026-10-28",
-        "r": "2026-11-26",
+        "avg": 300.89,
+        "upd": "2026-11-30",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-02-01"
       },
       "GEHC": {
@@ -2376,12 +2525,12 @@
         "ne": "2027-02-10"
       },
       "STX": {
-        "avg": 1004.42,
-        "upd": "2026-11-25",
-        "r": "2026-11-26",
+        "avg": 975.88,
+        "upd": "2026-12-10",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-01-26"
       },
       "NOW": {
@@ -2475,12 +2624,12 @@
         "ne": "2027-02-16"
       },
       "TER": {
-        "avg": 405.25,
-        "upd": "2026-11-11",
-        "r": "2026-11-26",
+        "avg": 394.0,
+        "upd": "2026-11-24",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-01-27"
       },
       "PLTR": {
@@ -2592,12 +2741,12 @@
         "ne": "2027-02-03"
       },
       "JNJ": {
-        "avg": 279.85,
-        "upd": "2026-11-20",
-        "r": "2026-11-26",
+        "avg": 284.26,
+        "upd": "2026-12-09",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-01-20"
       },
       "MRNA": {
@@ -2646,12 +2795,12 @@
         "ne": "2027-01-28"
       },
       "SPGI": {
-        "avg": 529.35,
-        "upd": "2026-11-20",
-        "r": "2026-11-26",
+        "avg": 533.14,
+        "upd": "2026-12-10",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-02-09"
       },
       "GS": {
@@ -2673,12 +2822,12 @@
         "ne": "2027-02-24"
       },
       "JPM": {
-        "avg": 373.65,
-        "upd": "2026-11-20",
-        "r": "2026-11-26",
+        "avg": 372.92,
+        "upd": "2026-12-09",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-01-14"
       },
       "XOM": {
@@ -2790,12 +2939,12 @@
         "ne": "2027-01-22"
       },
       "KO": {
-        "avg": 99.84,
-        "upd": "2026-11-24",
-        "r": "2026-11-26",
+        "avg": 100.64,
+        "upd": "2026-12-10",
+        "r": "2026-12-10",
         "r_tz": "America/New_York",
         "s": "ok",
-        "try": "2026-11-26",
+        "try": "2026-12-11",
         "ne": "2027-02-09"
       },
       "TTWO": {
@@ -2872,25 +3021,21 @@
       }
     },
     "quota": {
-      "date": "2026-12-10",
+      "date": "2026-12-11",
       "symbols": [
-        "ASML",
-        "AVGO",
-        "CEG",
-        "COST",
-        "CRSP",
-        "DELL",
-        "GLW",
-        "GS",
-        "MRK",
-        "MRNA",
-        "NTNX",
-        "TTWO"
+        "JNJ",
+        "JPM",
+        "KO",
+        "NXPI",
+        "SPGI",
+        "STX",
+        "TER",
+        "V"
       ],
       "retry_symbols": []
     },
     "schema_version": 2,
-    "asof": "2026-12-10T15:31:14.734038+00:00",
+    "asof": "2026-12-10T16:32:02.604218+00:00",
     "entry_meta": {
       "HII": {
         "facts": {
@@ -2938,9 +3083,9 @@
           "digest": "7879ef908290606c0ba9c2308c4c634e3992a90f83a343476e87f447496a41a0"
         },
         "events": {
-          "asof": "2026-12-10T14:11:12.728281+00:00",
+          "asof": "2026-12-10T16:32:02.604218+00:00",
           "at": null,
-          "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+          "digest": "089edc028de4e764e6bc9099a6c0199f7d943283a8e6440942a154504f6cca0a"
         }
       },
       "CRSP": {
@@ -3132,14 +3277,14 @@
       },
       "V": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "3a519d47a4170cbd9756ead4d9e3d74d6dcfcc1648504d770069b95f47ef1e2f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "0f6a676076250a5ca06453a6ac8e4fe4ac41828a99856655439e4377520e89d6"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-12-10T01:34:49.949444+00:00",
@@ -3183,14 +3328,14 @@
       },
       "NXPI": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "126109ea4103f5f3f94aef01edcd4c684608734c5e84bb9b8bd1158a4b5ec350"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "ed37045fb185d9311226d72fb420a3a5c4708e81886b1c63f20f18384679487d"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-11-25T11:49:24.719778+00:00",
@@ -3268,14 +3413,14 @@
       },
       "STX": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "16e1d052dd2eca318d2e0f626943c72874ce8bd381085bba20f6c2d053268c03"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "0774ae91535466a68b56e714a0d02491b494dd5ff4ce652aa989241f42b739c1"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-11-25T11:49:24.719778+00:00",
@@ -3455,14 +3600,14 @@
       },
       "TER": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "559c10a5fbdee8226e651ec60bcffce0570afbe668f2c05ceae82854e70baa4c"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "6968cc8f48c2909cd543581336011d4841c2fa78cc1d45f87508add111d5843f"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-11-25T11:49:24.719778+00:00",
@@ -3676,14 +3821,14 @@
       },
       "JNJ": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "2d5c4e459ba8097dfa1c11be3d0142097674abfb07e8250db08877cd1ef2c696"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "35f621b03a67abb3751f600b03bff90e72d2f8d902eb30f99ed53d5fd671d3fe"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-12-01T15:13:11.325460+00:00",
@@ -3778,14 +3923,14 @@
       },
       "SPGI": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "61644e75d5bb341499ad6980a6bf7527ae9206a0fde1c8869113d9b19647ced3"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "5b8fc24a8582656887974d74ddffb9a6233104308f5779522b8be9ea7d474a71"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-11-25T11:49:24.719778+00:00",
@@ -3829,14 +3974,14 @@
       },
       "JPM": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "1d3a870cd673ec4486e838eb4a02e529d412bfba9dab119418cd2cc60fd1dae9"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "8da5d6e750d5b50a718e386550377ed57a082da7aeb2f9f637d3880f4986474e"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-10-27T04:03:55.654708+00:00",
@@ -4050,14 +4195,14 @@
       },
       "KO": {
         "facts": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-26T00:00:00+00:00",
-          "digest": "7a85cf79754d732e2f286230c817e217ee2fe076078760142a810099410c148c"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "b3802226acedfbf645ea4215918008cba507cbad3eaa0f2aafec8d85e44255a7"
         },
         "attempt": {
-          "asof": "2026-11-26T06:25:02.993879+00:00",
-          "at": "2026-11-25T16:00:00+00:00",
-          "digest": "280a7b56bb45f28adfde43b17325dad444ed99ca5c624208669f0739bc8e817f"
+          "asof": "2026-12-10T16:32:02.604218+00:00",
+          "at": "2026-12-10T16:00:00+00:00",
+          "digest": "abefc3fec1766aac6985f55015d7d0ac8eeb03459a5fd1fa03b04501477594b3"
         },
         "events": {
           "asof": "2026-11-25T11:49:24.719778+00:00",
@@ -4208,8 +4353,8 @@
     "dated": 78,
     "pending": 1,
     "failed": 0,
-    "fetched": 0,
-    "cached": 79,
+    "fetched": 1,
+    "cached": 78,
     "deferred": 0,
     "data": {
       "BRK-B": {
@@ -4238,12 +4383,11 @@
         "status": "ok"
       },
       "AVGO": {
-        "date": "2026-12-09",
-        "timing": "post",
-        "kind": "expected",
-        "label": "Earnings Date",
-        "cross": "agree",
-        "fetched": "2026-12-07",
+        "date": "2027-03-03",
+        "timing": "",
+        "kind": "estimated",
+        "source2": "yahoo",
+        "fetched": "2026-12-10",
         "status": "ok"
       },
       "CRSP": {
@@ -5092,7 +5236,7 @@
       ]
     },
     "schema_version": 2,
-    "asof": "2026-12-10T15:31:14.714095+00:00",
+    "asof": "2026-12-10T16:31:47.840238+00:00",
     "entry_meta": {
       "BRK-B": {
         "facts": {
@@ -5147,13 +5291,13 @@
       },
       "AVGO": {
         "facts": {
-          "asof": "2026-12-08T01:34:17.098400+00:00",
-          "at": "2026-12-07T00:00:00+00:00",
-          "digest": "e6503ffef55a883f53d2a1426114c0f26eff7a3f3d0c13860312ddc85a06be96"
+          "asof": "2026-12-10T16:31:47.840238+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
+          "digest": "09b17aecde2ce657f70ff5f7d084cd4d6f1398e3dbcb38311ba15ddad5868d1d"
         },
         "attempt": {
-          "asof": "2026-12-08T01:34:17.098400+00:00",
-          "at": "2026-12-07T00:00:00+00:00",
+          "asof": "2026-12-10T16:31:47.840238+00:00",
+          "at": "2026-12-10T00:00:00+00:00",
           "digest": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288"
         },
         "events": {
@@ -6472,19 +6616,19 @@
       "text": "未快速上涨",
       "source": "Yahoo NYMEX WTI期货",
       "url": "https://finance.yahoo.com/quote/CL=F/",
-      "price": 82.30000305175781,
+      "price": 81.75,
       "date": "2026-12-10",
       "contract": "Crude Oil Jan 27",
-      "day": 0.353616519904007,
+      "day": -0.31703710456996315,
       "day_from": "2026-12-09",
-      "week": -2.4419126881098836,
-      "month": -3.6638151027003323,
+      "week": -3.0938840581649956,
+      "month": -4.3076206157438435,
       "incomplete": false,
       "contract_symbol": "CLF27.NYM"
     },
-    "assessed_at": "2026-12-10T23:30:16.878088+08:00",
+    "assessed_at": "2026-12-11T00:30:48.962663+08:00",
     "schema_version": 2,
-    "asof": "2026-12-10T15:30:18.783099+00:00"
+    "asof": "2026-12-10T16:30:50.622358+00:00"
   },
   "data_lag": {
     "target": "2026-12-10",
