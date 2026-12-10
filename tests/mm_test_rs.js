@@ -412,7 +412,9 @@ async function check(name, fn) {
     f.win.document.hidden=true;f.events.visibilitychange();assert.equal(f.urls.length,requests);
     const timers=f.timers.length;const hedge=()=>f.timers.filter(t=>t.ms===1200).length,hedge0=hedge();   // 2026-11-24 规则核验的「1.2 秒后并发读公开原文」对冲计时器不算轮询计时器
     await f.win.MMRunStatus.refresh();
-    assert.equal(f.timers.length-timers-(hedge()-hedge0),f.urls.length-requests,'隐藏页面只有请求超时计时器，不排下一轮查询');
+    // 2026-12-11：云端运行态查询是轻量直连（不占请求超时计时器），等式里单独扣掉。
+    const cloudCalls = f.urls.slice(requests).filter(u => u.includes('/daily.yml/runs?') && u.includes('per_page=1')).length;
+    assert.equal(f.timers.length-timers-(hedge()-hedge0),f.urls.length-requests-cloudCalls,'隐藏页面只有请求超时计时器，不排下一轮查询');
     f.data.holdingsSHA=C;f.win.document.hidden=false;f.events.visibilitychange();
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(f.els.ruleLightTxt.textContent,'正在更新');assert.equal(f.data.reloads.length,0);
@@ -680,7 +682,7 @@ async function check(name, fn) {
     await f.win.MMRunStatus.refresh();assert.match(f.els.runLightTxt.textContent,/成功 ·未记录（北京）/);
     assert.doesNotMatch(f.els.runLightTxt.textContent,/09:05:06/);
   });
-  await check('本次手动运行发布后显示新完成时间，但不伪装旧表格已经刷新', async () => {
+  await check('本次手动运行发布后状态灯只报需刷新，不伪装旧表格已经刷新', async () => {
     const page=snapshot();page.finished_at='2026-10-08T01:05:06Z';
     const f=fixture(page);f.data.dispatchSuccess=true;
     f.win.MMRunStatus.init({getToken:()=> 'github_pat_test'});
@@ -691,10 +693,9 @@ async function check(name, fn) {
     f.data.run={id:2,event:'workflow_dispatch',display_title:f.data.requestId,status:'completed',conclusion:'success'};
     const result=await f.win.MMRunStatus.refresh();
     assert.equal(result.manual.phase,'published');
-    assert.match(f.els.runLightTxt.textContent,/成功 ·2026-10-08 10:11（北京）/);
-    assert.doesNotMatch(f.els.runLightTxt.textContent,/红\d/);
-    assert.match(f.els.runLightTxt.textContent,/·新结果已发布$/);
-    assert.doesNotMatch(f.els.runLightTxt.textContent,/本页仍是旧数据|刷新当前看板/);
+    // 2026-12-11 用户：发布后本页旧版，灯只报「需刷新」，不再拿新完成时间冒充已刷新。
+    assert.equal(f.els.runLightTxt.textContent,'需刷新');
+    assert.doesNotMatch(f.els.runLightTxt.textContent,/成功 ·|红\d|新结果已发布|本页仍是旧数据|刷新当前看板/);
     await f.els.btnCheckStatus.onclick();
     assert.match(f.els.checkResult.textContent,/已有新版，请刷新当前看板/);
     assert.equal(f.els.checkResult.children.at(-1).textContent,'刷新当前看板');
@@ -901,8 +902,8 @@ async function check(name, fn) {
     const s = await f.win.MMRunStatus.refresh();
     assert.equal(s.manual.phase, 'published');
     assert.equal(s.request_id, fresh.request_id);
-    assert.match(f.els.runLightTxt.textContent, /新结果已发布/);
-    assert.doesNotMatch(f.els.runLightTxt.textContent, /本页仍是旧数据|刷新当前看板/);
+    assert.equal(f.els.runLightTxt.textContent, '需刷新');
+    assert.doesNotMatch(f.els.runLightTxt.textContent, /本页仍是旧数据|刷新当前看板|成功 ·/);
     f.data.failPublic = false;
     const next = await f.win.MMRunStatus.startManual();
     assert.notEqual(next.request_id, fresh.request_id);
@@ -1126,6 +1127,7 @@ async function check(name, fn) {
       const pending = f.els.btnCheckStatus.onclick().then(() => { finished = true; });
       await flush();
       assert.equal(f.timers.filter(t => t.active && t.ms !== 15000 && t.ms !== 4500 && t.ms !== 1200).length, 0);
+      // 2026-12-11：云端运行态查询走轻量直连，不占请求超时计时器，后台轮询仍唯一。
       assert.equal(f.timers.filter(t => t.active && t.ms === 15000).length, 1);
       const count = f.urls.length;
       f.advance(11000); staleTimer.fn(); await flush();
@@ -1262,6 +1264,31 @@ async function check(name, fn) {
       await f.els.btnCheckStatus.onclick();
       assert.doesNotMatch(f.els.checkResult.textContent, /约 30 分钟后自动再试/);
     }
+  });
+  // 2026-12-11 用户：灯读云端运行状态，进行中只一种「等待发布」灰字，发布后本页旧版报「需刷新」。
+  await check('云端有进行中的运行：状态灯只报等待发布灰字', async () => {
+    const f = fixture();
+    f.data.run = {id: 9, event: 'workflow_dispatch', status: 'in_progress', conclusion: null,
+      created_at: '2026-10-08T02:01:00Z'};
+    await f.win.MMRunStatus.refresh();
+    assert.equal(f.els.runLightTxt.textContent, '等待发布');
+    assert.equal(f.els.runLight.dataset.phase, 'idle');
+    assert.doesNotMatch(f.els.runLightTxt.textContent, /正在|成功|抓取/);
+  });
+  await check('新结果已发布但本页旧版：状态灯报需刷新', async () => {
+    const f = fixture();
+    await f.win.MMRunStatus.refresh();
+    f.data.holdingsSHA = C;
+    await f.win.MMRunStatus.watchConfig({file: 'holdings.json', blobSHA: C, commitSHA: D});
+    const fresh = snapshot(B, '2');
+    fresh.config_files['holdings.json'] = C;
+    fresh.source_sha = D;
+    f.data.status = fresh;
+    f.data.published = fresh;
+    f.data.run = {id: 9, status: 'completed', conclusion: 'success', created_at: '2026-10-08T01:30:00Z'};
+    await f.win.MMRunStatus.refresh();
+    assert.equal(f.els.runLightTxt.textContent, '需刷新');
+    assert.doesNotMatch(f.els.runLightTxt.textContent, /新结果已发布|成功 ·/);
   });
   if (!checked) throw new Error('未匹配任何用例：' + filter);
   completed = true;

@@ -52,6 +52,8 @@
   let options = {}, initialized = false, destroyed = false, timer = null, controller = null, version = 0;
   let checkController = null, dispatchController = null;
   let targets = {}, receiptVersion = 0, configSince = 0, configRun = null, manual = null;
+  // 云端最近一次 daily.yml 运行；状态灯读它，不再只靠本页内存里的「我发起过运行」记号。
+  let cloudRun = null;
   let latestStatus = null, verifiedSnapshot = null, actionsError = '';
   let configState = {phase: 'idle', message: '尚无本页提交待验证'};
   let manualState = {phase: 'idle', message: ''};
@@ -539,6 +541,13 @@
       Object.keys(targets).length && configState.phase === 'published';
     const snap = trackedPublished && verifiedSnapshot ? verifiedSnapshot : current || verifiedSnapshot || latestStatus;
     const oldPage = current && snap && !samePublication(current, snap);
+    // 2026-12-11 用户：灯读云端运行状态。进行中一律「等待发布」灰字，不再念一长串「正在…」；
+    // 新结果已发布但本页还是旧版，只报「需刷新」。
+    const publishedAt = snap && snap.finished_at ? Date.parse(snap.finished_at) : 0;
+    const cloudBusy = !!(cloudRun && cloudRun.status !== 'completed' && cloudRun.created_at &&
+      (!publishedAt || Date.parse(cloudRun.created_at) > publishedAt));
+    if (cloudBusy) return {phase: 'idle', text: '等待发布'};
+    if (oldPage) return {phase: 'busy', text: '需刷新'};
     const finished = completedTime(snap);
     const kind = {schedule: '自动', workflow_dispatch: '手动', push: '保存后'}[snap && snap.event] || '';
     // 一切正常只报「成功 ·YYYY-MM-DD HH:MM（北京）」：红/黄/绿计数统计卡里已有一份，
@@ -955,6 +964,22 @@
         }
       } catch (error) { nextRules.runError = networkMessage(error); }
       applyRules();
+    })();
+    // 云端运行态单独查，不阻塞本轮刷新、不占请求超时定时器；读不到就保留上次结果，不误报。
+    void (async () => {
+      try {
+        const headers = {Accept: 'application/vnd.github+json'};
+        const token = getToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
+        const res = await window.fetch(bust(apiURL('/actions/workflows/daily.yml/runs?branch=' +
+          encodeURIComponent(options.branch) + '&per_page=1')),
+        {headers, cache: 'no-store', signal});
+        const data = await res.json();
+        if (epoch === version && !destroyed) {
+          const next = data && data.workflow_runs && data.workflow_runs[0] || null;
+          if (JSON.stringify(next) !== JSON.stringify(cloudRun)) { cloudRun = next; render(); }
+        }
+      } catch (_) { /* 保留上次云端运行态 */ }
     })();
     await Promise.all([publicTask, actionTask, rulesTask]);
     if (epoch !== version || destroyed) return state();
