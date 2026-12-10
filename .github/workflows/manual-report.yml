@@ -1,0 +1,99 @@
+name: 手动出报告派发
+# 2026-12-04：首页点「出报告」→ 浏览器派发本工作流（用的还是设置里那个令牌），
+# 由云端拿已验证的 DSA_DISPATCH_TOKEN 把最多 3 只代码写进 daily 的信号文件。
+# 浏览器始终只跟 GitHub 说话，不碰 Gemini、不需要翻墙，也不需要跨仓库权限。
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: '最多 3 只股票代码，逗号分隔'
+        required: true
+        type: string
+      run_id:
+        description: '本次出报告记号（首页刷新时用来认这一次）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-report-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 把清单送去 AI 报告仓库
+        id: send
+        env:
+          DSA_TOKEN: ${{ secrets.DSA_DISPATCH_TOKEN }}
+          MM_SYMBOLS: ${{ inputs.symbols }}
+          MM_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          url = "https://api.github.com/repos/nixhuang/daily_stock_analysis/contents/triggers/manual-report.json"
+          tok = os.environ.get("DSA_TOKEN", "")
+          if not tok:
+              raise SystemExit("缺少 DSA_DISPATCH_TOKEN")
+          hdr = {"Accept": "application/vnd.github+json",
+                 "Authorization": "Bearer " + tok,
+                 "Content-Type": "application/json",
+                 "X-GitHub-Api-Version": "2022-11-28"}
+          sha = ""
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url + "?ref=main", headers=hdr), timeout=20) as r:
+                  sha = (json.load(r) or {}).get("sha") or ""
+          except Exception:
+              pass
+          codes = [s.strip().upper() for s in os.environ.get("MM_SYMBOLS", "").split(",") if s.strip()][:3]
+          if not codes:
+              raise SystemExit("清单是空的")
+          payload = {"run_id": os.environ.get("MM_RUN_ID", ""), "symbols": codes,
+                     "state": "ok", "requested_at": ""}
+          body = {"message": "手动出报告 " + ",".join(codes), "branch": "main",
+                  "content": base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("ascii")}
+          if sha:
+              body["sha"] = sha
+          req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=hdr, method="PUT")
+          with urllib.request.urlopen(req, timeout=20) as r:
+              print("dispatched", r.status, codes)
+          PY
+      - name: 派发失败也要留失败记号
+        if: failure()
+        env:
+          DSA_TOKEN: ${{ secrets.DSA_DISPATCH_TOKEN }}
+          MM_SYMBOLS: ${{ inputs.symbols }}
+          MM_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          url = "https://api.github.com/repos/nixhuang/daily_stock_analysis/contents/triggers/manual-report.json"
+          tok = os.environ.get("DSA_TOKEN", "")
+          if not tok:
+              print("令牌都没有，没法写失败记号；首页会一直显示在出")
+              raise SystemExit(0)
+          hdr = {"Accept": "application/vnd.github+json", "Authorization": "Bearer " + tok,
+                 "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28"}
+          sha = ""
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url + "?ref=main", headers=hdr), timeout=20) as r:
+                  sha = (json.load(r) or {}).get("sha") or ""
+          except Exception:
+              pass
+          codes = [s.strip().upper() for s in os.environ.get("MM_SYMBOLS", "").split(",") if s.strip()][:3]
+          payload = {"run_id": os.environ.get("MM_RUN_ID", ""), "symbols": codes, "state": "failed"}
+          body = {"message": "手动出报告失败记号 " + ",".join(codes), "branch": "main",
+                  "content": base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("ascii")}
+          if sha:
+              body["sha"] = sha
+          req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=hdr, method="PUT")
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  print("failed marker sent", r.status)
+          except Exception as exc:
+              print("failed marker could not be sent:", exc)
+          PY

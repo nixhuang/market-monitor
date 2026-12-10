@@ -4,6 +4,10 @@ const path = require('path');
 const vm = require('node:vm');
 const ROOT = path.resolve(__dirname, '..');
 const src = fs.readFileSync(path.join(ROOT, 'edit.html'), 'utf8');
+// 2026-12-05：三块说明构建期写进 edit.html；把生成区块单独摘出来，
+// UI 残留守门只看区块之外，说明正文守门只看区块之内。
+const srcRules=(src.match(/<!-- MM_RULES_BEGIN[\s\S]*?<!-- MM_RULES_END -->/)||[''])[0];
+const srcUi=src.replace(/<!-- MM_RULES_BEGIN[\s\S]*?<!-- MM_RULES_END -->/,'');
 const scripts=[...src.matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/script\s*>/gi)]
   .map(([,attrs,body])=>({src:attrs.match(/(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)')/i)?.slice(1).find(value=>value!==undefined),body}));
 const inlineScripts=scripts.filter(script=>script.src===undefined&&script.body.trim());
@@ -82,6 +86,7 @@ for (const match of src.slice(0, src.indexOf('<script')).matchAll(/<([a-z][\w-]*
 const doc = {
   getElementById(id) { return els[id] || null; },
   addEventListener() {}, createElement() { return makeEl('tmp'); },
+  querySelectorAll() { return []; },
   readyState: 'complete',
 };
 const store = {};
@@ -276,15 +281,19 @@ const removedIds=['effectiveRuleText','ruleDetails','sourceDetails','targetSpace
   'appliedCard','appliedBrief','appliedState','dataTime','detailCard','runSummary'];
 check(removedIds.every(id=>doc.getElementById(id)===null&&!src.includes(id)),
   '规则说明与底部生效／运行详情节点及内联引用真实删除');
-check(!/布林判定说明|RSI判定说明|量比判定说明|monitorNote_|单独布林|RSI 三条全过界/.test(src),
+check(!/布林判定说明|RSI判定说明|量比判定说明|monitorNote_|单独布林|RSI 三条全过界/.test(srcUi),
   '参数区和清单组无残留金融规则说明及动态更新引用');
 // 三块说明搬进设置页：允许模板挂载用的 id，仍禁止任何站内规则锚点、书签跳转与 ?rules= 入口。
 // 规则样式生成块里的 #rules-lamp-table 等是 CSS 选择器，先剔除以免误判成锚点。
 const srcNoRuleCss=src.replace(/\/\* MM_RULECSS_BEGIN[\s\S]*?\/\* MM_RULECSS_END \*\//,'');
-check(!/[?&]rules=|#rule[-\w]*|#signalRules|#glossaryRules|#pageNotes|location\.(?:replace|assign)\s*\(/i.test(srcNoRuleCss)
-  && src.includes("['rulesTpl','signalRules'],['glossaryTpl','glossaryRules']")
-  && src.includes("doc.getElementById('notesTpl')"),
-  '设置页无规则链接、规则锚点或旧书签自动跳转（三块只读首页模板挂载）');
+// #rulesHost 是 applyRuleValues() 的容器 id 选择器，不是站内跳转锚点。
+check(!/[?&]rules=|#rule(?!sHost\b)[-\w]*|#signalRules|#glossaryRules|#pageNotes|location\.(?:replace|assign)\s*\(/i.test(srcNoRuleCss)
+  && srcRules.includes('id="signalRules"') && srcRules.includes('id="glossaryRules"')
+  && srcRules.includes('id="marketRiskRules"')
+  && src.includes('applyRuleValues()')
+  && !src.includes("fetch('./index.html'")
+  && !src.includes('正在读取最近一次构建的规则说明'),
+  '设置页无规则链接、规则锚点或旧书签自动跳转（三块说明构建期打开即显示）');
 check(src.includes('href="./index.html"')&&src.includes('id="authCard"')&&src.includes('id="manualCard"'),
   '删除规则跳转不删除普通返回看板链接和授权／手动操作入口');
 // 「← 回看板」原来只是 .sub 里 12px 的裸链接，手机上太小点不到；单独放大成按钮大小的块，
@@ -335,10 +344,12 @@ check(src.includes('<a class="back-board" href="./index.html">← 回看板</a>'
     && /#msg\{font-size:13px;margin:0 2px 8px;/.test(src)&&src.includes('#msg:empty{display:none}'),
     '回看板按钮到「规则参数」卡之间的空隙收窄（46 → 28px）');
   // 「综合判断与宏观细则」：注入时拆掉模板自带的 section 卡壳 + 补 fold 卡类，三块说明卡完全同款
-  check(/var sec=frag\.querySelector\('section\.card\.page-notes'\);/.test(src)
-    && /mr\.className='card fold';/.test(src)
-    && /#marketRiskRules>summary\{color:var\(--head-blue,#bfd5ff\)\}/.test(src),
-    '「综合判断与宏观细则」拆壳补 fold 类与「预警规则」同款（46px/15px/#bfd5ff/600）');
+  // 2026-12-05：第三块说明构建期直接写成同款 details.card.fold，不再靠注入脚本拆壳。
+  check(srcRules.includes('<details class="card fold" id="marketRiskRules">')
+    && /#marketRiskRules>summary\{color:var\(--head-blue,#bfd5ff\)\}/.test(src)
+    && !/var sec=frag\.querySelector\('section\.card\.page-notes'\);/.test(src)
+    && !/mr\.className='card fold';/.test(src),
+    '「综合判断与宏观细则」构建期同款 fold 卡（46px/15px/#bfd5ff/600）');
 }
 store.mm_gh_token_v1='github_pat_test_dispatch';
 check(runOptions.getToken()==='github_pat_test_dispatch', '编辑页仍可核验保存生效所需的授权状态');
@@ -488,15 +499,17 @@ T.SET.fund_enable=1;T.SET.fund_om_drop=7;T.SET.fund_future_rule=99;
 const retiredSaved=JSON.parse(T.setJsonText());
 check(!Object.keys(retiredSaved).some(k=>k.startsWith('fund_'))&&retiredSaved.custom_rule===42&&
   retiredSaved.chg_yellow===3&&retiredSaved.chg_red===9, '保存剔除全部旧fund设置但保留其他设置');
-check(!src.includes('基本面')&&!src.includes('set_fund_')&&!Object.keys(T.SET_DEFS).some(k=>k.startsWith('fund_')),
+check(!srcUi.includes('基本面')&&!src.includes('set_fund_')&&!Object.keys(T.SET_DEFS).some(k=>k.startsWith('fund_')),
   '设置页无基本面UI或schema参数');
 delete T.SET.fund_enable;delete T.SET.fund_om_drop;delete T.SET.fund_future_rule;
 check(!('hy_yellow' in saved), '保存规则不保留无效的旧黄色信用利差阈值');
 check(!src.includes('set_amp_') && !src.includes('振幅'), '设置页已无任何振幅输入项（2026-11-12 整体删除）');
 check(!src.includes('id="set_hy_yellow"')&&src.includes('垃圾债利差黄线（bp）')&&src.includes('垃圾债利差红线（bp）')&&
   src.includes('id="set_hy_green"')&&src.includes('id="set_hy_red"'), '信用利差仅保留有效黄红阈值控件和简短标签');
-check(!src.includes('同类只取最高分')&&!src.includes('站上200日均线的股票不足50%为黄'),
-  '设置页不再保留宏观完整说明');
+// 三块说明已在设置页：宏观细则正文就该出现在生成区块里，但不能重复散落在参数区 UI。
+check(!srcUi.includes('同类只取最高分')&&!srcUi.includes('站上200日均线的股票不足50%为黄')
+  && srcRules.includes('同类只取最高分'),
+  '宏观完整说明只在生成区块，参数区不重复');
 check(!src.includes('高收益债利差')&&!src.includes('跑路价签'), '编辑页只使用垃圾债利差新名称');
 check(src.includes('id="set_ma_short"')&&src.includes('id="set_ma_long"')&&
   src.includes('id="set_chg_yellow"')&&src.includes('id="set_chg_red"'), '设置页保留可编辑阈值输入框');

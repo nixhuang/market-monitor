@@ -463,10 +463,20 @@ class RuleEngine:
         count = max(high_hits, low_hits)
         if selected_side is None:
             if count < 2 or group != "position" and high_hits == 2:
+                # 2026-12-05 用户：持仓无轨单条 RSI（↑超买／↓超卖）由「仅文字」改白灯；
+                # 重点／其他分组仍只写文字；(1,1) 混着一条超买一条超卖的保持原样。
+                if group == "position" and (high_hits, low_hits) in ((1, 0), (0, 1)):
+                    return {"kind": "rsi", "level": "gray", "foldable": True}
                 return {"kind": None, "level": "green", "foldable": True}
             if group == "focus" and high_hits == 3:
                 return {"kind": "rsi", "level": "gray", "foldable": False}
-            level = "red" if low_hits == 3 else "yellow" if high_hits == 3 and active_up else "gray"
+            # 2026-12-03 用户：无轨「RSI 2条 ↓超卖」白灯→黄灯，三档分组都改。
+            # 只认纯超卖（high_hits==0）：混着 1 条超买的 (1,2) 仍是白灯，别把未授权的格子一起改。
+            # 2026-12-05 用户：持仓「RSI 2条 ↑超买」白灯→黄灯，只认纯超买 (2,0)。
+            level = ("red" if low_hits == 3 else
+                     "yellow" if ((high_hits == 3 and active_up) or (low_hits == 2 and high_hits == 0)
+                                  or (group == "position" and high_hits == 2 and low_hits == 0))
+                     else "gray")
             return {"kind": "rsi", "level": level, "foldable": True}
         up = selected_side == "上轨"
         if up and group == "focus" and high_hits + low_hits == 1:
@@ -479,10 +489,13 @@ class RuleEngine:
         if count == 0:
             if up and group != "position":
                 return {"kind": None, "level": "green", "foldable": True}
-            return {"kind": "boll", "level": "gray",
+            # 2026-12-05 用户：持仓「单独布林 0条」上／下轨都由白灯改黄灯；其余分组不变。
+            return {"kind": "boll", "level": "yellow" if group == "position" else "gray",
                     "foldable": not (group == "position" and not up)}
-        # 重点上轨两条同侧 RSI：灰灯保留可见，第三条反向事实不改变主条件。
+        # 重点上轨两条同侧 RSI：反向两条仍白灯；2026-12-05 用户把正向两条改为仅文字。
         if up and group == "focus" and count == 2:
+            if (high_hits, low_hits) == (2, 0):
+                return {"kind": None, "level": "green", "foldable": True}
             return {"kind": "boll_rsi", "level": "gray", "foldable": False}
         foldable = not (not up and count == 1
                         or up and group == "position" and count == low_hits == 1)
@@ -490,11 +503,20 @@ class RuleEngine:
         if low_hits == 3:
             level = "yellow" if up else "red"
         elif up and active_up and (high_hits >= 2 or low_hits == 2):
-            level = "red" if high_hits == 3 else "yellow"
+            # 2026-12-05 用户：重点「上轨 + RSI 3条 ↑超买」红灯→白灯，持仓仍红。
+            level = ("red" if high_hits == 3 and group == "position" else
+                     "gray" if high_hits == 3 else "yellow")
+        # 2026-12-03 用户：持仓「布林上轨▲ + RSI 1条 ↑超买」白灯→黄灯。
+        # 只认同向单条超买；反向单条超卖（反）仍走白灯，上下不对称是既有设计。
+        elif up and active_up and high_hits == 1 and low_hits == 0:
+            level = "yellow"
         elif not up and count >= 2:
             level = "yellow"
         else:
-            level = "gray"
+            # 2026-12-05 用户：持仓／重点「下轨 + RSI 1条 ↓超卖」白灯→黄灯；
+            # 其他分组与反向单条（反）仍白灯，上下不对称是既有设计。
+            level = ("yellow" if not up and (high_hits, low_hits) == (0, 1)
+                     and group in ("position", "focus") else "gray")
         return {"kind": "boll_rsi", "level": level, "foldable": foldable}
 
 
@@ -535,6 +557,13 @@ class RuleEngine:
         # 无轨单条超卖仅留文字；有轨由布林组合保留事实，避免重复或改变组合规则。
         if facts and x.low_hits == 1 and max(x.high_hits, x.low_hits) < 2:
             al.signals.append(self._context.rsi_hits_text(1, "超卖", self._rsi_low_boundary(1)))
+        # 2026-12-05：持仓单条超买由「仅文字」改白灯，白灯名单靠 signals 文字反推条数，
+        # 所以 (1,0) 要写出超买文字；混合 (1,1) 也写，否则旧快照只剩一条超卖文字，
+        # 会被重判成新白灯 (0,1)，等于擅自改了用户没授权的组合。
+        # 只补到 low_hits<=1：(1,2) 的反向单条已由下面 max>=2 分支补齐，不重复。
+        # 重点／其他分组仍无提示；有轨时 facts 为 None，文字由 _rule_boll 补，这里不重复。
+        if facts and x.group == "position" and x.high_hits == 1 and x.low_hits <= 1:
+            al.signals.append(self._context.rsi_hits_text(1, "超买", f"≥{self._context.S['rsi_high']:g}"))
         # 已有两条同侧提醒时，补齐反向单条事实；单独一条超买仍无提醒。
         if max(x.high_hits, x.low_hits) >= 2:
             for count, tag, boundary in ((x.high_hits, "超买", f"≥{self._context.S['rsi_high']:g}"),
@@ -648,7 +677,14 @@ class RuleEngine:
         level = facts["level"]
         if level not in ("red", "yellow"):
             return
-        if same_hits >= 2:
+        # 2026-12-05：持仓「布林 + RSI 0条」白灯改黄灯；没有 RSI 命中就只按单独布林报灯，
+        # 不写组合方向，免得把 0 条 RSI 显示成「方向不一致」。
+        if facts["kind"] == "boll" and x.high_hits == x.low_hits == 0:
+            al.add("boll", f"布林 + RSI → {'红' if level == 'red' else '黄'}", level)
+            return
+        # 同向条数不少于反向就写同向（含 2026-12-03 新黄灯的「上轨 + RSI 1条 ↑超买」）；
+        # 只有反向条数更多才标「方向不一致」。旧口径写死 >=2，会把单条同向误写成 RSI超卖。
+        if same_hits and same_hits >= oppo_hits:
             x.boll_rsi_direction = f"{side}（{'超买' if up else '超卖'}）"
             x.boll_rsi_hits = same_hits
         else:
@@ -731,17 +767,16 @@ class RuleEngine:
                     continue
                 gap_ma = (price / ma_val - 1) * 100
                 prev_ma = self._context.sma(closes[:-1], period)
-                # 2026-11-27 用户：偏离≥门槛的「新出事」那一天报红，门槛按这只股自己的 60 日平时波动分三档
-                # （基准 × 0.6／1／1.4，复用涨跌幅同一套 vol_tier）；上下不分、合成一条。
-                # 只在今天刚跨过门槛时报（昨天偏离还没到），长期偏着的不天天刷屏。
-                # 红灯优先：同一只当天不再叠黄色的触及／穿越。
-                if prev_ma:
-                    threshold = round(self._context.MA_DEV_BASE_PCT
-                                      * self._context.VOL_MULT.get(getattr(x, "vol_tier", "mid"), 1.0), 1)
-                    prev_gap = (prev_c / prev_ma - 1) * 100
-                    if abs(gap_ma) >= threshold and abs(prev_gap) < threshold:
-                        al.add("ma", f"偏离{ma_name}均线 {gap_ma:+.1f}%", "red")
-                        continue
+                # 2026-12-08 用户：偏离是持续状态，不是「刚跨线那天」的一次性事件。
+                # 门槛按这只股自己的 60 日平时波动分三档（基准 × 0.6／1／1.4，复用 vol_tier），
+                # 上下不分；只要当天偏离达到门槛就一直算在「均线偏离」信息名单里。
+                # 这条不点亮任何灯、不写进个股描述，也不压掉当天到带／穿越的黄灯；
+                # 改由价格区「均 +N%」显示，达标的数字加红色下划线。
+                threshold = round(self._context.MA_DEV_BASE_PCT
+                                  * self._context.VOL_MULT.get(getattr(x, "vol_tier", "mid"), 1.0), 1)
+                x.ma_dev_pct = f"{gap_ma:+.1f}%"
+                x.ma_dev_hit = abs(gap_ma) >= threshold
+                x.ma_dev_threshold = threshold
                 day_low, day_high, has_range = self._context._ma_day_range(x)
                 band = self._context.MA_LONG_BAND_PCT / 100.0
                 eps = ma_val * 1e-11
@@ -810,6 +845,9 @@ class RuleEngine:
             "ma_settings": {key: self._context.S.get(key) for key in ("ma_short", "ma_long")},
             # 展示均线价必须使用本轮已算出的SMA，不从现价/偏离百分比反推。
             "ma_values": {str(period): value for period, value in x.moving_averages},
+            # 价格区「均 ±x.x%」：每只股票都显示，达到自适应门槛的加红色下划线。
+            "ma_dev_pct": getattr(x, "ma_dev_pct", ""),
+            "ma_dev_hit": bool(getattr(x, "ma_dev_hit", False)),
             # ETF 标签：静态表命中，或行情源明确给出 assetclass=etf
             "etf": self._context.is_etf(x.sym) or x.data.get("asset") == "etf",
             "signals": al.signals,

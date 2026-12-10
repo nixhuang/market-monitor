@@ -1019,16 +1019,16 @@ class RulesTemplateTests(unittest.TestCase):
     def test_latest_rules_and_sorting_keep_gray_and_group_conditions(self):
         rules = assets.rules_body({}, {})
         text = self.plain(rules)
-        for term in ('RSI 3条 ↓超卖红灯', 'RSI 3条 ↑超买黄灯白灯白灯（折）',
+        for term in ('RSI 3条 ↓超卖红灯', 'RSI 3条 ↑超买黄灯白灯白灯',
                      '持仓盈亏 持仓分组',
                      '浮盈或浮亏达到 ±10%', '只作提示，不再出红灯。',
                      '两者只保留在主表，不进入“无异动”，不计入统计面板',
                      '仅紫灯（空间达标或达到目标价的实心紫）且描述区无其它文字同样折叠',
-                     '布林下轨▼ + RSI 0条白灯白灯（折）',
-                     'RSI 2条 ↓超卖白灯',
-                     '布林上轨▲ + RSI 1条 ↑超买白灯仅文字无提示',
+                     '布林下轨▼ + RSI 0条黄灯白灯',
+                     'RSI 2条 ↓超卖黄灯',
+                     '布林上轨▲ + RSI 1条 ↑超买黄灯仅文字无提示',
                       '布林上轨▲ + RSI 1条 ↓超卖（反）白灯仅文字无提示',
-                      '均线偏离（当天刚跨过自适应门槛，上下合一）', '均线（当日到过±1%带或收盘穿越）'):
+                      '均线偏离', '均线（当日到过±1%带或收盘穿越）'):
             self.assertIn(term, text)
         for deleted in ('加仓价', '减仓价', '点亮橙色', '点亮青色', '已读', '可点红灯', '浮亏≥20%', '进入下轨报警区（逼近自适应）', '排除指数、期货', '行灯取最严重',
                         '单独RSI 3条向上超买 → 文字。', '基本面黄灯'):
@@ -1039,7 +1039,8 @@ class RulesTemplateTests(unittest.TestCase):
         third = rules.split('<section id="rule-folded">')[1]
         headings = re.findall(r'<h5 class="rule-layout-heading">(.*?)</h5>', third)
         self.assertEqual(headings, ['目标／共识价', '财报'])
-        self.assertEqual(rules.count('class="nav-gray"'), 16)  # 整体下线加仓、减仓、浮亏三处已读转白说明。
+        # 2026-12-05：又有一格白灯说明随「布林下轨▼ + RSI 1条 ↓超卖」改黄，白灯说明从 14 降到 13。
+        self.assertEqual(rules.count('class="nav-gray"'), 13)  # 整体下线加仓、减仓、浮亏三处已读转白说明。
 
     def test_threshold_tables_are_only_in_glossary_and_follow_settings_and_constants(self):
         settings = {'chg_yellow': 7, 'chg_red': 11,
@@ -1067,7 +1068,7 @@ class RulesTemplateTests(unittest.TestCase):
                 self.assertIn(threshold, table)
             self.assertIn('中 ×1.1', table)
         combined = self.plain(rules + glossary)
-        for dynamic in ('均线 · 固定 200 日', '黄灯按这八种写', '红灯两种', '均线固定 200 交易日',
+        for dynamic in ('均线 · 固定 200 日', '黄灯按这八种写', '偏离不报灯', '均线固定 200 交易日',
                         '布林为30日、±2.7倍', '×0.6（当前10%设置）',
                         '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24', '距低点≤2.2%',
                         '红k＝4.2', '黄k＝2.1', '红F＝4.4×', '黄F＝2.2×',
@@ -1083,8 +1084,9 @@ class RulesTemplateTests(unittest.TestCase):
             table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', markup, re.S)[0]
             self.assertEqual([self.plain(cell) for cell in re.findall(r'<th[^>]*scope="col"[^>]*>(.*?)</th>', table)],
                              ['分类', '条件', '持仓分组', '重点', '其他分组'])
+            # 2026-12-03：持仓「上轨 + RSI 1条 ↑超买」白灯→黄灯；反向单条超卖仍白灯。
             for condition, position, css_class in (
-                    ('布林上轨▲ + RSI 1条 ↑超买', '白灯', 'cell-gray'),
+                    ('布林上轨▲ + RSI 1条 ↑超买', '黄灯', 'cell-yellow'),
                     ('布林上轨▲ + RSI 1条 ↓超卖（反）', '白灯', 'cell-gray')):
                 with self.subTest(condition=condition, rendered=markup != assets.LAMP_RULE_TABLE):
                     rows = [row for row in re.findall(r'<tr\b[^>]*>.*?</tr>', table, re.S)
@@ -1100,11 +1102,13 @@ class RulesTemplateTests(unittest.TestCase):
     def test_current_three_rule_rows_sync_only_authorized_cells(self):
         cases = (
             ('布林上轨▲ + RSI 1条 ↓超卖（反）', [(' class="cell-gray"', '白灯'), ('', '仅文字'), ('', '无提示')]),
-            ('RSI 2条 ↑超买', [(' class="cell-gray"', '白灯'), ('', '仅文字'), ('', '无提示')]),
-            ('RSI 1条 ↓超卖', [(' colspan="3"', '仅文字')]),
-            ('RSI 1条 ↑超买', [(' colspan="3"', '无提示')]),
-            ('RSI 2条 ↓超卖', [(' class="cell-gray" colspan="3"', '白灯')]),
-            ('布林下轨▼ + RSI 1条 ↓超卖', [(' class="cell-gray" colspan="3"', '白灯')]),
+            ('RSI 2条 ↑超买', [(' class="cell-yellow"', '黄灯'), ('', '仅文字'), ('', '无提示')]),
+            ('RSI 1条 ↓超卖', [(' class="cell-gray"', '白灯'), (' colspan="2"', '仅文字')]),
+            # 2026-12-05：持仓单条 RSI 仅文字改白灯；「布林下轨▼ + RSI 1条 ↓超卖」持仓／重点改黄。
+            ('RSI 1条 ↑超买', [(' class="cell-gray"', '白灯'), ('', '无提示'), ('', '无提示')]),
+            ('RSI 2条 ↓超卖', [(' class="cell-yellow" colspan="3"', '黄灯')]),
+            ('布林下轨▼ + RSI 1条 ↓超卖', [(' class="cell-yellow"', '黄灯'),
+                                          (' class="cell-yellow"', '黄灯'), (' class="cell-gray"', '白灯')]),
         )
         for markup in (assets.LAMP_RULE_TABLE, assets.rules_body({}, {}), assets.rules_template({}, {})):
             table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', markup, re.S)[0]
@@ -1187,10 +1191,10 @@ class RulesTemplateTests(unittest.TestCase):
         css = assets.RULES_CSS
         for name, background in (('cell-red', 'var(--rules-red-bg)'),
                                  ('cell-yellow', 'var(--rules-yellow-bg)'),
-                                 ('cell-gray', 'var(--rules-gray-bg)'),
-                                 ('cell-gray-fold', 'var(--rules-fold-bg)')):
+                                 ('cell-gray', 'var(--rules-gray-bg)')):
             self.assertIn('.card .rules-body .rule-table td.' + name
                           + '{background:' + background + ';text-align:center}', css)
+        self.assertNotIn('cell-gray-fold', css)
         self.assertIn('#signalRulesBody .nav-gray{color:var(--rules-muted)}', css)
         self.assertIn('tr.gray td{color:var(--dim)}', assets.PAGE_CSS)
         self.assertIn('.stat-badge.gray{color:var(--dim)}', assets.PAGE_CSS)
@@ -1220,17 +1224,18 @@ class RulesTemplateTests(unittest.TestCase):
 
     def test_four_authorized_rule_rows_preserve_adjacent_group_cells(self):
         cases = (
-            ('布林下轨▼ + RSI 0条', [(' class="cell-gray"', '白灯'),
-                                     (' class="cell-gray-fold" colspan="2"', '白灯（折）')]),
+            ('布林下轨▼ + RSI 0条', [(' class="cell-yellow"', '黄灯'),
+                                     (' class="cell-gray" colspan="2"', '白灯')]),
             ('RSI 3条 ↑超买', [(' class="cell-yellow"', '黄灯'), (' class="cell-gray"', '白灯'),
-                               (' class="cell-gray-fold"', '白灯（折）')]),
+                               (' class="cell-gray"', '白灯')]),
+            # 2026-12-05：重点「上轨 + RSI 2条 ↑超买」白灯改仅文字。
             ('布林上轨▲ + RSI 2条 ↑超买', [(' class="cell-yellow"', '黄灯'),
-                                        (' class="cell-gray"', '白灯'), ('', '仅文字')]),
+                                        ('', '仅文字'), ('', '仅文字')]),
             ('布林上轨▲ + RSI 2条 ↓超卖（反）', [(' class="cell-yellow"', '黄灯'),
                                                (' class="cell-gray"', '白灯'), ('', '仅文字')]),
             ('布林上轨▲ + RSI 3条 ↓超卖（反）', [(' class="cell-yellow"', '黄灯'),
                                                (' class="cell-yellow"', '黄灯'),
-                                               (' class="cell-gray-fold"', '白灯（折）')]),
+                                               (' class="cell-gray"', '白灯')]),
         )
         for markup in (assets.LAMP_RULE_TABLE, assets.rules_body({}, {}), assets.rules_template({}, {})):
             table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', markup, re.S)[0]
@@ -1242,9 +1247,9 @@ class RulesTemplateTests(unittest.TestCase):
                     cells = [(attrs, self.plain(body)) for attrs, body in
                              re.findall(r'<td\b([^>]*)>(.*?)</td>', rows[0], re.S)]
                     self.assertEqual(cells, [('', condition)] + expected)
-        # 上轨三反向超卖持仓/重点实际黄灯，与既有规则表一致；其他组仍白灯可折叠。
+        # 上轨三反向超卖持仓/重点实际黄灯，与既有规则表一致；其他组仍是白灯（不折叠）。
         self.assertIn('<td class="cell-yellow">黄灯</td><td class="cell-yellow">黄灯</td>'
-                      '<td class="cell-gray-fold">白灯（折）</td>', assets.LAMP_RULE_TABLE)
+                      '<td class="cell-gray">白灯</td>', assets.LAMP_RULE_TABLE)
 
     def test_volume_example_table_follows_all_four_settings_and_constant_overrides(self):
         defaults = dict(vol_ratio=1.5, vol_ratio_red=3, vol_ratio_z=2, vol_ratio_red_z=3.6)
@@ -1293,7 +1298,7 @@ class RulesTemplateTests(unittest.TestCase):
                     'boll_near_band_pct': 0, 'vol_ratio_z': 0, 'vol_ratio_red_z': 0}, {})
                 text = self.plain(markup)
                 self.assertIn('均线（当日到过±1%带或收盘穿越）', text)
-                self.assertIn('均线偏离（当天刚跨过自适应门槛，上下合一）', text)
+                self.assertIn('均线偏离', text)
                 self.assertNotRegex(text, r'(?:短|长)均线（(?:启用|关闭)）')
                 self.assertNotRegex(text, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
                 self.assertIn('均线固定 200 交易日，不在设置页调整', text)

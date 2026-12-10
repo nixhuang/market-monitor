@@ -226,7 +226,8 @@ class SnapshotBuilder:
         has_boll = any(t.startswith(self._context._TEXT_BOLL_PREFIX) for t in texts)
         if has_rsi and has_boll:
             return "boll_rsi"
-        if has_rsi and any(re.match(r"^RSI [23]条\s*[↑↓]?(超买|超卖)", t) for t in texts):
+        # 2026-12-05：持仓单条 RSI 由「仅文字」改白灯；其它分组仍由判灯挡回绿，不会多算灰。
+        if has_rsi and any(re.match(r"^RSI [123]条\s*[↑↓]?(超买|超卖)", t) for t in texts):
             return "rsi"
         if has_boll:
             return "boll"
@@ -689,7 +690,7 @@ class SnapshotBuilder:
                         # 组合信号现在红黄两档都有，方向说明不能只给红
                         if kind == "boll_rsi" and level in ("red", "yellow") and d.get("boll_rsi_direction"):
                             entry["direction"] = d["boll_rsi_direction"]
-                            if type(d.get("boll_rsi_hits")) is int and d["boll_rsi_hits"] in (2, 3):
+                            if type(d.get("boll_rsi_hits")) is int and d["boll_rsi_hits"] in (1, 2, 3):
                                 entry["boll_rsi_hits"] = d["boll_rsi_hits"]
                         if kind != "target" or level == "purple":
                             self._context._member_signal_details(d, kind, entry, level)
@@ -717,6 +718,41 @@ class SnapshotBuilder:
                             "level": d.get("level") or "", "hold": str(d.get("hold") or ""), "date": e["date"],
                             "timing": e.get("timing") or "", "kind": e.get("kind") or ""})
         return sorted(members, key=lambda m: (m["date"], priority.get(m["group"], len(self._context.GROUPS)), m["symbol"]))
+
+
+    def ma_deviation_members(self, items, asof):
+        """2026-12-08 用户：均线偏离和财报一样只是信息名单，不产生报灯。
+        偏离是持续状态：只要当天达到门槛就一直在名单里（不再限定「刚跨线那天」）；
+        个股描述不写偏离，改由价格区「均 ±x.x%」显示，清单灯色用个股原本灯级。
+        旧快照没有状态字段时，仍从偏离文字兜底，避免本地/线上过渡期名单突然空掉。"""
+        priority = {g["item_group"]: i for i, g in enumerate(self._context.GROUPS)}
+        seen = set(self._context.RISK_IDENTITIES)
+        members = []
+        for d in sorted(items, key=lambda item: priority.get(str(item.get("group") or ""), len(self._context.GROUPS))):
+            symbol = self._context.normalize_symbol(d.get("symbol"))
+            identity = self._context.instrument_identity(symbol)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            if d.get("reference_only") or not self._valid_stat_price(d):
+                continue
+            hit = d.get("ma_dev_hit")
+            text = next((t for t in _signal_texts(d.get("signals"))
+                         if re.match(r"^偏离\d+日(?:弱)?均线", t)), "")
+            if hit is False or (hit is None and not text):
+                continue
+            saved = d.get("ma_dev_pct")
+            if isinstance(saved, str) and re.fullmatch(r"[+-]\d+(?:\.\d+)?%", saved):
+                dev = saved
+            else:
+                pct = re.search(r"([+-]\d+(?:\.\d+)?)%", text) if text else None
+                dev = pct[1] + "%" if pct else ""
+            members.append({"symbol": symbol, "note": d.get("note") or "", "group": d.get("group") or "",
+                            "hold": str(d.get("hold") or ""),
+                            "level": d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "",
+                            "dev": dev})
+        return {"asof": asof, "members": sorted(
+            members, key=lambda m: (priority.get(m["group"], len(self._context.GROUPS)), m["symbol"]))}
 
 
     def _sanitize_snapshot_fields(self, value):
@@ -877,6 +913,8 @@ class SnapshotBuilder:
             out["signal_members"] = {**(out.get("signal_members") or {}), "ma": ma_members}
             for kind in ("ma_cross", "ma_band"):
                 out["signal_members"].pop(kind, None)
+            out["ma_deviation"] = self._context.ma_deviation_members(
+                rows, out.get("target_trade_date") or self._context._bj_today())
         return self._context._merge_ma_snapshot(out)
 
 
@@ -941,6 +979,7 @@ class SnapshotBuilder:
             "target_overlays": self._context.target_overlay_members(items),
             "text_only": self._context.text_only_members(items),
             "earnings_week": {"asof": earnings_asof, "members": self._context.earnings_week_members(items, earnings_asof)},
+            "ma_deviation": self._context.ma_deviation_members(items, self._context.TARGET_DATE or earnings_asof),
             "actual_dates": {"min": dates[0] if dates else "", "max": dates[-1] if dates else ""},
             "macro_dates": {k: m.get("date", "") for k, m in macro.items()},
             "treasury_reference": {key: macro.get("ust10", {}).get(key) for key in

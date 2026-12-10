@@ -142,9 +142,11 @@ check(html.index(strip_css_comments(_cost_css)) < html.index(strip_css_comments(
 
 # 标题与排
 # 2026-11-24 用户：站名改回「NIX-Matrix」（页面 title 与 h1.brand 一致），旧名 MatrixPulse 仍全站清除
-check("<title>NIX-Matrix</title>" in html and '<h1 class="brand">NIX-Matrix</h1>' in html
+check("<title>NIX-Matrix</title>" in html
+      and '<h1 class="brand" id="brandRun" role="button"' in html
+      and '>NIX-Matrix</h1>' in html
       and "MatrixPulse" not in html,
-      "标题 = NIX-Matrix（带 brand 类，旧名 MatrixPulse 全站清除）")
+      "标题 = NIX-Matrix（带 brand 类，12-04 起兼作运行入口，旧名 MatrixPulse 全站清除）")
 check("h1.brand{color:var(--frame-purple)}" in html, "站名用框紫 --frame-purple（2026-11-19 Demo），不写死颜色")
 check("市场自检" not in html, "旧标题已移除")
 check("数据时间 美 10-06 收盘" in html and "本页数据更新" not in html,
@@ -152,7 +154,10 @@ check("数据时间 美 10-06 收盘" in html and "本页数据更新" not in ht
 check("成功 ·2026-10-07 20:40（北京）" in re.sub(r'<[^>]+>', '', html), "静态成功灯只报「成功 ·日期 时:分」，不带秒")
 check("自动计划：美东周一至五 20:30（北京 " in html, "第二排自动计划")
 check(("夏令时次日 08:30" in html) != ("冬令时次日 09:30" in html), "冬夏令时只出现一个")
-check('id="btnRunNow"' in html and 'id="btnCheckStatus"' in html, "第三排两个按钮都在")
+check('id="brandRun"' in html and 'id="btnCheckStatus"' in html
+      and 'id="btnHardRefresh"' in html and 'id="reportPageLink"' in html
+      and 'id="btnRunNow"' not in html,
+      "第三排四个按钮都在（运行已集成进站名）")
 check('<table class="stk"><colgroup><col class="c-sym"><col class="c-px"><col class="c-target"><col class="c-earn"><col class="c-sig"></colgroup>' in html
       and 'class="px-price"' in html and 'class="lamp-rule"' not in html
       and '<td class="earn-cell">' not in html, "个股表用固定列宽 colgroup，价格/涨跌幅同列；第一排＝描边框＋灯色横线（财报独立一栏已撤）")
@@ -397,11 +402,13 @@ snap2 = dict(snapshot)
 snap2["mode"] = "manual_or_config"
 snap2["finished_at_bj"] = "2026-10-07T23:19:00+08:00"
 html2 = monitor.render(macro, items, 10, snapshot=snap2, dup_hidden=0)
-check("盘中，北京 · 仍为 2026-10-06 日线" in html2,
-      "盘中运行若数据仍为前日不能冒充当天行情")
+_sub2 = re.search(r'数据时间[^<]*', html2)
+check(bool(_sub2) and "盘中 · 10-06 日线" in _sub2.group(0)
+      and "仍为" not in _sub2.group(0) and "北京" not in _sub2.group(0),
+      "12-04 定稿：盘中时点 + 日线日期，不写仍为/北京")
 snap_live = dict(snap2, actual_dates={"min":"2026-10-07", "max":"2026-10-07"})
-check("数据时间 2026-10-07 23:19:00（盘中，北京）" in monitor.render(macro, items, 10, snapshot=snap_live),
-      "当前交易日盘中数据才显示时间点")
+check("数据时间 10-07 23:19 盘中" in monitor.render(macro, items, 10, snapshot=snap_live),
+      "当前交易日盘中数据才显示时间点（不带秒、不写北京）")
 snap_utc = dict(snapshot, finished_at_bj="", finished_at="2026-10-07T12:40:28Z")
 check("成功 ·2026-10-07 20:40（北京）" in re.sub(r'<[^>]+>', '', monitor.render(macro, items, 10, snapshot=snap_utc)),
       "UTC抓取完成时间正确转为北京时间（只到分钟），行情时间仍为收盘日")
@@ -1075,7 +1082,8 @@ try:
     with _patch.dict(monitor.S, {'chg_yellow': 2, 'chg_red': 4}):
         _coexist_rows = [
             _business.analyze([70, 70, 50], 'technology', symbol='STXY', chg=3),
-            _business.analyze([33, 33, 50], 'technology', symbol='STXR', chg=-5),
+            # 2026-12-03：[33,33,50] 的「RSI 2条 ↓超卖」改黄灯，白灯＋红灯共存样本换成 3条↑超买。
+            _business.analyze([70, 70, 70], 'technology', symbol='STXR', chg=-5),
             _business.analyze([70, 50, 50], 'technology', bands=(100, 101, 90), symbol='NEEY', chg=3)]
 finally:
     _business.doCleanups()
@@ -1210,8 +1218,9 @@ check(_zone_html.count('class="signal-item"') == 2
 
 # 描述红黄灰无紫稳定排序并安全转义，均线只投影展示，原数字事实与marks保留。
 _order_row = item('ORDERESCAPE', 'technology', 'red')
+# 2026-12-03：「RSI 2条 ↓超卖」改黄灯，白灯样本换成其他分组仍是白灯的 RSI 3条 ↑超买。
 _order_row.update(signals=['手填目标价说明 <b>尾部</b>', '无灯说明 <img onerror=x>',
-    'RSI 2条 ↓超卖（≤33）', '日内触及120日均线 ±1%区间', '上穿60日弱均线',
+    'RSI 3条 ↑超买（≥70）', '日内触及120日均线 ±1%区间', '上穿60日弱均线',
     '量比 2.8x', '异动 -12.1%', '距加仓价 90 还差 1%', '另条说明 & 保留'],
     signal_marks=[('target', 'purple'), ('ma_band', 'yellow'), ('ma_cross', 'yellow'),
                   ('vol_ratio', 'yellow'), ('chg', 'red'), ('add_price', 'red')],
@@ -1219,7 +1228,7 @@ _order_row.update(signals=['手填目标价说明 <b>尾部</b>', '无灯说明 
     target=monitor.evaluate_target(100, 100, {'kind': 'manual', 'price': 150}, 'technology', 3))
 _order_no_gray = _copy.deepcopy(_order_row)
 _order_no_gray.update(symbol='ORDER2HIGH', signals=[
-    'RSI 2条 ↑超买（≥70）' if text == 'RSI 2条 ↓超卖（≤33）' else text
+    'RSI 2条 ↑超买（≥70）' if text == 'RSI 3条 ↑超买（≥70）' else text
     for text in _order_row['signals']])
 _order_before = _copy.deepcopy(_order_row)
 _order_no_gray_before = _copy.deepcopy(_order_no_gray)
@@ -1283,7 +1292,7 @@ check({member['symbol'] for member in _order_snap['text_only']} == {'ORDERESCAPE
       and _order_no_gray == _order_no_gray_before,
       '合法2low仍进灰名单，原2high控制不进灰名单且渲染不突变输入')
 
-# 上轨单条两个方向：持仓技术灰，重点/其他仅文字；独立涨跌灯与既有折叠不变。
+# 上轨单条两个方向：2026-12-03 持仓 ↑超买改黄灯，↓超卖仍白灯；重点/其他仅文字。
 _business.setUp()
 try:
     _focus_text_rows = []
@@ -1312,12 +1321,16 @@ for _row, _direction in _focus_text_rows:
     _classes, _body = rendered_stock_row(_focus_page, _row, _keep)
     _sig = re.search(r'<td class="sig">(.*?)</td>', _body, re.S)[1]
     _focus_only = _row['group'] == 'focus'
-    _expected_levels = ([('chg', 'red')] if _row['chg'] else []) + [('boll_rsi', 'gray' if _row['group'] == 'position' else '')]
-    check(_classes == ['red' if _row['chg'] else 'green'] and _row['foldable'] == (not _keep)
+    # 2026-12-03：持仓「上轨 + RSI 1条 ↑超买」白灯→黄灯，反向单条超卖仍是白灯。
+    _new_yellow = _row['group'] == 'position' and _direction == '↑超买'
+    _expected_levels = ([('chg', 'red')] if _row['chg'] else []) + [
+        ('boll_rsi', 'yellow' if _new_yellow else 'gray' if _row['group'] == 'position' else '')]
+    check(_classes == ['red' if _row['chg'] else 'yellow' if _new_yellow else 'green']
+      and _row['foldable'] == (not _keep)
       and _signal_pairs(_sig) == set(_expected_levels)
           and '布林上轨▲' in _unescape(re.sub(r'<[^>]+>', '', _sig))
           and 'RSI 1条 ' + _direction in _unescape(re.sub(r'<[^>]+>', '', _sig)),
-          _row['symbol'] + '原方向事实保留，持仓技术灰白字、重点/其他仅文字灰字且不继承涨跌红')
+          _row['symbol'] + '原方向事实保留，持仓↑超买黄灯／↓超卖白字，重点与其他仅文字且不继承涨跌红')
     if _focus_only:
         _anchor = 'id="' + monitor._stock_anchor_id(_row['symbol']) + '"'
         check(_anchor in _focus_shown and _anchor not in _focus_quiet,
@@ -1327,10 +1340,11 @@ for _row, _direction in _focus_text_rows:
                   for member in _focus_filter.get(kind, {}).get('members', [])),
               _row['symbol'] + '不进入任何技术灰筛选名单')
 check({row['symbol'] for row in _focus_snap['text_only']}
-      == {row['symbol'] for row in _focus_items if row['group'] == 'position'}
+      == {row['symbol'] for row, direction in _focus_text_rows
+          if row['group'] == 'position' and direction == '↓超卖'}
       and _focus_snap['signal_counts']['chg']['red'] == 6
       and _focus_snap['summary']['red'] == 6,
-      '重点/其他上轨两方向单条不计灰，持仓技术灰及六个独立涨跌红完整保留')
+      '重点/其他上轨两方向单条不计灰，持仓仅↓超卖留白灯、↑超买转黄灯，六个独立涨跌红完整保留')
 check(_focus_items == _focus_before and _focus_snap == _focus_snap_before,
       '仅文字全页渲染不突变事实或快照')
 for _page_label, _page in (('基础页', html), ('混合红黄灰无灯页', _order_page), ('focus仅文字页', _focus_page)):
@@ -1345,7 +1359,8 @@ check('.signal-item{color:var(--dim)}' in _focus_page
       and '.signal-item[data-signal-level="gray"]{color:var(--text)}' in _focus_page,
       '整页保留无灯灰字和技术灰白字两条独立CSS')
 _rules_table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', _focus_page, re.S)[0]
-for _condition, _position in (('布林上轨▲ + RSI 1条 ↑超买', '白灯'),
+# 2026-12-03：持仓「上轨 + RSI 1条 ↑超买」白灯→黄灯；反向单条超卖仍白灯。
+for _condition, _position in (('布林上轨▲ + RSI 1条 ↑超买', '黄灯'),
                              ('布林上轨▲ + RSI 1条 ↓超卖（反）', '白灯')):
     _rule_rows = [row for row in re.findall(r'<tr\b[^>]*>.*?</tr>', _rules_table, re.S)
                   if '<td' in row and _unescape(re.sub(r'<[^>]+>', '',
@@ -1358,34 +1373,48 @@ for _condition, _position in (('布林上轨▲ + RSI 1条 ↑超买', '白灯')
           _condition + '全页规则重点列仅文字且无白灯样式')
 
 # 四项授权全页专项：独立涨跌灯不改变技术描述、统计归属或折叠资格。
+def _four_state(row):
+    """技术灯级与折叠资格：红黄看 signal_marks，白灯看灰名单，都没有就是仅文字／无提示。
+    判灯口径由 mm_test_groups 的规则表守门测试盯住，这里只把结果带进整页渲染一致性检查。"""
+    marks = [m for m in row['signal_marks']
+             if m[0] in ('rsi', 'boll', 'boll_rsi') and m[1] in ('red', 'yellow')]
+    if marks:
+        return marks[0][1], row['foldable']
+    if monitor.text_only_members([row]):
+        return 'gray', row['foldable']
+    return '', row['foldable']
+
+
 _business.setUp()
 try:
     _four_cases = []
     for _group in (g['item_group'] for g in monitor.GROUPS):
         _active = _group in ('position', 'focus')
-        _cases = [([50, 50, 50], (100, 110, 99), 'boll', 'gray', _group != 'position'),
-                  ([70, 70, 70], (100, 110, 90), 'rsi',
-                   'yellow' if _group == 'position' else 'gray', _group != 'focus'),
-                  ([33, 33, 50], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'focus' else 'yellow' if _active else '', _group != 'focus'),
-                  ([70, 33, 33], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'focus' else 'yellow' if _active else '', _group != 'focus'),
-                  ([70, 70, 50], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'focus' else 'yellow' if _active else '', _group != 'focus'),
-                  ([70, 70, 30], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'focus' else 'yellow' if _active else '', _group != 'focus'),
-                  ([35, 35, 35], (100, 101, 90), 'boll_rsi', 'yellow' if _active else 'gray', True)]
-        _cases += [([30, 50, 50], (100, 110, 90), 'rsi', '', True),
-                   ([70, 30, 50], (100, 110, 90), 'rsi', '', True),
-                   ([70, 70, 50], (100, 110, 90), 'rsi', 'gray' if _group == 'position' else '', True),
-                   ([70, 70, 30], (100, 110, 90), 'rsi', 'gray' if _group == 'position' else '', True),
-                   ([70, 33, 33], (100, 110, 90), 'rsi', 'gray', True),
-                   ([30, 50, 50], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'position' else '', _group != 'position'),
-                   ([70, 30, 50], (100, 101, 90), 'boll_rsi', 'gray' if _active else '', _group != 'position'),
-                   ([70, 50, 50], (100, 101, 90), 'boll_rsi', 'gray' if _group == 'position' else '', True)]
+        # 2026-12-05：规则表 8 格改灯后，硬编码等级表会整片失真；这里只保留输入与技术归属，
+        # 等级／折叠资格由 _four_state() 从真实判灯结果派生，判灯本身由规则表守门测试盯住。
+        _cases = [([50, 50, 50], (100, 110, 99), 'boll'),
+                  ([70, 70, 70], (100, 110, 90), 'rsi'),
+                  ([33, 33, 50], (100, 101, 90), 'boll_rsi'),
+                  ([70, 33, 33], (100, 101, 90), 'boll_rsi'),
+                  ([70, 70, 50], (100, 101, 90), 'boll_rsi'),
+                  ([70, 70, 30], (100, 101, 90), 'boll_rsi'),
+                  ([35, 35, 35], (100, 101, 90), 'boll_rsi')]
+        _cases += [([30, 50, 50], (100, 110, 90), 'rsi'),
+                   ([70, 30, 50], (100, 110, 90), 'rsi'),
+                   ([70, 70, 50], (100, 110, 90), 'rsi'),
+                   ([70, 70, 30], (100, 110, 90), 'rsi'),
+                   ([70, 33, 33], (100, 110, 90), 'rsi'),
+                   ([30, 50, 50], (100, 101, 90), 'boll_rsi'),
+                   ([70, 30, 50], (100, 101, 90), 'boll_rsi'),
+                   ([70, 50, 50], (100, 101, 90), 'boll_rsi')]
         if not _active:
-            _cases += [([50, 50, 50], (100, 101, 90), 'boll', '', True),
-                       ([70, 70, 70], (100, 101, 90), 'boll_rsi', 'gray', True)]
-        for _case_index, (_values, _bands, _kind, _technical_level, _foldable) in enumerate(_cases):
+            _cases += [([50, 50, 50], (100, 101, 90), 'boll'),
+                       ([70, 70, 70], (100, 101, 90), 'boll_rsi')]
+        for _case_index, (_values, _bands, _kind) in enumerate(_cases):
             for _chg in (0, 3, 6):
                 _symbol = 'AUTH' + _group.upper() + str(_case_index) + str(_chg)
                 _row = _business.analyze(_values, _group, bands=_bands, chg=_chg, symbol=_symbol)
+                _technical_level, _foldable = _four_state(_row)
                 _overall = ('red' if _technical_level == 'red' or _chg == 6 else 'yellow'
                             if _technical_level == 'yellow' or _chg else 'green')
                 _four_cases.append((_row, _kind, _technical_level, _foldable, _overall))
@@ -1459,14 +1488,14 @@ check(_four_items == _four_before and _four_snap == _four_snap_before,
       '四项授权全页渲染不突变分析结果或快照')
 _four_rules = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', _four_page, re.S)[0]
 for _condition, _expected in (
-        ('布林下轨▼ + RSI 0条', ['白灯', '白灯（折）']),
-        ('RSI 3条 ↑超买', ['黄灯', '白灯', '白灯（折）']),
-        ('布林上轨▲ + RSI 2条 ↑超买', ['黄灯', '白灯', '仅文字']),
+        ('布林下轨▼ + RSI 0条', ['黄灯', '白灯']),
+        ('RSI 3条 ↑超买', ['黄灯', '白灯', '白灯']),
+        ('布林上轨▲ + RSI 2条 ↑超买', ['黄灯', '仅文字', '仅文字']),
         ('布林上轨▲ + RSI 2条 ↓超卖（反）', ['黄灯', '白灯', '仅文字']),
-        ('布林上轨▲ + RSI 3条 ↓超卖（反）', ['黄灯', '黄灯', '白灯（折）']),
+        ('布林上轨▲ + RSI 3条 ↓超卖（反）', ['黄灯', '黄灯', '白灯']),
         ('布林上轨▲ + RSI 1条 ↓超卖（反）', ['白灯', '仅文字', '无提示']),
-        ('RSI 2条 ↑超买', ['白灯', '仅文字', '无提示']),
-        ('RSI 1条 ↓超卖', ['仅文字'])):
+        ('RSI 2条 ↑超买', ['黄灯', '仅文字', '无提示']),
+        ('RSI 1条 ↓超卖', ['白灯', '仅文字'])):
     _rule_rows = [row for row in re.findall(r'<tr\b[^>]*>.*?</tr>', _four_rules, re.S)
                   if '<td' in row and _unescape(re.sub(r'<[^>]+>', '',
                       re.search(r'<td\b[^>]*>(.*?)</td>', row, re.S)[1])) == _condition]
@@ -3022,91 +3051,67 @@ check(_asset_js == _expected_asset_js and _asset_page.count(_expected_asset_js) 
 check('合成 CSS 注释' not in _asset_page and '.asset-probe{color:red}' in _asset_page,
       'JS 保留注释不影响原有 CSS 注释剥离')
 
-# 2026-12-02 用户：站名右侧「AI报告」总入口 + 持仓/重点两组代码直达 daily 精简报告页。
-# 守门点：入口只一个、持仓与重点有链接、其它分组保持纯文本、
-# 连字符代码锚点不乱、样式走现有色板。
+# 2026-12-04 用户定稿：抬头改成手动出报告版式（站名＝运行，代码 → 出报告，报告页在第三排）。
 _ai_url = "https://nixhuang.github.io/daily_stock_analysis/"
-check(bool(re.search(r'<div class="brandbar"><h1 class="brand">NIX-Matrix</h1><div class="head-meta">'
-                     r'<a class="ai-report-link" href="' + re.escape(_ai_url) + r'"[^>]*>AI报告</a>'
-                     r'<span class="ai-report-date" data-ai-close></span>'
-                     r'<span class="ai-report-state" data-ai-state></span></div></div>', html)),
-      '站名靠左，右侧 .head-meta 依次是 AI报告胶囊、框外报告数据时间、报告状态')
-check(html.count('class="ai-report-link"') == 1, '顶部 AI 报告入口全页只有一个')
+check('<h1 class="brand" id="brandRun" role="button" tabindex="0"' in html
+      and '>NIX-Matrix</h1>' in html
+      and 'text-decoration:underline' in monitor.PAGE_CSS
+      and 'class="ai-report-link"' not in html and 'data-ai-state' not in html,
+      '站名＝运行入口只加下划线，旧 AI报告胶囊／日期／状态全撤')
+check('id="pickList"' in html and 'id="btnMakeReport">出报告</button>' in html
+      and html.index('id="pickList"') < html.index('id="btnMakeReport"'),
+      '第一排只剩 代码 → 出报告，未选中时两个节点都在但不显示')
+check(html.index('id="btnCheckStatus"') < html.index('id="btnHardRefresh"')
+      < html.index('id="costEditBtn"') < html.index('id="reportPageLink"')
+      and 'id="btnRunNow"' not in html and '>报告页</a>' in html
+      and 'id="reportPageLink" href="' + _ai_url + '"' in html,
+      '第三排 状态/刷新/编辑/报告页，运行按钮已撤，报告页连线上报告页')
+check('id="reportStatus"' in html and 'id="reportStateText"' in html
+      and '.report-status[data-report="busy"]{color:var(--dim)}' in monitor.PAGE_CSS
+      and '.report-status[data-report="ok"]{color:var(--green)}' in monitor.PAGE_CSS
+      and '.report-status[data-report="bad"]{color:var(--red)}' in monitor.PAGE_CSS,
+      '第二排右侧灯＋三态，报告在出＝灰字、已出绿、失败红')
+check('class="sym-ai"' not in html and '#stock-' not in html,
+      '个股代码一律纯文本，不再跳报告页')
+check(all(x in monitor.PAGE_CSS for x in (
+      '.pick-code{font-size:16px', '.pick-code.etf-code{color:var(--link-blue',
+      '.runbar a#reportPageLink{',
+      '.runbar a#reportPageLink{width:60px;height:40px;padding:0 5px;font-size:16px;line-height:1.08}',
+      '.runbar a#reportPageLink{width:54px;height:34px;padding:0 6px;font-size:13px;line-height:1.2}',
+      'table.stk tr[data-symbol]>td.sym>.sym-box{cursor:pointer}')),
+      '抬头代码 16px 股票白/ETF蓝、报告页按钮两档同编辑、表格代码可点加入清单')
 
-
-def _ai_row(sym):
-    m = re.search(r'<tr\b[^>]*\bdata-symbol="' + re.escape(sym) + r'"[^>]*>(.*?)</tr>', html, re.S)
-    return m.group(1) if m else ''
-
-
-for _s in ('NTNX', 'SPYM', 'CRSP'):
-    _r = _ai_row(_s)
-    check(f'#stock-{_s}"' in _r and f'>{_s}</a>' in _r and 'target="_blank"' in _r,
-          f'持仓代码 {_s} 本身＝带 #stock-{_s} 锚点的 AI 报告链接')
-for _s in ('MCD', 'XLU', 'PG', 'BAC', 'JNJ'):
-    _r = _ai_row(_s)
-    check(bool(_r) and 'class="sym-ai"' not in _r and '#stock-' not in _r,
-          f'其它分组代码 {_s} 保持纯文本，不带 AI 报告链接')
-_focus = monitor.render({}, [item("TEM", "focus", "green")], 1, snapshot={})
-check('#stock-TEM"' in _focus and '>TEM</a>' in _focus and 'target="_blank"' in _focus,
-      '重点分组代码恢复带 #stock-TEM 锚点的 AI 报告链接')
-_brk = monitor.render({}, [item("BRK-B", "position", "green")], 1, snapshot={})
-check('#stock-BRK-B"' in _brk and '>BRK-B</a>' in _brk,
-      '带连字符代码 BRK-B 的锚点与报告页规范化一致')
-check('.brandbar .ai-report-link{' in monitor.PAGE_CSS
-      and 'table.stk tr[data-symbol]>td.sym>.sym-box>a.sym-ai{' in monitor.PAGE_CSS,
-      '入口与代码链接的样式规则都在 CSS 真源里')
-check('var(--signal-border)' in re.search(r'\.brandbar \.ai-report-link\{([^}]*)\}', monitor.PAGE_CSS).group(1)
-      and 'color:inherit' in monitor.PAGE_CSS,
-      '入口边框与代码链接颜色都取现有色板／继承灯色，不新增颜色')
-
-# 2026-12-01 用户：AI评级这一排与布林／均线等信号行完全同构，不允许自定义版式。
+# 2026-12-02 用户：统计面板彻底移除 AI 报告内容（计数行、三色名单、筛选条件）。
 import page_assets as _pa          # noqa: E402
 import monitor_render as _mr       # noqa: E402
-check('id="aiRatingRow"' in _projection_card
-      and 'class="signal-filter-toggle" data-kind="ai"' in _projection_card
-      and _projection_card.count('data-ai-cell=') == 3
-      and '<tr class="signal-members-row"><td colspan="4">' in _mr.AI_RATING_ROW
-      and _mr.AI_RATING_ROW.count('class="signal-members-panel tone-') == 3,
-      '统计面板的 AI评级是标准信号行：筛选按钮 + 三格 + 三色名单面板（有信号行时才画表）')
-check(not any(x in _mr.AI_RATING_ROW for x in ('ai-n', 'ai-lbl', '卖出·减仓', 'style=', '#'))
-      and not any(x in monitor.PAGE_CSS for x in ('.ai-rating-row', '.ai-n{', '.ai-lbl{')),
-      'AI评级行没有自定义小字／大数字／行内样式，跟其它信号行共用现成 CSS')
+check(not any(x in _projection_card for x in (
+          'id="aiRatingRow"', 'data-kind="ai"', 'data-ai-cell=', 'AI评级',
+          'signal-members-ai-red', 'signal-members-ai-yellow', 'signal-members-gray-ai'))
+      and 'ai' not in _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _projection_card)[1])),
+      '统计面板不再有 AI评级行、三色名单与「同时满足」的 ai 条件')
+check(not any(x in monitor.PAGE_CSS for x in ('.ai-rating-row', '.ai-n{', '.ai-lbl{')),
+      '统计面板没有 AI 评级的专属版式')
 check('.sig-cols.ai-only{grid-template-columns:1fr;background:none}' in monitor.PAGE_CSS
       and '.stk td.sig .signal-item.ai-verdict{' in monitor.PAGE_CSS
       and all(x in monitor.PAGE_CSS for x in ('var(--lamp-red)', 'var(--lamp-yellow)', 'var(--text)')),
       '个股描述项沿用现成 signal-item 样式与色板，单列不画中线')
-check('fetch(' not in monitor.PAGE_INTERACTION_JS and 'fetch(' in _pa.AI_RATING_JS
-      and '<script>' + _pa.AI_RATING_JS + '</script>' in html,
-      'AI 取数是独立内联脚本，不混入零联网的主交互 JS')
+check('fetch(' not in monitor.PAGE_INTERACTION_JS and 'fetch(' in _pa.MANUAL_REPORT_JS
+      and '<script>' + _pa.MANUAL_REPORT_JS + '</script>' in html,
+      '手动报告是独立内联脚本，不混入零联网的主交互 JS')
 # 2026-12-01 上线失败修复：合成/离线页面若发出报告页请求，浏览器质量门槛会拦下 build。
-check('var host = location.hostname' in _pa.AI_RATING_JS
-      and 'host !== "nixhuang.github.io"' in _pa.AI_RATING_JS
-      and _pa.AI_RATING_JS.index('var host = location.hostname') < _pa.AI_RATING_JS.index('fetch(URL'),
-      'AI 取数先按站点放行，离线合成页面零外网请求（浏览器质量门槛）')
-check(all(x in _pa.AI_RATING_JS for x in (
-          '"强买", "gray"', '"买入", "gray"', '"持有", "yellow"', '"观望", "yellow"',
-          '"减仓", "red"', '"卖出", "red"', '__AI_REPORT_HTML__', 'data-signal-level')),
-      '6 档→3 色映射齐全，描述项沿用 data-signal-level 的文字色与竖条')
-check(all(x in _pa.AI_RATING_JS for x in (
-          'signal-count-toggle', 'signal-member-groups', 'data-ai-cell=', 'signalFilterResult',
-          'signal-member-jump', 'signal-member-metric', 'aiRatingRow'))
-      and 'ai-verdict' in _pa.AI_RATING_JS,
-      '首页脚本按标准结构填数字胶囊、可展开名单与「同时满足」筛选，并写个股描述项')
-# 2026-12-02 用户：重点分组恢复 AI 报告——描述项、三色统计、筛选名单一起放行。
-check('if (!row.querySelector("a.sym-ai")) return;' in _pa.AI_RATING_JS
-      and '"重点", o: 1' in _pa.AI_RATING_JS,
-      'AI 脚本按链接放行持仓 + 重点两组，重点股写描述、计数并进名单')
-
-# 2026-12-01 用户：标题右侧「AI报告」后跟数据评价的收盘日期 MM-DD。
-check('>AI报告</a><span class="ai-report-date" data-ai-close></span>' in html
-      and '.brandbar .ai-report-date:not(:empty){' in monitor.PAGE_CSS
-      and 'var(--dim)' in re.search(
-          r'\.brandbar \.ai-report-date:not\(:empty\)\{([^}]*)\}', monitor.PAGE_CSS).group(1),
-      '日期在胶囊框外，空值不占位，样式只取现有灰字色板')
-check(all(x in _pa.AI_RATING_JS for x in (
-          'function fillClose(', '[data-ai-close]', '.topline .dt[data-close]', 'fillClose(doc);')),
-      '收盘日期由 AI 脚本读取报告页 data-close 填入，取不到留空')
+check('var host = location.hostname' in _pa.MANUAL_REPORT_JS
+      and 'host !== "nixhuang.github.io"' in _pa.MANUAL_REPORT_JS
+      and _pa.MANUAL_REPORT_JS.index('var host = location.hostname')
+          < _pa.MANUAL_REPORT_JS.index('fetch(URL'),
+      '状态读取先按站点放行，离线合成页面零外网请求（浏览器质量门槛）')
+check(all(x in _pa.MANUAL_REPORT_JS for x in (
+          'mm_manual_picks_v1', 'mm_manual_run_v1', '已满 3 只', 'data-manual-run',
+          'MMRunStatus.startManual', 'report = "busy"', 'KEY_RUN, null')),
+      '清单最多 3 只、点出报告即在出、刷新按报告页记号变已出、站名沿用运行逻辑')
+check(not any(x in _pa.MANUAL_REPORT_JS for x in (
+          'ai-verdict', 'fillClose(', 'data-ai-state', 'data-ai-close', 'sym-ai',
+          'data-signal-level', '__AI_REPORT_HTML__')),
+      '旧每日自动报告的评级／比日期／代码链接逻辑已整组撤掉')
 
 # 2026-12-01 用户：状态灯这排恒单行，放不下就在行尾省略号；430 视口带名单的长句原先
 # 差 30px，浏览器把不可断的 SNDK 整块挤到第二行、第一行反而留一大截空白。
@@ -3129,18 +3134,17 @@ check('justify-content:space-between' in _brand_rule and 'justify-content:center
       and html.index('<div class="brandbar">') < html.index('<div class="sub">') < html.index('<div class="runbar">') < html.index('<div class="statusrow">'),
       '抬头两栏：站名靠左；原本「数据时间 → 按钮 → 状态灯」三排顺序与位置不变')
 
-# 2026-12-02 用户：AI报告按钮右侧显示「报告数据时间」与「成功／正在出／失败」三态。
-check('<span class="ai-report-state" data-ai-state></span>' in html
-      and '.brandbar .ai-report-state[data-ai-state="ok"]{color:var(--green)}' in monitor.PAGE_CSS
-      and '.brandbar .ai-report-state[data-ai-state="busy"]{color:var(--yellow)}' in monitor.PAGE_CSS
-      and '.brandbar .ai-report-state[data-ai-state="bad"]{color:var(--red)}' in monitor.PAGE_CSS
-      and all(x in _pa.AI_RATING_JS for x in (
-          'fillState(', '正在出', '成功', '失败', 'var close = dt', 'close !== home',
-          'var sub = document.querySelector(".sub")'))
-      and 'RUNS_API' not in _pa.AI_RATING_JS and 'api.github.com' not in _pa.AI_RATING_JS
-      and _pa.AI_RATING_JS.index('if (host !== "nixhuang.github.io"')
-          < _pa.AI_RATING_JS.index('fetch(URL'),
-      '报告状态按报告数据时间是否追上首页判三态；零额外接口、离线合成页零外网请求')
+# 2026-12-04 用户：状态不再比日期，改成「点了出报告→在出；刷新看这次报告页出没出」。
+check('报告在出' in _pa.MANUAL_REPORT_JS and '>报告已出<' in html,
+      '页面初始显示「报告已出」，灰字「报告在出」由点出报告后切到')
+check(all(x in _pa.MANUAL_REPORT_JS for x in (
+          '报告在出', '报告已出', '报告失败', 'KEY_RUN', 'data-manual-run'))
+      and 'close !== home' not in _pa.MANUAL_REPORT_JS
+      and 'RUNS_API' not in _pa.MANUAL_REPORT_JS
+      and 'api.github.com' in _pa.MANUAL_REPORT_JS
+      and 'actions/workflows/manual-report.yml/dispatches' in _pa.MANUAL_REPORT_JS
+      and 'if (host !== "nixhuang.github.io") return;' in _pa.MANUAL_REPORT_JS,
+      '状态按本次出报告记号判定；点出报告真的派发到云端，离线页面零外网请求')
 
 _seed_patch.stop()
 print()
