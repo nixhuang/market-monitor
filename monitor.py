@@ -26,7 +26,6 @@ from types import SimpleNamespace
 import os
 import re
 import statistics
-import subprocess
 import sys
 import threading
 import time
@@ -35,7 +34,6 @@ from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode, urlsp
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 
 import requests
 import policy_alerts
@@ -3609,7 +3607,6 @@ classify_technical_facts = _rule_engine.classify_technical_facts
 _rule_rsi = _rule_engine._rule_rsi
 
 
-_fresh_52w_low = _rule_engine._fresh_52w_low
 
 
 _rule_52w_low = _rule_engine._rule_52w_low

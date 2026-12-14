@@ -786,7 +786,7 @@ class TestGroups(unittest.TestCase):
             page = monitor.render({}, [reference, daily], 2, snapshot=snap)
         self.assertNotIn('个股行情 2/2 已更新', page)
         run_text = re.search(r'<span id="runLightTxt">(.*?)</span>', page, re.S)[1]
-        self.assertIn('市场风险数据缺失', run_text)
+        self.assertIn('（北京）·缺失', page)
         self.assertNotIn('抓取成功', run_text)
         self.assertIn('id="runLight" data-phase="partial"', page)
         self.assertNotIn('项参考值（截至', page)
@@ -2747,13 +2747,13 @@ class TestGroups(unittest.TestCase):
                 'market_risk': {'missing': ['VIX'], 'valid_count': 4}}
         phase, text = monitor._run_light(snap, '2026-10-13 12:34:28')
         self.assertEqual(phase, 'partial')
-        self.assertIn('市场风险数据缺失：VIX（有效指标 4/5）', text)
+        self.assertIn('缺失 1', text)
         self.assertNotIn('已更新', text)
         self.assertNotIn('或过期', text)
         self.assertNotIn('抓取成功', text)
         page = monitor.render({}, [], 0, snapshot=snap)
         self.assertIn('id="runLight" data-phase="partial"', page)
-        self.assertIn('市场风险数据缺失：VIX', page)
+        self.assertIn('（北京）·缺失 1', page)
         complete = dict(snap, market_risk={'missing': [], 'valid_count': 5})
         self.assertEqual(monitor._run_light(complete, '2026-10-13 12:34:28')[0], 'ok')
         bad_quote = dict(snap, summary=dict(snap['summary'], missing_symbols=['NTNX']))
@@ -2762,8 +2762,7 @@ class TestGroups(unittest.TestCase):
         self.assertEqual(monitor._run_light(bad_many, '2026-10-13 12:34:28')[0], 'bad')       # 4 只起红字
         example = dict(snap, event='schedule', market_risk={'missing': ['垃圾债利差'], 'valid_count': 4})
         self.assertEqual(monitor._run_light(example, '2026-10-22 08:18:36'),
-                         ('partial', '自动运行已完成 · 市场风险数据缺失：垃圾债利差（有效指标 4/5） · '
-                          '完成于 2026-10-22 08:18:36（北京时间）'))
+                         ('partial', '成功 ·2026-10-22 08:18:36（北京）·缺失 1'))
         for risk in (example['market_risk'], {'missing': [], 'valid_count': 5}):
             unsupported = dict(example, market_risk=risk,
                                summary=dict(snap['summary'], unsupported_symbols=['SPECIAL']))
@@ -6373,7 +6372,7 @@ class TestMaMergedStatistics(unittest.TestCase):
                'ma_dev_pct': state.ma_dev_pct, 'ma_dev_hit': True}
         px = monitor._price_rows_html(row, {'mode': 'closed'})
         self.assertIn('<span class="px-metric px-ma"><span class="px-k">均</span>', px)
-        self.assertIn('<span class="px-v ma-dev-hit">+25.0%</span>', px)
+        self.assertIn('<span class="px-v ma-dev-hit up">+25.0%</span>', px)
         self.assertNotIn('偏离', monitor._signals_html(row))
         snap = monitor.build_snapshot({}, [row], {}, group_counts={})
         members = snap['ma_deviation']['members']
@@ -6437,7 +6436,10 @@ class TestMaMergedStatistics(unittest.TestCase):
         # 偏离只出现在额外展开清单里，名字、方向、数值都看得见，不靠悬停。
         self.assertIn('data-kind="ma_dev"', out)
         extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
-        self.assertIn('均线偏离 · 1 只', extra)
+        self.assertIn('<summary>1</summary>', extra)
+        self.assertIn('上偏移 1 只', extra)       # 2026-12-12：按上/下偏移分组，用既有 h5 规格
+        self.assertIn('arrow-band-up', extra)
+        self.assertNotIn('下偏移', extra)
         self.assertIn('>DEV<', extra)
         self.assertIn('arrow-band-up', extra)
         self.assertIn('偏离<span class="num-up">+12.5%</span>', extra)
@@ -6452,9 +6454,33 @@ class TestMaMergedStatistics(unittest.TestCase):
                          '日内触及200日均线 ±1%区间（日内 99~125，现价偏离 +22.0%）'],
                         '+22.0%', 'up')
         out2 = monitor._signal_counts_card(monitor.build_snapshot({}, [both], {}, group_counts={}))
-        self.assertIn('均线偏离 · 1 只', out2)
+        self.assertIn('<summary>1</summary>', out2)
         self.assertIn('>BOTH<', out2.split('ma-dev-extra', 1)[1].split('</details>', 1)[0])
         self.assertIn('>BOTH<', panel('yellow', out2))
+
+    def test_ma_deviation_extra_row_groups_up_and_down(self):
+        """2026-12-12 用户：均线偏离清单按上偏移／下偏移分组，各带数量，组内灯色与数值不变。"""
+        def row(sym, dev):
+            return {'symbol': sym, 'group': 'position', 'level': 'green', 'price': 100.0,
+                    'note': '', 'hold': 'long', 'signal_marks': [('ma', 'red')],
+                    'signals': [f'偏离200日均线 {dev}'], 'ma_dev': dev,
+                    'ma_settings': {'ma_short': 0, 'ma_long': 200}, 'ma_band_direction': ''}
+        rows = [row('U1', '+20.5%'), row('U2', '+55.0%'), row('D1', '-33.7%'), row('D2', '-12.4%')]
+        snap = monitor.build_snapshot({}, rows, {}, group_counts={})
+        out = monitor._signal_counts_card(snap)
+        extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
+        self.assertIn('<summary>4</summary>', extra)
+        self.assertIn('上偏移 2 只', extra)
+        self.assertIn('下偏移 2 只', extra)
+        self.assertEqual(extra.count('class="signal-member-block"'), 2)
+        self.assertEqual(extra.count('<h5>'), 2)
+        up, down = extra.split('上偏移 2 只', 1)[1].split('下偏移 2 只', 1)
+        self.assertIn('>U1<', up); self.assertIn('>U2<', up)
+        self.assertNotIn('>D1<', up); self.assertNotIn('>D2<', up)
+        self.assertIn('>D1<', down); self.assertIn('>D2<', down)
+        self.assertIn('arrow-band-up', up)       # ▲▼ 走既有涨跌色，不跟条件等级
+        self.assertIn('arrow-band-down', down)
+        self.assertIn('偏离<span class="num-down">-33.7%</span>', down)
 
     def test_ma_deviation_extra_row_absent_when_ma_members_pending(self):
         legacy = {'signal_counts': {'ma_cross': {'yellow': 1}, 'ma_band': {'yellow': 1}}}
@@ -6749,21 +6775,22 @@ class Test52wLow(unittest.TestCase):
         c = [100.0] * 150 + [80.0] * 20 + [90.0] * 29 + [82.0]   # 昨天离低点(80)+12%，今天回到+2.5%
         lv, sig, _ = self.run_sym(c)
         self.assertEqual(lv, 'red')
-        self.assertTrue(any('触及52周新低' in x for x in sig), sig)
+        self.assertTrue(any('52周低位' in x for x in sig), sig)
 
     def test_new_low_again_is_red(self):
         c = self.base()
         lv, sig, _ = self.run_sym(c)          # 每天都在创新低
         self.assertEqual(lv, 'red')
-        self.assertTrue(any('触及52周新低' in x for x in sig), sig)
+        self.assertTrue(any('52周低位' in x for x in sig), sig)
 
-    def test_staying_in_zone_without_new_low_is_yellow(self):
+    def test_staying_in_zone_is_also_red(self):
+        """2026-12-12 用户：不分新进入／持续，低位统一红灯、统一文案。"""
         c = [100.0] * 150 + [80.0] * 20 + [81.0] * 29 + [81.5]   # 昨天已在低位区，今天没破 80
         lv, sig, _ = self.run_sym(c, lows=[x * 0.999 for x in c[:-1]] + [81.0])
         # lows 里 80*0.999=79.92 是前低；今天最低 81 没破
-        self.assertEqual(lv, 'yellow')
-        self.assertTrue(any('仍在52周低位' in x for x in sig), sig)
-        self.assertFalse(any('触及52周新低' in x for x in sig), sig)
+        self.assertEqual(lv, 'red')
+        self.assertTrue(any('52周低位' in x for x in sig), sig)
+        self.assertFalse(any('触及52周新低' in x or '仍在52周低位' in x for x in sig), sig)
 
     def test_far_from_low_is_silent(self):
         c = [100.0] * 150 + [80.0] * 20 + [95.0] * 30
@@ -7883,11 +7910,11 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                                  [] if excluded else ['AAA'])
         output = monitor._signal_counts_card(snap)
         # 2026-12-02：所有类目固定显示（target 除外），AI评级行整组撤掉；没报灯的类目也占一行。
-        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 1)
+        self.assertEqual(output.count('class="signal-members-row"'), len(expected) - 2)  # target、low52 都不占表格行
         self.assertNotIn('aiRatingRow', output)
         self.assertNotIn('data-kind="ai"', output)
         self.assertNotIn('<td>财报</td>', output)  # 不混入红黄紫交易信号
-        self.assertIn('未来15天财报', output)
+        self.assertIn('>15 天财报<', output)
         self.assertIn('<span class="signal-member-symbol">BBB</span>', output.split('earnings-week', 1)[1])
         self.assertNotIn('>BBB</span>', output.split('earnings-week', 1)[0])
 
@@ -7914,7 +7941,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertEqual(snap['summary']['green'], 6)  # 同身份按优先分组去重，财报仍不改绿灯
             snap['finished_at_bj'] = '2026-10-14T00:00:00+08:00'
             panel = monitor._signal_counts_card(snap)
-            self.assertIn('<details class="earnings-week"><summary>未来15天财报 · 4 只</summary>', panel)
+            self.assertIn('<details class="earnings-week"><summary>4</summary>', panel)
             self.assertNotIn('<details class="earnings-week" open>', panel)
             self.assertIn('<summary class="grp"><span class="grp-name">统计</span><span class="group-stats">'
                           '<span class="stat-badge red" aria-label="红 0 项">0</span>'
@@ -7935,7 +7962,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertIn('#signalCounts .earnings-week summary{padding:8.1px 0;color:var(--text)', monitor.PAGE_CSS)
             self.assertIn('#signalCounts td{padding:6.25px 5px;', monitor.PAGE_CSS)  # 统计面板压缩上下留白（每排合计51px）
             self.assertIn('#signalCounts tr:not(.signal-members-row)>td{height:51px}', monitor.PAGE_CSS)
-            self.assertIn('.signal-count-toggle{box-sizing:border-box;height:38px;width:44px;', monitor.PAGE_CSS)  # 数字胶囊扁长方形
+            self.assertIn('.signal-count-toggle{box-sizing:border-box;height:38px;width:64px;', monitor.PAGE_CSS)  # 数字胶囊加宽
             self.assertIn('.signal-filter-toggle{box-sizing:border-box;height:38px;', monitor.PAGE_CSS)  # 与信号名胶囊同高对齐
             # 财报的灯跟统计表其它栏目一致：行首圆点（marker），不再在行尾挂一个 stat-dot
             # 跟其它名单同一套：名字可点跳转 + 分组写在括号里 + 灰色小字说明，不再有加粗蓝色分组
@@ -7965,7 +7992,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             # 但不出现任何数字胶囊，不伪造信号。
             self.assertIn('<table>', panel)
             self.assertEqual(panel.count('class="signal-count-toggle"'), 0)
-            self.assertEqual(panel.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 1))
+            self.assertEqual(panel.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 2))
             page = monitor.render({}, rows, len(rows), snapshot=snap)
             technology = page.split('<div class="group-panel" data-owner="technology">', 1)[1].split('<div class="group-panel" data-owner="energy">', 1)[0]
             # 近期财报不自动展开分类，用户点开后才看到；并排双卡后直接看标题卡有没有 open
@@ -8082,7 +8109,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                     # 渲染以快照完成日为准，不能只冻分析用NOW而留下真实finished_at。
                     snap['finished_at_bj'] = bj_day + 'T00:00:00+08:00'
                     panel = monitor._signal_counts_card(snap)
-                    self.assertIn('未来15天财报 · 8 只', panel)
+                    self.assertIn('<summary>8</summary>', panel)
                     self.assertEqual(panel.count('earnings-week-meta is-red'), 3)
                     self.assertEqual(panel.count('earnings-week-meta is-yellow'), 2)
                     self.assertEqual(monitor._earnings_week_panel(snap, count_only=True), 8)
@@ -8245,8 +8272,8 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         self.assertIn('data-kind="earnings_week"', output)
         # 两块叠加条件：紫灯在上、财报在下；按钮文案就是「紫灯」「财报」，不再带「条件」二字。
         self.assertLess(output.index('purple-extra'), output.index('earnings-extra'))
-        self.assertIn('aria-label="选择紫灯叠加条件">紫灯</button>', output)
-        self.assertIn('aria-label="选择财报叠加条件">财报</button>', output)
+        self.assertIn('aria-label="选择共识价叠加条件">共识价</button>', output)
+        self.assertIn('aria-label="选择15天财报叠加条件">15 天财报</button>', output)
         self.assertNotIn('紫灯条件', output)
         self.assertNotIn('财报条件', output)
         node = os.environ.get('NODE')
@@ -8277,15 +8304,16 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         rows[0].update(low52=12.3456)
         members = monitor.signal_count_members(rows)
         self.assertEqual(members['low52']['red'][0]['low52_price'], '12.35')
-        panel = self.panel(monitor._signal_counts_card(
-            {'signal_counts': monitor.signal_counts(rows), 'signal_members': members}), 'low52', 'red')
-        self.assertIn('52周低 12.35', panel)
+        card = monitor._signal_counts_card(
+            {'signal_counts': monitor.signal_counts(rows), 'signal_members': members})
+        self.assertIn('<summary>1</summary>', card)
+        self.assertIn('低点价 12.35', card.split('low52-extra', 1)[1])
         # 旧快照没有低点价就不硬写
         old = [self.member_row('OLD', 'position', 'red', ('low52', 'red'))]
-        old_panel = self.panel(monitor._signal_counts_card(
+        old_card = monitor._signal_counts_card(
             {'signal_counts': monitor.signal_counts(old),
-             'signal_members': monitor.signal_count_members(old)}), 'low52', 'red')
-        self.assertNotIn('52周低', old_panel)
+             'signal_members': monitor.signal_count_members(old)})
+        self.assertNotIn('低点价', old_card.split('low52-extra', 1)[1])
 
 
     def test_member_panels_are_toned_so_bullets_follow_the_light(self):
@@ -8881,7 +8909,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         self.assertEqual((snap['summary']['green'], snap['summary']['gray'], snap['summary']['yellow']), (1, 1, 0))
         output = monitor._signal_counts_card(snap)
         self.assertIn('class="text-only target-purple"', output)
-        self.assertRegex(output, r'空间\s*0\s*只[\s　]*达到\s*1\s*只')
+        self.assertRegex(output, r'<summary>1</summary>')
         self.assertNotIn('>GRAY</span>', output)
         self.assertIn('>PURPLE</span>', output)
         self.assertIn('data-kind="target_purple"', output)
@@ -8954,7 +8982,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
             self.assertIn(f'{n} 只', label)
         # 2026-12-02：所有类目固定占位，行数不再随当天有没有报灯增减（紫灯仍单独折叠展示）。
         pairs = re.findall(r'<tr><td>.*?</tr><tr class="signal-members-row"><td colspan="4">.*?</td></tr>', output, re.S)
-        self.assertEqual(len(pairs), len(monitor.SIGNAL_KINDS) - 1)
+        self.assertEqual(len(pairs), len(monitor.SIGNAL_KINDS) - 2)
         self.assertIn('button.closest("tr")', monitor.PAGE_INTERACTION_JS)
         self.assertIn('scope.querySelectorAll(".signal-count-toggle[data-target]")', monitor.PAGE_INTERACTION_JS)
         # 2026-10-15：展开范围受设置控制——默认关掉整块统计面板里已打开的，关掉开关只收同一行的
@@ -9065,8 +9093,8 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         # 2026-12-02：所有类目固定显示，量比／52周低位等没报灯的行也三格写「—」；
         # 7 个类目共 21 格，只有布林那格是数字胶囊。
         self.assertIn('data-kind="vol_ratio"', output)
-        self.assertIn('data-kind="low52"', output)
-        self.assertEqual(output.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 1) - 1)
+        self.assertNotIn('data-kind="low52"', output)  # 52 低位只留独立信息栏
+        self.assertEqual(output.count('<td class="num">—</td>'), 3 * (len(monitor.SIGNAL_KINDS) - 2) - 1)
         self.assertIn('明细待下次更新', self.panel(output, 'boll', 'yellow'))
 
 
@@ -9186,7 +9214,7 @@ class TestTargetOverlays(unittest.TestCase):
         snap = self.snapshot(rows)
         output = monitor._signal_counts_card(snap)
         target = output.split('class="text-only target-purple"', 1)[1].split('</details>', 1)[0]
-        self.assertRegex(target, r'空间\s*3\s*只[\s　]*达到\s*2\s*只')
+        self.assertRegex(target, r'<summary>4</summary>')
         self.assertNotRegex(target, r'紫灯\s*\d+\s*只')
         self.assertEqual(target.count('<ul'), 2)
         self.assertLess(target.index('>HIGH</span>'), target.index('>MED</span>'))
@@ -9209,8 +9237,10 @@ class TestTargetOverlays(unittest.TestCase):
         self.assertEqual({m['id'] for m in union['members']}, {'MED', 'HIGH', 'BOTH', 'UP'})
         self.assertEqual(len(union['members']), 4)
         self.assertEqual({m['id'] for m in union['members']} & {m['id'] for m in data['chg']['members']}, {'BOTH'})
-        self.assertNotIn('>目标价</button>', output)
-        self.assertNotIn('>共识价</button>', output)
+        table = output.split('<table>', 1)[1].split('</table>', 1)[0]
+        self.assertNotIn('>目标价</button>', table)
+        self.assertNotIn('>共识价</button>', table)   # 统计表行不出现；额外栏按钮才叫「共识价」
+        self.assertIn('>共识价</button>', output)
 
     def test_space_order_preserves_bands_then_raw_space_descending_across_groups(self):
         import copy
@@ -9959,7 +9989,7 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                 member, = monitor.signal_count_members([row])['low52']['red']
                 self.assertEqual(member['low52_price'], f'{low:,.2f}')
                 card = monitor._signal_counts_card(monitor.build_snapshot({}, [row], {}, group_counts={}))
-                self.assertIn(f'52周低 {low:,.2f}', card)
+                self.assertIn(f'低点价 {low:,.2f}', card)
                 self.assertEqual(monitor._signal_description_groups(row)[0]['texts'], [raw])
         _, _, actual = Test52wLow.run_sym([100.] * 150 + [80.] * 20 + [90.] * 29 + [82.])
         self.assertAlmostEqual(actual['low52'], 79.92)

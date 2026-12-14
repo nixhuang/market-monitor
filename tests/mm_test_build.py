@@ -914,11 +914,9 @@ class WorkflowContractTests(unittest.TestCase):
         daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
         retry = daily[daily.index("      - name: 判断是否允许延迟重试"):]
         self.assertLess(daily.index("git push origin HEAD:main"), daily.index("id: retry-plan"))
-        # 2026-12-02：末尾新增 notify-ai（首页产物提交后叫醒 AI 报告），它同样用 always() && !cancelled()；
-        # 延迟重试链仍是两处，按 notify-ai 起点切开分别数，避免新 job 把计数带偏。
-        retry_chain = retry[:retry.index("  notify-ai:")]
-        self.assertEqual(retry_chain.count("always() && !cancelled()"), 2)
-        self.assertIn("always() && !cancelled()", retry[retry.index("  notify-ai:"):])
+        # 2026-12-11：AI 报告整个撤掉，notify-ai job 不再存在；延迟重试链恒两处。
+        self.assertNotIn("notify-ai", daily)
+        self.assertEqual(retry.count("always() && !cancelled()"), 2)
         self.assertIn("MM_TEST_RESULT: ${{ needs.test.result }}", retry)
         self.assertIn("MM_STEP_RESULTS: ${{ toJSON(steps) }}", retry)
         self.assertIn('python "$RUNNER_TEMP/build_support.py" retry-plan', retry)
@@ -1068,14 +1066,15 @@ class RulesTemplateTests(unittest.TestCase):
                 self.assertIn(threshold, table)
             self.assertIn('中 ×1.1', table)
         combined = self.plain(rules + glossary)
-        for dynamic in ('均线 · 固定 200 日', '黄灯按这八种写', '偏离不报灯', '均线固定 200 交易日',
+        for dynamic in ('均线 · 固定 200 日', '黄灯八种', '不报灯', '设置页不调整',
                         '布林为30日、±2.7倍', '×0.6（当前10%设置）',
-                        '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24', '距低点≤2.2%',
+                        '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24',
                         '红k＝4.2', '黄k＝2.1', '红F＝4.4×', '黄F＝2.2×',
                         '红≥4.4×、黄≥2.2×', '新门槛＝√(T×F)',
                          '此前22日', '不足19分钟',
                         '有效空间≥40%', '≥90%', '未来6～12天', '&lt;0.8%'):
             self.assertIn(html.unescape(dynamic), combined)
+        self.assertNotIn('52周低位（距低点', combined)   # 2026-12-12：规则表只写条件名，不写当前值
         self.assertIn('有效空间≥40%', self.plain(rules))
         self.assertEqual((settings, constants), before)
 
@@ -1301,7 +1300,7 @@ class RulesTemplateTests(unittest.TestCase):
                 self.assertIn('均线偏离', text)
                 self.assertNotRegex(text, r'(?:短|长)均线（(?:启用|关闭)）')
                 self.assertNotRegex(text, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
-                self.assertIn('均线固定 200 交易日，不在设置页调整', text)
+                self.assertIn('设置页不调整', text)
                 self.assertIn('关闭自适应或波动无效时固定0.5%', text)
                 self.assertIn('两条自适应参数启用', text)
                 self.assertIn('收盘分布无效或自适应关闭用固定门槛', text)
@@ -1310,7 +1309,7 @@ class RulesTemplateTests(unittest.TestCase):
 
     def test_unique_tables_and_dual_track_sentence_remain(self):
         glossary = assets.glossary_body({}, {})
-        self.assertEqual(glossary.count('class="glossary-entry"'), 14)
+        self.assertEqual(glossary.count('class="glossary-entry"'), 15)   # 2026-12-12：均线／均线偏离拆成两节
         self.assertNotIn('可点红灯与已读', glossary)
         for unique in ('均线 · 固定 200 日', '连续失败', '正常缓存＋已记录财报事件',
                        '来源更新日期不早于财报日', '供应商确认', '官方核验', '估算日期',

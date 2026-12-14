@@ -110,8 +110,8 @@ LAMP_RULE_TABLE = (
     '<tr><th scope="row" class="cat-col" rowspan="5">价格与量能</th>'
     '<td>涨跌幅 · 自适应</td>'
     '<td colspan="3">红灯／黄灯</td></tr>'
-    '<tr><td>52周低位（距低点≤${near_52w_low_pct}%）</td>'
-    '<td colspan="3">红灯（新进入／跌破／昨日未知）；黄灯（其余持续低位）</td></tr>'
+    '<tr><td>52周低位</td>'
+    '<td colspan="3">红灯；统计里另有名单</td></tr>'
     '<tr><td>均线偏离</td>'
     '<td colspan="3">不报灯 · 价格区「均」加红下划线 · 进统计清单</td></tr>'
     '<tr><td>均线（当日到过±${ma_long_band_pct}%带或收盘穿越）</td>'
@@ -148,11 +148,12 @@ ${vol_example_table}
 <p>盘中量比＝（当日累计量÷已开盘分钟）÷（${vol_ratio_base}日均量÷全日分钟）。开盘按常规交易日等效分钟（已开盘分钟÷当日全日分钟×390）放宽门槛；半日市按当日实际交易时长折算，之后回到固定门槛（红≥${vol_ratio_red}×、黄≥${vol_ratio}×）。放宽的是门槛，显示仍是原始折算值。</p>
 <p>开盘不足${intraday_vol_quiet_min}分钟、非交易时段或盘中值无效时退回最近完整日；收盘分布无效或自适应关闭用固定门槛，完整日量比缺失则不判。</p>
 <h5 id="glossary-ma">均线 · 固定 200 日</h5>
-<p>只算一条 200 日均线。带＝均线价上下各${ma_long_band_pct}%。「到过带」只看当天最高、最低价有没有进过这条带，不看收盘；「上方／下方」只比收盘价和均线价那一个数；「上穿／跌破」只比昨收对昨日均线、今收对今日均线。没换边又没到过带的不进名单。</p>
-<p>黄灯按这八种写：<br>▲ 进长均线带，在上方　▼ 进长均线带，在下方　■ 与长均线相等　■ 进长均线带（方向缺失）<br>▲ 跳空上穿长均线　▲ 上穿长均线　▼ 跳空跌破长均线　▼ 跌破长均线<br>「跳空」＝换边但全天没到过带；不带「跳空」的上穿／跌破＝换边且当天到过带。</p>
-<p>偏离不报灯，和财报一样只是一条信息：▲ 偏离长均线，在上方　▼ 偏离长均线，在下方。偏离＝（现价÷均线价−1）×100%，取绝对值，上下不分。门槛按这只股票自己最近${vol_lookback}个交易日的平时波动分档，复用涨跌幅同一套低／中／高档：低档${ma_dev_low}%、中档${ma_dev_mid}%、高档${ma_dev_high}%（基准${ma_dev_base}% ×${vol_mult_low}／×${vol_mult_mid}／×${vol_mult_high}）。只要当天偏离达到门槛就一直算在这条信息里，不要求「昨天还没到」，已经偏远的不重复报灯；这条不点亮任何灯，也不压掉当天其它原因的黄灯。个股描述里不写偏离，改在价格区「振」的位置显示「均 ±x.x%」：每只股票都显示，达到门槛的数字加红色下划线，正负号已经说了方向，不再写上方／下方；统计面板另有「均线偏离」展开清单，每行只写「偏离±x.x%」、数值整段不折行，名字前的竖条用个股自己原本的灯色（没有其它原因报灯就是绿灯），不因偏离达标染成红色。</p>
-<p>统计面板把 ▼ 的进带／穿越放红格、▲ 放黄格，只是分格展示；个股仍只报黄灯，不报红灯。</p>
-<p>均线固定 200 交易日，不在设置页调整。</p>
+<p>只算一条 200 日均线，带＝均线价上下各${ma_long_band_pct}%。到过带看当天最高／最低，不看收盘；上穿／跌破比昨收对昨日均线、今收对今日均线。设置页不调整。</p>
+<p>黄灯八种：▲ 进带在上方／▼ 进带在下方／■ 与均线相等／■ 进带（方向缺失）／▲ 跳空上穿／▲ 上穿／▼ 跳空跌破／▼ 跌破。「跳空」＝换边但全天没到过带。</p>
+<p>统计面板 ▼ 进带／穿越放红格、▲ 放黄格；个股仍只报黄灯。</p>
+<h5 id="glossary-ma-dev">均线偏离</h5>
+<p>偏离＝（现价÷均线价−1）×100%，取绝对值，上下不分；不报灯。门槛按最近${vol_lookback}日平时波动分档：低${ma_dev_low}%／中${ma_dev_mid}%／高${ma_dev_high}%（基准${ma_dev_base}% ×${vol_mult_low}／×${vol_mult_mid}／×${vol_mult_high}）。</p>
+<p>达到门槛就一直列在这条信息里，不要求「昨天还没到」，也不压掉其它黄灯。价格区「均 ±x.x%」每只都显示、达标加红下划线；统计面板展开清单每行只写「偏离±x.x%」，竖条沿用个股原本灯色。</p>
 <h5 id="glossary-target">目标／共识价</h5>
 <p>有效手填目标价优先；未手填才用自动平均共识价。空间＝（目标／共识价÷现价−1）×100%。</p>
 <p>达到按昨收与现价判断，不用日内高低曾触及代替。失败旧共识不参与，有效手填价不受影响。</p>
@@ -791,41 +792,14 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system
 .wrap{max-width:718px;margin:0 auto}
 h1{font-size:19px;margin:18px 0 4px;font-weight:600;text-align:center}
 h1.brand{color:var(--frame-purple)}
-/* 2026-12-02 用户：这一行只改两处 —— 站名靠左（space-between）、AI报告日期移到胶囊框外；
-   原本的「数据时间」行、按钮行、状态灯行一律不动，仍是各自独立一排。
-   右侧 .head-meta 依次是：AI报告胶囊 → 框外日期（＝报告的数据时间，收盘日 MM-DD）→ 报告状态
-   （成功／正在出／失败）。胶囊 70px + 日期 5+40px + 状态 8+30px ≈ 153px，站名 178px + gap 10，
-   手机 440 净宽 398px、桌面 718px 都零溢出；align-items:flex-end 保持原来与站名基线对齐。 */
 .brandbar{display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin:15px 0 4px}
-/* 站名＝运行入口：只加下划线，原色（继承）与恒 32px 字号一律不动，不因选中代码缩字号。 */
-.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap;
-  cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.brandbar h1.brand:focus-visible{outline:2px solid var(--head-blue-on);outline-offset:2px}
-.head-meta{display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;flex-wrap:nowrap;min-width:0}
-/* 代码与出报告盒底比站名盒底高 2px，视觉落在 NIX-Matrix 字母下边缘；440px 最长三码仍一行。 */
-.pick-list{display:none;align-items:flex-end;gap:4px;margin-bottom:2px;min-width:0}
-.pick-code{font-size:16px;font-weight:600;line-height:1;color:var(--text);white-space:nowrap;cursor:pointer}
-.pick-code.etf-code{color:var(--link-blue,#6ba3f0)}
-.make-report{display:none;align-items:center;box-sizing:border-box;height:26px;padding:0 8px;
-  margin:0 0 2px;border:1px solid var(--signal-border);border-radius:7px;
-  background:var(--button-bg);color:var(--head-blue);font-family:inherit;font-size:16px;
-  font-weight:600;line-height:1;white-space:nowrap;cursor:pointer}
-/* 数据时间右侧＝小灯＋四字状态，字号继承数据时间；74px 固定宽，不挤歪第二排。 */
+/* 站名恢复纯文本（运行改回「运行」按钮）；第二排只写数据时间。 */
+.brandbar h1.brand{margin:0;font-size:32px;line-height:39px;text-align:left;white-space:nowrap;}
 .sub-text{min-width:0;white-space:nowrap}
-.report-status{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;
-  width:74px;flex:0 0 74px;margin-left:auto;font-size:inherit;line-height:18px;white-space:nowrap}
-.report-status .rep-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:currentColor}
-.report-status[data-report="ok"]{color:var(--green)}
-.report-status[data-report="busy"]{color:var(--dim)}
-.report-status[data-report="bad"]{color:var(--red)}
-/* 「报告页」与编辑按钮同款同尺寸：手机 60×40/16px、桌面 54×34/13px，三字不裁切。 */
-.runbar a#reportPageLink{display:inline-flex;align-items:center;justify-content:center;
-  align-self:center;box-sizing:border-box;text-decoration:none;white-space:nowrap;
-  border:1px solid var(--control-border);border-radius:7px;
-  background:var(--button-bg);color:var(--text);font-family:inherit;cursor:pointer}
-/* 两档尺寸写进文件末尾各自唯一的 @media 块，不新开断点（守门测试只认 600/601 两档）。 */
-/* 个股代码＝加入清单，不再跳报告页；颜色仍由表格自身灯色/etf-code 决定。 */
-table.stk tr[data-symbol]>td.sym>.sym-box{cursor:pointer}
+/* 页底「复制文案」与返回/设置同款；成功提示是看得见的文字，不用悬停。 */
+#btnCopyText{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);
+  border-radius:8px;padding:6px 12px;margin:8px;font-family:inherit;font-size:15px;line-height:24px;
+  width:86px;box-sizing:border-box;white-space:nowrap;cursor:pointer}
 /* 2026-11-20 桌面抬头行距收紧：数据时间→按钮 16→8px，与手机档一致；手机档 @media 自带 8px，改这条不影响手机。 */
 .sub{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:var(--status-font-size);margin-bottom:8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px;margin-bottom:14px;overflow:hidden}
@@ -889,9 +863,10 @@ tr:first-child td{border-top:none}
 #signalCounts td:first-child:not([colspan]){font-weight:600}
 /* 2026-12-02：统计面板不再有 AI 评级行，这张表只剩行情信号类目，全部固定占位；
    下面 #signalCounts 的行高、首格按钮、数字胶囊与名单面板规则由各信号行共用。 */
-#signalCounts .signal-count-toggle{box-sizing:border-box;height:38px;width:44px;max-width:100%;position:relative;padding:0 17px 0 4px;color:var(--head-blue);font:inherit;font-size:14px;line-height:1;background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:flex-end;touch-action:manipulation}
-#signalCounts .signal-count-toggle::after{content:"▾";font-size:16px;line-height:1;position:absolute;right:2px;top:50%;transform:translateY(-50%)}
-#signalCounts .signal-count-toggle[aria-expanded="true"]::after{content:"▴"}
+/* 2026-12-14 用户：数字胶囊加宽到 64px，数字居中；三角用财报原来的实心三角形（收起朝右、展开朝下），比默认稍大。 */
+#signalCounts .signal-count-toggle{box-sizing:border-box;height:38px;width:64px;max-width:100%;position:relative;padding:0;color:var(--head-blue);font:inherit;font-size:14px;line-height:1;background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+#signalCounts .signal-count-toggle::after{content:"";width:0;height:0;position:absolute;right:7px;top:50%;transform:translateY(-50%);border-left:7px solid var(--dim);border-top:4.5px solid transparent;border-bottom:4.5px solid transparent}
+#signalCounts .signal-count-toggle[aria-expanded="true"]::after{transform:translateY(-50%) rotate(90deg);border-left-color:var(--head-blue-on)}
 #signalCounts .signal-members-row>td{padding:0;width:auto;border-top:0}
 /* 2026-11-28 用户：个股前的灯条与紫灯／财报清单对齐（那边是左边距 5px＋ul 2px）。
    这里左内边距 12→5px，每行多出 7px 放字；右内边距与上下留白都不动。 */
@@ -932,6 +907,9 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-members-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
 #signalCounts .signal-members-panel.tone-yellow .signal-member-metric{color:var(--lamp-yellow)}
 #signalCounts .signal-members-panel.tone-gray .signal-member-metric{color:var(--text)}
+/* 2026-12-12 用户：52 低位只让描述性数值跟这条指标自身的等级走；代码／备注／所属沿用统计名单原色。 */
+#signalCounts .low52-panel.tone-red li{color:var(--lamp-red)}
+#signalCounts .low52-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
 #signalCounts .signal-member-block{margin:0 0 4px}
 #signalCounts .signal-member-block[hidden]{display:none}
 #signalCounts .signal-member-block:last-child{margin-bottom:0}
@@ -967,7 +945,6 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-extra-row>.signal-filter-toggle{position:absolute;z-index:1;top:6px;left:5px;width:var(--chip-w);padding:0;justify-content:center;text-align:center;font-weight:600}
 #signalCounts .signal-extra-row>.text-only{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
 #signalCounts .signal-extra-row>.earnings-week{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
-#signalCounts .signal-extra-row>.text-only[open]>summary{border-bottom:0}
 #signalCounts .purple-extra .text-only>summary{color:var(--purple)}
 #signalCounts .purple-extra .text-only li{margin:8px 0;list-style:none}
 #signalCounts .purple-extra .text-only .signal-member-list{margin:0;padding:0 0 8.1px 18px;padding-left:2px}
@@ -1533,7 +1510,7 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 /* 振幅同理只在数字上着色：显示值 >6% 黄、>10% 红；纯显示，不报灯、不进统计（2026-11-12）。 */
 /* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时，数字加红色下划线。
    只做可见标记，不改数字本身的涨跌色，也不点亮任何灯。 */
-.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--lamp-red);text-decoration-thickness:1.5px;text-underline-offset:2px}
+.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
    组内 2px 与「周」的灰色都不动；振／量共用 .px-metric 类，但只在 .px-week 上生效。 */
@@ -1712,16 +1689,41 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 .statusrow #runLightTxt[data-expandable][aria-expanded="true"]{white-space:pre-wrap;overflow:visible;text-overflow:clip}
 #signalCounts .signal-extra-row{--chip-w:84px;--xr:12px;position:relative;display:block;padding:0;border-top:1px solid var(--line)}
 #signalCounts .signal-extra-row[hidden]{display:none}   /* 「到价」分组按用户要求保留空壳（2026-11-27），加减仓价来源已删除，整行恒隐藏 */
+/* 2026-12-13 用户：额外信息栏两排并排——均线偏离＋52低位、紫灯＋财报。 */
+#signalCounts .extra-dual{display:grid;grid-template-columns:1fr 1fr;gap:0;min-width:0}
+#signalCounts .extra-dual>.signal-extra-row{min-width:0}
+#signalCounts .extra-dual>.signal-extra-row+.signal-extra-row{border-left:1px solid var(--line)}
+/* 展开内容不占半列：并排两栏共用整行展开区，标题行仍并排（同红黄灯的整行名单面板）。 */
+#signalCounts .extra-detail{grid-column:1/-1;min-width:0;border-top:0}   /* 共享区不画上边线，只留标题下那条横线 */
+#signalCounts .extra-detail[hidden]{display:none}
+/* 有分组的清单（共识价/均线偏离）首个分组条距分割线，与统计表名单的 10px 上内距一致；平铺清单不动。 */
+#signalCounts .extra-detail:has(.signal-member-block){padding-top:11px}
+#signalCounts .extra-dual>.signal-extra-row>details[open]>*:not(summary){display:none}
+/* 共享区里「有分组」的清单沿用统计表名单的间距；平铺清单（财报/52低位）不受影响。 */
+#signalCounts .extra-detail .signal-member-block{margin:0}
+#signalCounts .extra-detail .signal-member-block ul{padding-bottom:0}
+/* 分组名底色框上下间距与统计表名单一致：标题不留外边距，条目不留上下内距。 */
+#signalCounts .extra-detail .signal-member-block h5{margin:0}
+#signalCounts .extra-detail .signal-member-block li{padding:0;margin:8px 0}   /* 与统计表名单行距一致：分组名上下各留 8px */
+/* 共识价名单自带 .signal-name-lamp 竖条，不再吃共享区 earnings-week 的灰色 li::before。 */
+#signalCounts .extra-detail .signal-member-list li::before{display:none}
 #signalCounts .signal-extra-row>.text-only>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
 #signalCounts .signal-extra-row>.earnings-week>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
-#signalCounts .signal-extra-row>.text-only[open]>summary::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--list-border);pointer-events:none}
-#signalCounts .signal-extra-row>.earnings-week[open]>summary::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--list-border);pointer-events:none}
 #signalCounts .signal-extra-row>.text-only>summary~*{margin-left:5px;margin-right:var(--xr)}
 #signalCounts .signal-extra-row>.earnings-week>summary~*{margin-left:5px;margin-right:var(--xr)}
 #signalCounts .signal-extra-row>.text-only>summary+*{margin-top:11px}
 #signalCounts .signal-extra-row>.earnings-week>summary+*{margin-top:11px}
 #signalCounts .signal-extra-row>.text-only[open]{padding-bottom:8px}
 #signalCounts .signal-extra-row>.earnings-week[open]{padding-bottom:8px}
+/* 两栏下边线常驻：展开只加亮本半栏，另一半仍是灰线；行高固定，竖线不越界。 */
+/* 收起态与其它横向分割线同灰；展开态只加亮本半栏（旧 .text-only[open] 会把边线清成 0，这里连宽度一起设回）。 */
+#signalCounts .extra-dual>.signal-extra-row>details>summary{border-bottom:1px solid var(--line)}
+#signalCounts .extra-dual>.signal-extra-row>details[open]>summary{border-bottom:1px solid var(--head-blue-on)}
+#signalCounts .extra-dual>.signal-extra-row>details[open]{padding-bottom:0}
+/* 四栏：数字居中，三角用财报原来的实心三角形，放在数字后面；收起朝右、展开朝下。 */
+#signalCounts .extra-dual details>summary{list-style:none;display:flex;align-items:center;justify-content:center}
+#signalCounts .extra-dual details>summary::after{content:"";display:inline-block;width:0;height:0;margin-left:6px;margin-right:-13px;border-left:7px solid var(--dim);border-top:4.5px solid transparent;border-bottom:4.5px solid transparent}   /* 负边距抵消三角自身宽度：数字仍是唯一的居中项 */
+#signalCounts .extra-dual details[open]>summary::after{transform:rotate(90deg);border-left-color:var(--head-blue-on)}
 #signalCounts .earnings-week-meta{display:block;margin:1px 0 0 9px;color:var(--head-blue-on);font-size:12px}
 #signalCounts .signal-filter .signal-member-block h5{margin:0 0 2px;color:var(--head-blue);font-weight:600}   /* 字号不在这里写死：桌面 13px、手机 15px，与下面个股描述文字同号（见手机档 h5 规则）；2026-11-26 多选清单收紧，标题下留白 4→2px */
 #signalCounts .signal-filter .signal-filter-head+.signal-member-block h5{margin-top:4px}
@@ -1732,8 +1734,10 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #signalCounts .signal-filter .signal-member-block{margin-bottom:2px}
 #signalCounts .signal-filter .signal-member-belong:empty{display:none}
 @media(max-width:600px){
-/* 「报告页」与编辑按钮同款：手机 60×40／16px，三字不裁切。 */
-.runbar a#reportPageLink{width:60px;height:40px;padding:0 5px;font-size:16px;line-height:1.08}
+/* 手机档：页底「复制文案」与返回/设置同款同高；宽度锁死，换成「已复制」也不跳。 */
+#btnCopyText{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);
+  border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px;
+  width:96px;box-sizing:border-box;white-space:nowrap}
 /* 2026-11-28 用户：均线描述的「（长均线价：…）」手机上另起一行，不再随机折行；桌面仍同一行。 */
 .signal-item[data-signal-kind="ma"] .ma-price-line{display:block}
 /* 手机档：代码列 98px / 紫灯列 108px（2026-11-13 20:51 用户「LMT 六字离右灰线还有一点距离，
@@ -1869,8 +1873,6 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 .autoplan{font-size:15px;line-height:23.8px}   /* 2026-11-26：手机档同样小 1px，行高锁死不撑高页底 */
 }
 @media(min-width:601px){
-/* 「报告页」与编辑按钮同款：桌面 54×34／13px。 */
-.runbar a#reportPageLink{width:54px;height:34px;padding:0 6px;font-size:13px;line-height:1.2}
 /* 桌面列宽更富余：长均线那类长描述多借 8px 空白，避免第二行只剩一个孤字；手机仍用基础 6px。
    全档只覆盖这一个变量值，不重抄 grid 或字号。 */
 table.stk tr[data-symbol]>td.sig{--sig-borrow:14px}
@@ -2348,7 +2350,7 @@ function normalizeSignalCard(card) {
     panel.style.display = "";
   });
   // 外面那一层「信号行」也一并重排：iOS WebKit 可能让行容器还记着展开时的旧高度。
-  card.querySelectorAll(":scope > .signal-extra-row, :scope > .group-bottom").forEach(function(row) {
+  card.querySelectorAll(".signal-extra-row, :scope > .group-bottom").forEach(function(row) {
     row.style.display = "none";
     void row.offsetHeight;
     row.style.display = "";
@@ -2382,6 +2384,23 @@ document.addEventListener("toggle", function(event) {
   if (Math.abs(delta) > 1) window.scrollBy(0, delta);
   requestAnimationFrame(function() { revealSignalPanel(d); });
 }, true);
+// 2026-12-13：并排两栏展开时，把内容放到整行共享区；标题行保持并排。
+document.addEventListener("toggle", function(event) {
+  const d = event.target;
+  if (!(d instanceof HTMLDetailsElement)) return;
+  const row = d.parentElement, dual = row && row.parentElement;
+  if (!dual || !dual.classList.contains("extra-dual") || !row.classList.contains("signal-extra-row")) return;
+  const host = dual.querySelector(":scope > .extra-detail");
+  if (!host) return;
+  if (d.open) {
+    const nodes = Array.from(d.children).filter(function(n) { return n.tagName !== "SUMMARY"; });
+    host.replaceChildren.apply(host, nodes.map(function(n) { return n.cloneNode(true); }));
+    host.hidden = false;
+  } else if (!dual.querySelector(":scope > .signal-extra-row > details[open]")) {
+    host.replaceChildren();
+    host.hidden = true;
+  }
+}, true);   // toggle 不冒泡，必须与上面的 closeSignalExtras 一样用捕获
 // 设置「首页分组单个展开」=1：长/短持仓与其它普通分组点标题展开时只保留一个。
 // 2026-11-26 修订：只有仓位大栏（父级）与统计不参与，长/短持仓恢复双向互斥。
 // 只响应点标题（页面加载时的默认展开不触发）。
@@ -3018,170 +3037,45 @@ document.addEventListener("keydown", function(event) {
 
 # 2026-12-01：AI 评级取数属于「附加数据源」，独立内联，不并入 PAGE_INTERACTION_JS。
 # 后者有守门测试要求纯 DOM 操作（不得出现 fetch / localStorage），首页分组交互仍零联网。
-MANUAL_REPORT_JS = r"""
-// 2026-12-04 用户定稿：每日自动全量报告已停，改成手动挑最多 3 只出报告。
-// 站名＝运行入口；表格里点个股代码＝加入/移出清单；抬头字母＝删除；「出报告」＝发出本次指令。
-// 状态口径：点「出报告」立刻灰字「报告在出」＝真的在等 AI 出报告；不轮询、不自动跳变，
-// 刷新首页时才看报告页这次出没出：出了＝「报告已出」，没出＝仍「报告在出」。
-// 云端触发与「这次出完」的记号由 daily 仓库接线；本脚本只负责页面侧清单与状态。
-(function manualReport() {
-  var URL = "https://nixhuang.github.io/daily_stock_analysis/";
-  var KEY_PICK = "mm_manual_picks_v1";
-  var KEY_RUN = "mm_manual_run_v1";
-  var MAX = 3;
-  var texts = {ok: "报告已出", busy: "报告在出", bad: "报告失败"};
-  function ls(k, v) {
-    try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {}
+COPY_TEXT_DEFAULT = '帮我判断一只美股，我对这只股票有兴趣，想建仓，帮我分析。先上网查它的最新成交价、最近一季财报、近期重大事件和近一年高低点。查不到就直说，不要猜、不要编。\n股票：\n我的情况：\n\n按下面固定版式用中文写，所有金额带 US$：\n1. 结论：等待 / 买入建仓，仅用一句话说清为什么。\n2. 操作节奏：给出买入建仓的价位和比例节奏，你来判断。\n   - 结论是「等待」时，也要写出等到什么价才值得动手及建仓节奏。\n   - 每个价后面必须跟一句话依据，仅一句话。\n3. 前提与失效：什么情况下这些价位全部作废。\n4. 结合我的仓位和手头现金，给我交易策略。'
+
+COPY_TEXT_JS = r"""
+// 2026-12-11：页底「复制文案」；文案在设置页编辑，存本机浏览器，手机可用。
+// 成功提示直接换按钮文字，按钮宽度写死，页底三个按钮不会跟着跳。
+(function(){
+  var KEY='mm_copy_text_v1', btn=document.getElementById('btnCopyText'), LABEL='复制文案';
+  var DEFAULT=__DEFAULT__;
+  if(!btn)return;
+  function text(){
+    var s=null;
+    try{s=localStorage.getItem(KEY);}catch(e){}
+    if(s===null||s===undefined)return DEFAULT;   // 没保存过：用预填的未持仓文案
+    if(s.trim())return s;
+    var sub=document.querySelector('.sub-text');
+    return sub?sub.textContent.trim():'NIX-Matrix';   // 主动清空：仍复制数据时间
   }
-  function lg(k) { try { return localStorage.getItem(k); } catch (e) { return ""; } }
-  function picks() {
-    try { var a = JSON.parse(lg(KEY_PICK) || "[]"); return Array.isArray(a) ? a.slice(0, MAX) : []; }
-    catch (e) { return []; }
+  function fallback(t){
+    var ta=document.createElement('textarea');
+    ta.value=t;ta.setAttribute('readonly','');
+    ta.style.position='fixed';ta.style.top='0';ta.style.left='-9999px';
+    document.body.appendChild(ta);ta.focus();ta.select();
+    try{ta.setSelectionRange(0,t.length);}catch(e){}
+    var ok=false;try{ok=document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);return ok;
   }
-  function savePicks(a) { ls(KEY_PICK, JSON.stringify(a)); }
-  var box = document.getElementById("pickList");
-  var btn = document.getElementById("btnMakeReport");
-  var rs = document.getElementById("reportStatus");
-  var rst = document.getElementById("reportStateText");
-  var notice = document.getElementById("checkResult");
-  if (!box || !btn || !rs || !rst) return;
-  var list = picks();
-  var report = "ok";
-  /* 满额/加删一律用页面上能看见的文字，不用悬停提示、不灰显。 */
-  function flash(msg) {
-    if (!notice) return;
-    notice.textContent = msg;
-    notice.hidden = false;
-    clearTimeout(flash.t);
-    flash.t = setTimeout(function() { notice.textContent = ""; notice.hidden = true; }, 2600);
+  function flash(msg){
+    btn.textContent=msg;
+    clearTimeout(flash.t);flash.t=setTimeout(function(){btn.textContent=LABEL;},1800);
   }
-  /* 抬头代码颜色照抄个股：看该股 .sym-box 有没有 etf-code，不另维护 ETF 清单。 */
-  function isEtf(s) {
-    var tr = document.querySelector('tr[data-symbol="' + String(s).replace(/"/g, "") + '"]');
-    return !!(tr && tr.querySelector(".sym-box.etf-code"));
-  }
-  function render() {
-    box.innerHTML = "";
-    list.forEach(function(s) {
-      var el = document.createElement("span");
-      el.className = "pick-code" + (isEtf(s) ? " etf-code" : "");
-      el.textContent = s;
-      el.onclick = function() {
-        list = list.filter(function(x) { return x !== s; });
-        savePicks(list); render(); flash("已删除 " + s);
-      };
-      box.appendChild(el);
-    });
-    var show = list.length > 0;
-    box.style.display = show ? "flex" : "none";
-    btn.style.display = show ? "inline-flex" : "none";
-  }
-  function renderReport() {
-    rs.setAttribute("data-report", report);
-    rst.textContent = texts[report] || texts.ok;
-  }
-  /* 个股代码＝加入/移出清单，最多 3 只；不再跳报告页。 */
-  document.addEventListener("click", function(e) {
-    var sb = e.target.closest ? e.target.closest("td.sym .sym-box") : null;
-    if (!sb) return;
-    var tr = sb.closest("tr[data-symbol]");
-    if (!tr) return;
-    e.preventDefault(); e.stopPropagation();
-    var s = tr.getAttribute("data-symbol"), i = list.indexOf(s);
-    if (i >= 0) { list.splice(i, 1); flash("已删除 " + s); }
-    else if (list.length >= MAX) { flash("已满 3 只，先点抬头字母删一只"); return; }
-    else { list.push(s); flash("已加入 " + s); }
-    savePicks(list); render();
-  }, true);
-  /* 真上线：浏览器只跟自己仓库说话，派发一次「手动出报告」工作流；
-     由云端拿仓库里已配好的令牌把清单送去 AI 报告仓库（浏览器不需要跨仓库权限）。
-     点完立刻灰字「报告在出」，等 AI 真出完、刷新首页才变「报告已出」。
-     离线 DEMO / 本地预览一律不联网。 */
-  function dispatch(symbols, id) {
-    var host = location.hostname || "";
-    if (host !== "nixhuang.github.io") return;
-    var token = lg("mm_gh_token_v1");
-    if (!token) {
-      ls(KEY_RUN, null); report = "ok"; renderReport();
-      flash("出不了报告：请先在设置里填 GitHub 令牌");
-      return;
-    }
-    var api = "https://api.github.com/repos/nixhuang/market-monitor/actions/workflows/manual-report.yml/dispatches";
-    var hdr = {"Authorization": "Bearer " + token,
-               "Accept": "application/vnd.github+json",
-               "Content-Type": "application/json",
-               "X-GitHub-Api-Version": "2022-11-28"};
-    return fetch(api, {
-      method: "POST", headers: hdr, cache: "no-store",
-      body: JSON.stringify({ref: "main", inputs: {symbols: symbols.join(","), run_id: String(id)}})
-    }).then(function(r) {
-      if (r.ok) return;
-      report = "bad"; renderReport(); ls(KEY_RUN, null);
-      flash("出报告没发出去（GitHub 返回 " + r.status + "）；检查设置里的令牌权限");
-    }).catch(function() {
-      report = "bad"; renderReport(); ls(KEY_RUN, null);
-      flash("出报告没发出去（网络没连上 GitHub）");
-    });
-  }
-  /* 页面自带的派发逻辑；DEMO 若先挂了同名钩子则沿用 DEMO 的，不联网。 */
-  if (typeof window.MM_MANUAL_REPORT_DISPATCH !== "function") {
-    window.MM_MANUAL_REPORT_DISPATCH = dispatch;
-  }
-  btn.onclick = function() {
-    if (!list.length) return;
-    /* 本次出报告的记号；刷新时靠它跟报告页的记号比对，不再用旧的「比日期」办法。 */
-    var id = String(Date.now());
-    ls(KEY_RUN, JSON.stringify({id: id, symbols: list.slice()}));
-    report = "busy"; renderReport();
-    flash("已提交出报告：正在等 AI 出报告；刷新首页看这次出没出");
-    window.MM_MANUAL_REPORT_DISPATCH(list.slice(), id);
+  btn.onclick=function(){
+    var t=text();
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(function(){flash('已复制');},
+        function(){fallback(t)?flash('已复制'):flash('复制失败');});
+    }else fallback(t)?flash('已复制'):flash('复制失败');
   };
-  /* 站名＝运行入口，沿用原有云端运行逻辑（run-status.js）。 */
-  var brand = document.getElementById("brandRun");
-  function run() {
-    if (window.MMRunStatus && typeof window.MMRunStatus.startManual === "function") {
-      void window.MMRunStatus.startManual();
-    } else { flash("运行入口尚未就绪，请稍后刷新"); }
-  }
-  if (brand) {
-    brand.onclick = run;
-    brand.onkeydown = function(e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); run(); }
-    };
-  }
-  /* 刷新才判断：报告页这次真出好＝已出，没出＝仍在出；没有「在出」记号时默认已出。 */
-  function checkRun() {
-    var raw = lg(KEY_RUN);
-    if (!raw) { report = "ok"; renderReport(); return; }
-    var runId = "";
-    try { runId = (JSON.parse(raw) || {}).id || ""; } catch (e) {}
-    report = "busy"; renderReport();
-    var host = location.hostname || "";
-    if (host !== "nixhuang.github.io" && host !== "localhost" && host !== "127.0.0.1") return;
-    if (typeof fetch !== "function") return;
-    fetch(URL + "?t=" + Date.now(), {cache: "no-store"})
-      .then(function(r) { return r.ok ? r.text() : ""; })
-      .then(function(t) {
-        if (!t) return;                 // 报告页还没生成：保持「报告在出」
-        var doc = new DOMParser().parseFromString(t, "text/html");
-        var done = doc.querySelector("[data-manual-run]");
-        var id = done ? (done.getAttribute("data-manual-run") || "") : "";
-        /* 只看云端留下的客观记号：本次记号对上且没标失败＝已出；标了失败＝失败；
-           记号对不上（报告页还是上一次的）或压根没读到＝继续「在出」，网络抖动不误报失败。 */
-        if (!done || id !== runId) return;
-        if (done.getAttribute("data-manual-state") === "failed") {
-          report = "bad";
-        } else {
-          report = "ok";
-        }
-        ls(KEY_RUN, null); renderReport();
-      })
-      .catch(function() {});          // 读不到仍是「报告在出」，不误报失败
-  }
-  render(); checkRun();
-  window.MMManualReport = {picks: function() { return list.slice(); }, state: function() { return report; }};
 })();
-"""
+""".replace("__DEFAULT__", json.dumps(COPY_TEXT_DEFAULT, ensure_ascii=False))
 
 if __name__ == "__main__":
     main()

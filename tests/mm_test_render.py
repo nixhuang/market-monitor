@@ -143,10 +143,9 @@ check(html.index(strip_css_comments(_cost_css)) < html.index(strip_css_comments(
 # 标题与排
 # 2026-11-24 用户：站名改回「NIX-Matrix」（页面 title 与 h1.brand 一致），旧名 MatrixPulse 仍全站清除
 check("<title>NIX-Matrix</title>" in html
-      and '<h1 class="brand" id="brandRun" role="button"' in html
-      and '>NIX-Matrix</h1>' in html
+      and '<h1 class="brand">NIX-Matrix</h1>' in html
       and "MatrixPulse" not in html,
-      "标题 = NIX-Matrix（带 brand 类，12-04 起兼作运行入口，旧名 MatrixPulse 全站清除）")
+      "标题 = NIX-Matrix（站名纯文本，旧名 MatrixPulse 全站清除）")
 check("h1.brand{color:var(--frame-purple)}" in html, "站名用框紫 --frame-purple（2026-11-19 Demo），不写死颜色")
 check("市场自检" not in html, "旧标题已移除")
 check("数据时间 美 10-06 收盘" in html and "本页数据更新" not in html,
@@ -154,10 +153,10 @@ check("数据时间 美 10-06 收盘" in html and "本页数据更新" not in ht
 check("成功 ·2026-10-07 20:40（北京）" in re.sub(r'<[^>]+>', '', html), "静态成功灯只报「成功 ·日期 时:分」，不带秒")
 check("自动计划：美东周一至五 20:30（北京 " in html, "第二排自动计划")
 check(("夏令时次日 08:30" in html) != ("冬令时次日 09:30" in html), "冬夏令时只出现一个")
-check('id="brandRun"' in html and 'id="btnCheckStatus"' in html
-      and 'id="btnHardRefresh"' in html and 'id="reportPageLink"' in html
-      and 'id="btnRunNow"' not in html,
-      "第三排四个按钮都在（运行已集成进站名）")
+check('id="btnRunNow"' in html and 'id="btnCheckStatus"' in html
+      and 'id="btnHardRefresh"' in html and 'id="costEditBtn"' in html
+      and 'id="reportPageLink"' not in html,
+      "第三排四个按钮：运行／状态／刷新／编辑")
 check('<table class="stk"><colgroup><col class="c-sym"><col class="c-px"><col class="c-target"><col class="c-earn"><col class="c-sig"></colgroup>' in html
       and 'class="px-price"' in html and 'class="lamp-rule"' not in html
       and '<td class="earn-cell">' not in html, "个股表用固定列宽 colgroup，价格/涨跌幅同列；第一排＝描边框＋灯色横线（财报独立一栏已撤）")
@@ -778,14 +777,14 @@ check({r['symbol'] for r in _target_snapshot['target_overlays']['space']}
       and {r['symbol'] for r in _target_snapshot['target_overlays']['reached']} == {'THIT', 'TBOTH'},
       '全页快照空间和达到名单成员正确且允许重叠')
 _target_panel = _target_page.split('class="text-only target-purple"', 1)[1].split('</details>', 1)[0]
-check(bool(re.search(r'空间\s*5\s*只[\s　]*达到\s*2\s*只', _target_panel))
-      and not re.search(r'紫灯\s*\d+\s*只', _target_panel), '空间/达到双计数标题替代旧紫灯标题')
+check(bool(re.search(r'<summary>6</summary>', _target_panel))
+      and not re.search(r'紫灯\s*\d+\s*只', _target_panel), '共识价按钮只写去重总数')
 check(_target_panel.count('<ul') == 2 and _target_panel.count('class="signal-name-lamp ') == 7
       and 'signal-member-icon' not in _target_panel
       and '跌破 190' in _target_panel and _target_panel.count('href="#s-tboth"') == 2,
       '展开两段竖条名单保留原紫色/紫红、具体达到方向及重叠跳转')
 check('data-kind="target_purple"' in _target_page and '>目标价</button>' not in _target_page
-      and '>共识价</button>' not in _target_page, '底部union按钮保留而目标红黄表行移除')
+      and '>共识价</button>' in _target_page, '底部union按钮保留而目标红黄表行移除')
 check('疑似数据异常' not in _target_panel and 'lvtag tgt high' in _target_page,
       '>100只作高空间不复活异常红')
 for _state in ('space', 'high', 'hit'):
@@ -953,7 +952,7 @@ check({r['symbol'] for r in _description_snapshot['target_overlays']['space']}
       == {'THIT', 'TBOTH', 'MANHIT'},
       '隐藏描述后空间6、达到3名单与重叠精确保持')
 _description_panel = _description_page.split('class="text-only target-purple"', 1)[1].split('</details>', 1)[0]
-check(bool(re.search(r'空间\s*6\s*只[\s　]*达到\s*3\s*只', _description_panel))
+check(bool(re.search(r'<summary>\d+</summary>', _description_panel))
       and '250，+150.0%' in re.sub(r'<[^>]+>', '', _description_panel)
       and '<span class="percent-change pos">+150.0%</span>' in _description_panel
       and '共识价 250，空间' not in re.sub(r'<[^>]+>', '', _description_panel)
@@ -1589,7 +1588,7 @@ check(_signal_pairs(_projection_sig) ==
       '新投影仍使用原指标红黄级别及独立轨道/RSI箭头class')
 check(_projection_card in _projection_page
       and _projection_filters == _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _projection_page)[1]))
-      and '52周低 1,230.13' in _projection_card
+      and '低点价 1,230.13' in _projection_card
       and _projection_snapshot['signal_members']['low52']['red'][0]['low52_price'] == '1,230.13'
       and _projection_snapshot['signal_members']['ma']['yellow'][0]['ma_facts'][0]['text'] ==
       _projection_row['signals'][3],
@@ -3051,35 +3050,26 @@ check(_asset_js == _expected_asset_js and _asset_page.count(_expected_asset_js) 
 check('合成 CSS 注释' not in _asset_page and '.asset-probe{color:red}' in _asset_page,
       'JS 保留注释不影响原有 CSS 注释剥离')
 
-# 2026-12-04 用户定稿：抬头改成手动出报告版式（站名＝运行，代码 → 出报告，报告页在第三排）。
-_ai_url = "https://nixhuang.github.io/daily_stock_analysis/"
-check('<h1 class="brand" id="brandRun" role="button" tabindex="0"' in html
-      and '>NIX-Matrix</h1>' in html
-      and 'text-decoration:underline' in monitor.PAGE_CSS
-      and 'class="ai-report-link"' not in html and 'data-ai-state' not in html,
-      '站名＝运行入口只加下划线，旧 AI报告胶囊／日期／状态全撤')
-check('id="pickList"' in html and 'id="btnMakeReport">出报告</button>' in html
-      and html.index('id="pickList"') < html.index('id="btnMakeReport"'),
-      '第一排只剩 代码 → 出报告，未选中时两个节点都在但不显示')
-check(html.index('id="btnCheckStatus"') < html.index('id="btnHardRefresh"')
-      < html.index('id="costEditBtn"') < html.index('id="reportPageLink"')
-      and 'id="btnRunNow"' not in html and '>报告页</a>' in html
-      and 'id="reportPageLink" href="' + _ai_url + '"' in html,
-      '第三排 状态/刷新/编辑/报告页，运行按钮已撤，报告页连线上报告页')
-check('id="reportStatus"' in html and 'id="reportStateText"' in html
-      and '.report-status[data-report="busy"]{color:var(--dim)}' in monitor.PAGE_CSS
-      and '.report-status[data-report="ok"]{color:var(--green)}' in monitor.PAGE_CSS
-      and '.report-status[data-report="bad"]{color:var(--red)}' in monitor.PAGE_CSS,
-      '第二排右侧灯＋三态，报告在出＝灰字、已出绿、失败红')
+# 2026-12-11 用户：整个删掉 AI 报告功能，抬头恢复四按钮，页底加复制文案。
+check('<h1 class="brand">NIX-Matrix</h1>' in html
+      and all(x not in html for x in ('id="brandRun"', 'id="pickList"', 'id="btnMakeReport"',
+                                     'id="reportStatus"', 'id="reportPageLink"',
+                                     'daily_stock_analysis', 'MMManualReport')),
+      'AI 报告功能整个撤掉：站名纯文本、无清单/出报告/报告状态/报告页链接')
+check(html.index('id="btnRunNow"') < html.index('id="btnCheckStatus"')
+      < html.index('id="btnHardRefresh"') < html.index('id="costEditBtn"'),
+      '抬头四按钮顺序 运行→状态→刷新→编辑')
+check(html.index('id="btnCopyText"') < html.index('id="btnReturnBoard"')
+      and 'id="copyTip"' not in html and '>设置</a>' in html
+      and 'mm_copy_text_v1' in html,
+      '页底返回按钮左侧有复制文案按钮，无独立提示节点')
+check(all(x not in monitor.PAGE_CSS for x in ('.pick-code{', '.make-report{', '.report-status{',
+      '.runbar a#reportPageLink{', 'table.stk tr[data-symbol]>td.sym>.sym-box{cursor:pointer}'))
+      and '#btnCopyText{' in monitor.PAGE_CSS and '.copy-tip{' not in monitor.PAGE_CSS
+      and 'width:96px' in monitor.PAGE_CSS,
+      '报告相关样式全撤；复制按钮宽度锁死，切「已复制」不跳')
 check('class="sym-ai"' not in html and '#stock-' not in html,
       '个股代码一律纯文本，不再跳报告页')
-check(all(x in monitor.PAGE_CSS for x in (
-      '.pick-code{font-size:16px', '.pick-code.etf-code{color:var(--link-blue',
-      '.runbar a#reportPageLink{',
-      '.runbar a#reportPageLink{width:60px;height:40px;padding:0 5px;font-size:16px;line-height:1.08}',
-      '.runbar a#reportPageLink{width:54px;height:34px;padding:0 6px;font-size:13px;line-height:1.2}',
-      'table.stk tr[data-symbol]>td.sym>.sym-box{cursor:pointer}')),
-      '抬头代码 16px 股票白/ETF蓝、报告页按钮两档同编辑、表格代码可点加入清单')
 
 # 2026-12-02 用户：统计面板彻底移除 AI 报告内容（计数行、三色名单、筛选条件）。
 import page_assets as _pa          # noqa: E402
@@ -3095,23 +3085,13 @@ check('.sig-cols.ai-only{grid-template-columns:1fr;background:none}' in monitor.
       and '.stk td.sig .signal-item.ai-verdict{' in monitor.PAGE_CSS
       and all(x in monitor.PAGE_CSS for x in ('var(--lamp-red)', 'var(--lamp-yellow)', 'var(--text)')),
       '个股描述项沿用现成 signal-item 样式与色板，单列不画中线')
-check('fetch(' not in monitor.PAGE_INTERACTION_JS and 'fetch(' in _pa.MANUAL_REPORT_JS
-      and '<script>' + _pa.MANUAL_REPORT_JS + '</script>' in html,
-      '手动报告是独立内联脚本，不混入零联网的主交互 JS')
-# 2026-12-01 上线失败修复：合成/离线页面若发出报告页请求，浏览器质量门槛会拦下 build。
-check('var host = location.hostname' in _pa.MANUAL_REPORT_JS
-      and 'host !== "nixhuang.github.io"' in _pa.MANUAL_REPORT_JS
-      and _pa.MANUAL_REPORT_JS.index('var host = location.hostname')
-          < _pa.MANUAL_REPORT_JS.index('fetch(URL'),
-      '状态读取先按站点放行，离线合成页面零外网请求（浏览器质量门槛）')
-check(all(x in _pa.MANUAL_REPORT_JS for x in (
-          'mm_manual_picks_v1', 'mm_manual_run_v1', '已满 3 只', 'data-manual-run',
-          'MMRunStatus.startManual', 'report = "busy"', 'KEY_RUN, null')),
-      '清单最多 3 只、点出报告即在出、刷新按报告页记号变已出、站名沿用运行逻辑')
-check(not any(x in _pa.MANUAL_REPORT_JS for x in (
-          'ai-verdict', 'fillClose(', 'data-ai-state', 'data-ai-close', 'sym-ai',
-          'data-signal-level', '__AI_REPORT_HTML__')),
-      '旧每日自动报告的评级／比日期／代码链接逻辑已整组撤掉')
+check('fetch(' not in monitor.PAGE_INTERACTION_JS
+      and '<script>' + _pa.COPY_TEXT_JS + '</script>' in html
+      and 'mm_copy_text_v1' in _pa.COPY_TEXT_JS
+      and 'navigator.clipboard' in _pa.COPY_TEXT_JS
+      and "document.execCommand('copy')" in _pa.COPY_TEXT_JS
+      and "flash('已复制')" in _pa.COPY_TEXT_JS,
+      '复制文案是独立内联脚本：手机可用的新旧剪贴板两路，成功后短暂显示已复制')
 
 # 2026-12-01 用户：状态灯这排恒单行，放不下就在行尾省略号；430 视口带名单的长句原先
 # 差 30px，浏览器把不可断的 SNDK 整块挤到第二行、第一行反而留一大截空白。
@@ -3130,21 +3110,12 @@ check('.statusrow{margin:-6px 0 8px;gap:4px;padding-left:0;padding-right:0}' in 
 # 2026-12-02 用户：只改抬头这一行——站名靠左、AI报告日期移到胶囊框外；下面三排原位不动。
 _brand_rule = re.search(r'\.brandbar\{([^}]*)\}', monitor.PAGE_CSS).group(1)
 check('justify-content:space-between' in _brand_rule and 'justify-content:center' not in _brand_rule
-      and '.head-meta{' in monitor.PAGE_CSS
       and html.index('<div class="brandbar">') < html.index('<div class="sub">') < html.index('<div class="runbar">') < html.index('<div class="statusrow">'),
       '抬头两栏：站名靠左；原本「数据时间 → 按钮 → 状态灯」三排顺序与位置不变')
 
-# 2026-12-04 用户：状态不再比日期，改成「点了出报告→在出；刷新看这次报告页出没出」。
-check('报告在出' in _pa.MANUAL_REPORT_JS and '>报告已出<' in html,
-      '页面初始显示「报告已出」，灰字「报告在出」由点出报告后切到')
-check(all(x in _pa.MANUAL_REPORT_JS for x in (
-          '报告在出', '报告已出', '报告失败', 'KEY_RUN', 'data-manual-run'))
-      and 'close !== home' not in _pa.MANUAL_REPORT_JS
-      and 'RUNS_API' not in _pa.MANUAL_REPORT_JS
-      and 'api.github.com' in _pa.MANUAL_REPORT_JS
-      and 'actions/workflows/manual-report.yml/dispatches' in _pa.MANUAL_REPORT_JS
-      and 'if (host !== "nixhuang.github.io") return;' in _pa.MANUAL_REPORT_JS,
-      '状态按本次出报告记号判定；点出报告真的派发到云端，离线页面零外网请求')
+check(all(x not in html for x in ('报告在出', '报告已出', '报告失败', 'data-manual-run',
+                                  'manual-report.yml/dispatches', 'MMManualReport')),
+      'AI 报告的状态、记号与派发地址全部不在页面')
 
 _seed_patch.stop()
 print()

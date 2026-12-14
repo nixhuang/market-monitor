@@ -572,31 +572,11 @@ class RuleEngine:
                     al.signals.append(self._context.rsi_hits_text(1, tag, boundary))
 
 
-    def _fresh_52w_low(self, x):
-        """已处在低位区时，判断是不是「刚进入 / 再创新低」。算不出昨天的情况就当作新的。"""
-        closes, dates, data, price = x.closes, x.dates, x.data, x.price
-        if len(dates) < 2 or len(closes) < 2:
-            return True
-        try:
-            cut_y = (self._context.datetime.fromisoformat(dates[-2]) - timedelta(weeks=52)).date().isoformat()
-            sy = next((i for i, d_ in enumerate(dates) if d_ >= cut_y), 0)
-            lows_all = data["lows"] or closes
-            prior_low = min(lows_all[sy:-1])
-            yesterday_dist = (closes[-2] / prior_low - 1) * 100
-            new_low = min(price, lows_all[-1]) <= prior_low
-            return new_low or yesterday_dist > self._context.S["near_52w_low_pct"]
-        except (ValueError, TypeError, ZeroDivisionError):
-            return True
-
-
     def _rule_52w_low(self, al, x):
-        """52 周新低：刚进入低位区、或再创新低 → 红；已在低位区且没再创新低 → 黄；远离后不报。"""
+        """2026-12-12 用户：不分新进入／持续，距低点 ≤ 设置值统一报红灯，远离后不报。"""
         if x.dist_low > self._context.S["near_52w_low_pct"]:
             return
-        if self._context._fresh_52w_low(x):
-            al.add("low52", "触及52周新低", "red")
-        else:
-            al.add("low52", f"仍在52周低位（距低点 +{x.dist_low:.1f}%）", "yellow")
+        al.add("low52", f"52周低位（距低点 +{x.dist_low:.1f}%）", "red")
 
 
     def _rule_target(self, al, x):

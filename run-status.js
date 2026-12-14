@@ -52,7 +52,7 @@
   let options = {}, initialized = false, destroyed = false, timer = null, controller = null, version = 0;
   let checkController = null, dispatchController = null;
   let targets = {}, receiptVersion = 0, configSince = 0, configRun = null, manual = null;
-  // 云端最近一次 daily.yml 运行；状态灯读它，不再只靠本页内存里的「我发起过运行」记号。
+  // 云端最近一次 daily.yml 运行；只在点「状态」时查一次（2026-12-14），不再每轮后台轮询。
   let cloudRun = null;
   let latestStatus = null, verifiedSnapshot = null, actionsError = '';
   let configState = {phase: 'idle', message: '尚无本页提交待验证'};
@@ -68,7 +68,7 @@
   let authNotice = '', checkFeedback = '', checkPhase = 'idle';
   let checkRequest = 0, checkDismissed = false;
   // 「核对」按钮的原始文案由页面决定（首页就是「状态」），点完必须还原成它，不能写死成别的。
-  let checkLabel = null;
+  let checkLabel = null, runLabel = null, cancelArmed = false;
   let latestRules = null, rulesError = '', ruleSince = 0, rulesFailures = 0;
 
   function getToken() {
@@ -409,6 +409,20 @@
     return '；看板仍显示上次成功发布的数据' + (when ? '（' + when + '）' : '');
   }
   // brief=true 供首页状态灯：只留「运行失败：…」，失败原因去「状态」查询看。
+  // 2026-12-14 用户：三条红色失败文案统一成「运行失败：<原因>」；原因只留一句短话，整段诊断仍在状态查询里。
+  function failureReason(state, notice) {
+    const raw = String(notice || (state && state.message) || '');
+    const map = [
+      [/这不像 GitHub 令牌/, '令牌格式不对'], [/不让存本地数据/, '本机无法保存令牌'],
+      [/没有令牌/, '没有令牌'], [/运行请求被拒绝/, '运行请求被拒绝'],
+      [/限流|429|rate limit/i, 'GitHub 限流'], [/401|令牌无效|撤销或过期/, '令牌无效或过期'],
+      [/403|无权|权限/, '令牌权限不足'], [/跟踪超时/, '跟踪超时'],
+      [/超时|timed out|timeout/i, '请求超时']
+    ];
+    for (const [re, text] of map) if (re.test(raw)) return text;
+    const short = raw.replace(/^(未启动：|派发失败：|运行失败：)/, '').split(/[：:，,；;。\n]/)[0].trim();
+    return (short || '本次运行未成功').slice(0, 18);
+  }
   function failureText(state, brief) {
     const kept = brief ? '' : keptData();
     if (state.cancelled) return state.message + '，不是抓取失败' + kept;
@@ -533,15 +547,15 @@
   }
   function lightState() {
     // 2026-11-17 用户定：状态灯只报「状态」，整段令牌/权限/限流诊断去「状态」查询看，
-    // 手机上一行放不下会折行。点「立即运行」没令牌/令牌不对时只报「运行未启动」，
+    // 手机上一行放不下会折行。点「立即运行」失败时只报「运行失败：<原因>」，
     // authNotice 全文由 manualCheck 追加到状态查询结果里，不丢信息。
-    if (authNotice) return {phase: 'bad', text: '运行未启动'};
+    if (authNotice) return {phase: 'bad', text: '运行失败：' + failureReason(null, authNotice)};
     const current = pageSnapshot();
     const trackedPublished = manual && !manual.rejected && manualState.phase === 'published' ||
       Object.keys(targets).length && configState.phase === 'published';
     const snap = trackedPublished && verifiedSnapshot ? verifiedSnapshot : current || verifiedSnapshot || latestStatus;
     const oldPage = current && snap && !samePublication(current, snap);
-    // 2026-12-11 用户：灯读云端运行状态。进行中一律「等待发布」灰字，不再念一长串「正在…」；
+    // 进行中一律「等待发布」灰字（12-11 云端、12-14 本页发起两路统一），不再念一长串「正在…」；
     // 新结果已发布但本页还是旧版，只报「需刷新」。
     const publishedAt = snap && snap.finished_at ? Date.parse(snap.finished_at) : 0;
     const cloudBusy = !!(cloudRun && cloudRun.status !== 'completed' && cloudRun.created_at &&
@@ -549,7 +563,6 @@
     if (cloudBusy) return {phase: 'idle', text: '等待发布'};
     if (oldPage) return {phase: 'busy', text: '需刷新'};
     const finished = completedTime(snap);
-    const kind = {schedule: '自动', workflow_dispatch: '手动', push: '保存后'}[snap && snap.event] || '';
     // 一切正常只报「成功 ·YYYY-MM-DD HH:MM（北京）」：红/黄/绿计数统计卡里已有一份，
     // 「N 项数据已更新」是废话（2026-10-20），「保存后抓取成功 · 完成于 …」在手机上会撑成两行（2026-10-27）。
     // 只有真有缺失（灰）或不支持报价的特殊代码时才补一句，跟 monitor.py 的静态文案同一口径。
@@ -560,29 +573,18 @@
     // 2026-11-17 用户定：旧页只补一句「新结果已发布」，不再写「，本页仍是旧数据」，
     // 也不在灯上另挂刷新链接（状态查询结果里已有一个，这里重复且会把抬头撑到折行）。
     // 总口径＝灯只报状态，详情去「状态」里看。
-    const suffix = oldPage ? SEP + '新结果已发布' : '';
     const info = snap ? (snap.summary || {}) : {};
-    const busyText = phase => {
-      if (phase === 'dispatching' || phase === 'queued') return '正在提交运行请求…';
-      if (phase === 'running') return '正在抓取最新行情…';
-      if (phase === 'generated') return '抓取完成，正在发布到看板…';
-      return '正在抓取…';
-    };
-    if (manual && manualState.phase === 'failed' && (!manual.rejected || !checkFeedback || publication.phase !== 'published')) {
-      // 灯只报状态：请求被拒绝／令牌权限限流一律报「运行未启动」，整段诊断去「状态」查询看。
-      const brief = manual.rejected ? '运行未启动'
-        : manualState.cancelled ? '运行已取消，不是抓取失败'
-        : failureText(manualState, true);
-      return {phase: manualState.cancelled ? 'busy' : 'bad', text: brief};
+    if (manual && manualState.phase === 'failed' && !manualState.cancelled && (!manual.rejected || !checkFeedback || publication.phase !== 'published')) {
+      // 灯只报状态：原因压成一句短话，整段诊断去「状态」查询看。
+      const brief = '运行失败：' + failureReason(manualState, authNotice);
+      return {phase: 'bad', text: brief};
     }
-    if (activeManual()) return {phase: 'busy', text: busyText(manualState.phase)};
+    if (activeManual()) return {phase: 'idle', text: '等待发布'};
     if (Object.keys(targets).length) {
-      if (configState.phase === 'failed') {
-        return configState.cancelled
-          ? {phase: 'busy', text: '运行已取消，不是抓取失败'}
-          : {phase: 'bad', text: '运行失败：本次运行未成功'};
+      if (configState.phase === 'failed' && !configState.cancelled) {
+        return {phase: 'bad', text: '运行失败：' + failureReason(configState)};
       }
-      if (activeConfig()) return {phase: 'busy', text: busyText(configState.phase)};
+      if (activeConfig()) return {phase: 'idle', text: '等待发布'};
     }
     if (snap && info.red != null) {
       // 2026-11-20：与 monitor_render._run_light 同一套——3 只以内黄字、4 只起红字；
@@ -607,17 +609,12 @@
       const risk = snap.market_risk || {};
       const missingRisk = Array.isArray(risk.missing) ? risk.missing : [];
       const deficits = [];
-      if (info.gray) deficits.push('缺失 ' + info.gray);
+      // 2026-12-14 用户：宏观指标缺项与个股缺价合并成同一句「缺失 N」，不再写长句。
+      const missingCount = (Number(info.gray) || 0) + missingRisk.length;
+      if (missingCount) deficits.push('缺失 ' + missingCount);
       if (unsupported) deficits.push(unsupported + ' 个特殊代码暂不支持报价');
-      if (missingRisk.length) {
-        const valid = risk.valid_count ?? (5 - missingRisk.length);
-        const parts = [kind + '运行已完成',
-          '市场风险数据缺失：' + missingRisk.join('、') + '（有效指标 ' + valid + '/5）',
-          ...deficits, '完成于 ' + (finished || '未记录') + '（北京时间）'];
-        return {phase: 'partial', text: parts.join(' · ') + suffix};
-      }
       const extra = deficits.length ? SEP + deficits.join(SEP) : '';
-      return {phase: 'ok', text: success + extra + suffix};
+      return {phase: missingRisk.length ? 'partial' : 'ok', text: success + extra};
     }
     if (publication.phase === 'waiting') return {phase: 'busy', text: '正在读取运行状态…'};
     return {phase: 'idle', text: '点「立即运行」抓最新行情'};
@@ -771,7 +768,15 @@
     }
     // btnRun 在现网页面里已不存在（只有设置页的 btnRunNow），留着只会每次 render 白查一次 null。
     const runBtn = el('btnRunNow');
-    if (runBtn) runBtn.disabled = !!activeManual();
+    if (runBtn) {
+      if (runLabel === null) runLabel = runBtn.textContent || '运行';
+      const tracking = activeManual();
+      if (!tracking) cancelArmed = false;
+      // 2026-12-14 用户：点运行后到下一次新发布前，这颗按钮兼顾「取消」；点一次变「确认取消」再点才真取消。
+      runBtn.textContent = tracking ? (cancelArmed ? '确认' : '取消') : runLabel;   // 两字等宽，不撑动同排按钮
+      runBtn.disabled = tracking && !(manual && manual.run_id);   // 还没定位到运行编号时不可点
+      runBtn.onclick = tracking ? () => { void cancelManual(); } : () => { void startManual(); };
+    }
     const box = el('appliedState') || el('runMsg') || el('runState');
     const canReturn = verifiedSnapshot && (!Object.keys(targets).length || configState.phase === 'published') &&
       (!manual || manual.rejected || manualState.phase === 'published');
@@ -965,22 +970,6 @@
       } catch (error) { nextRules.runError = networkMessage(error); }
       applyRules();
     })();
-    // 云端运行态单独查，不阻塞本轮刷新、不占请求超时定时器；读不到就保留上次结果，不误报。
-    void (async () => {
-      try {
-        const headers = {Accept: 'application/vnd.github+json'};
-        const token = getToken();
-        if (token) headers.Authorization = 'Bearer ' + token;
-        const res = await window.fetch(bust(apiURL('/actions/workflows/daily.yml/runs?branch=' +
-          encodeURIComponent(options.branch) + '&per_page=1')),
-        {headers, cache: 'no-store', signal});
-        const data = await res.json();
-        if (epoch === version && !destroyed) {
-          const next = data && data.workflow_runs && data.workflow_runs[0] || null;
-          if (JSON.stringify(next) !== JSON.stringify(cloudRun)) { cloudRun = next; render(); }
-        }
-      } catch (_) { /* 保留上次云端运行态 */ }
-    })();
     await Promise.all([publicTask, actionTask, rulesTask]);
     if (epoch !== version || destroyed) return state();
     actionsError = actionError;
@@ -1069,6 +1058,25 @@
     const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
   }
+  async function cancelManual() {
+    if (destroyed || !activeManual() || !manual || !manual.run_id) return state();
+    if (!cancelArmed) { cancelArmed = true; render(); return state(); }
+    cancelArmed = false;
+    const id = manual.run_id, b = el('btnRunNow');
+    if (b) b.disabled = true;
+    try {
+      await request(apiURL('/actions/runs/' + encodeURIComponent(id) + '/cancel'),
+        {method: 'POST', github: true, text: true});
+      manualState = {phase: 'failed', cancelled: true, message: 'run ' + id + ' 已取消'};
+      checkFeedback = '本次运行已取消；看板继续使用上一版数据。';
+      checkPhase = 'busy';
+    } catch (error) {
+      checkFeedback = '取消失败：' + networkMessage(error) + '；运行仍在继续。';
+      checkPhase = 'bad';
+    }
+    render();
+    return state();
+  }
   async function startManual() {
     if (destroyed) return state();
     if (!initialized) init({}, false);
@@ -1101,6 +1109,7 @@
     cancelCheck();
     cancelPoll();
     retrySince = Date.now();
+    cancelArmed = false;
     manual = {request_id: uuid(), run_id: null, since: Date.now()};
     manualState = {phase: 'dispatching', message: '正在提交运行请求…'};
     const target = manual;
@@ -1167,6 +1176,8 @@
     if (b) { b.disabled = true; b.textContent = '核对'; }
     checkFeedback = '正在核对最新任务和已发布看板…';
     checkPhase = 'busy';
+    // 2026-12-14 用户：云端运行态只在点「状态」时查一次，不再每轮后台轮询；先清掉上次结果。
+    cloudRun = null;
     render();
     let recentRun = null, recentError = '';
     const refreshed = refresh();
@@ -1182,6 +1193,8 @@
           const data = await request(bust(apiURL('/actions/workflows/daily.yml/runs?branch=' +
             encodeURIComponent(options.branch) + '&per_page=1')), {github: true, signal: check.signal});
           recentRun = data && data.workflow_runs && data.workflow_runs[0] || null;
+          cloudRun = recentRun;
+          render();
         } catch (error) { recentError = networkMessage(error); }
       }
       if (!current()) return;
@@ -1293,7 +1306,6 @@
     cancelPoll();
     options = {owner: 'nixhuang', repo: 'market-monitor', branch: 'main', timeoutMs: 15000, ...options, ...opts};
     initialized = true;
-    if (el('brandRun')) el('brandRun').onclick = () => { void startManual(); };
     if (el('btnRunNow')) el('btnRunNow').onclick = () => { void startManual(); };
     if (el('btnCheckStatus')) el('btnCheckStatus').onclick = () => manualCheck();
     render(); // 不等网络请求，先保留本页生成数据并折叠旧版摘要。
@@ -1311,7 +1323,7 @@
   function autoInit() {
     if (initialized || destroyed) return;
     const ids = ['runMsg', 'runSummary', 'runLight', 'runLightTxt',
-                 'ruleLight', 'ruleLightTxt', 'brandRun', 'btnRunNow', 'btnCheckStatus', 'appliedState'];
+                 'ruleLight', 'ruleLightTxt', 'btnRunNow', 'btnCheckStatus', 'appliedState'];
     if (ids.some(id => el(id))) init();
   }
   if (window.document.readyState === 'loading') window.document.addEventListener('DOMContentLoaded', autoInit);

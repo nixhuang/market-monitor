@@ -356,7 +356,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         # 两块分区标题就是「名词解释与计算」「抓取规则」，指标名全部是 h5。
         glossary = page_assets.GLOSSARY_BODY
         self.assertEqual(re.findall(r'<h4>(.*?)</h4>', glossary), ['名词解释与计算', '抓取规则'])
-        self.assertEqual(len(re.findall(r'<h5 id="(?:glossary|fetch)-', glossary)), 14)
+        self.assertEqual(len(re.findall(r'<h5 id="(?:glossary|fetch)-', glossary)), 15)
         self.assertNotIn('可点红灯与已读', glossary)
 
     def test_purple_ring_and_capsule_share_one_variable(self):
@@ -449,15 +449,17 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('.zone-card{margin:10px -2px 12px;padding-left:4px;padding-right:4px;'
                       'border:1px solid var(--line);border-radius:9px;background:var(--zone-bg)}', css)
         self.assertIn('.zone-card .group-bottom{margin:0 4px 0}', css)
-        # 数字胶囊：个位压在胶囊中线（右边 17px 内边距给三角留位），两位数时十位向左长，不折行；
-        # 胶囊仍是 44px。三角维持线上版：16px 的 ▾/▴ 字形，绝对定位贴到胶囊右侧（距右边框 2px）。
-        self.assertIn('#signalCounts .signal-count-toggle{box-sizing:border-box;height:38px;width:44px;'
-                      'max-width:100%;position:relative;padding:0 17px 0 4px;', css)
-        self.assertIn('white-space:nowrap;display:inline-flex;align-items:center;justify-content:flex-end;'
+        # 2026-12-14 用户：胶囊 64px、数字居中；三角为财报原来的实心三角形（收起朝右、展开朝下）。
+        self.assertIn('#signalCounts .signal-count-toggle{box-sizing:border-box;height:38px;width:64px;'
+                      'max-width:100%;position:relative;padding:0;', css)
+        self.assertIn('white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;'
                       'touch-action:manipulation}', css)
-        self.assertIn('#signalCounts .signal-count-toggle::after{content:"\u25be";font-size:16px;'
-                      'line-height:1;position:absolute;right:2px;top:50%;transform:translateY(-50%)}', css)
-        self.assertIn('#signalCounts .signal-count-toggle[aria-expanded="true"]::after{content:"\u25b4"}', css)
+        self.assertIn('#signalCounts .signal-count-toggle::after{content:"";width:0;height:0;'
+                      'position:absolute;right:7px;top:50%;transform:translateY(-50%);'
+                      'border-left:7px solid var(--dim);border-top:4.5px solid transparent;'
+                      'border-bottom:4.5px solid transparent}', css)
+        self.assertIn('#signalCounts .signal-count-toggle[aria-expanded="true"]::after{'
+                      'transform:translateY(-50%) rotate(90deg);border-left-color:var(--head-blue-on)}', css)
         # 市场风险表：固定列宽，不再让 WTI 参考行那一大段说明把状态列撑到 138.6px
         # （短文案「平静」后面空一大截），也不再把指标列挤到 65.8px（「垃圾债利差」逐字折三行）。
         # 四列不换行所需（含左右各 10px 内边距）实测 126/159/90/114：
@@ -863,7 +865,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         """2026-12-08 用户：价格区「振」换成「均 ±x.x%」，每只都显示；
         达到该股自适应门槛的数字加红色下划线；不报灯、不写描述、不进统计三格。"""
         css = page_assets.PAGE_CSS
-        self.assertIn('.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--lamp-red);', css)
+        self.assertIn('.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);', css)
         self.assertNotIn('.px-v.amp-yellow', css)
         self.assertNotIn('.px-v.amp-red', css)
         cases = (('+12.5%', True, True), ('-25.0%', True, True),
@@ -1548,7 +1550,8 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
         page = self.render()
         brandbar = re.search(r'<div class="brandbar">(.*?)</div>', page, re.S)[1]
         # 2026-11-24 用户：站名改「NIX-Matrix」；FIND 搬到房地产（唯一单标题那行）右侧空位，顶部不再有它，页面里只有一份
-        self.assertIn('<h1 class="brand" id="brandRun" role="button"', brandbar)
+        self.assertIn('<h1 class="brand">NIX-Matrix</h1>', brandbar)
+        self.assertNotIn('brandRun', brandbar)
         self.assertNotIn('stat-find', brandbar)
         self.assertEqual(page.count('id="statFindInput"'), 1)
         slot = re.search(r'<div class="find-slot">(.*?)</div>', page, re.S)[1]
@@ -2167,12 +2170,13 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 self.assertIn("均线（当日到过±1%带或收盘穿越）", rules_text)
                 self.assertRegex(rules_text, r"均线（当日到过±1%带或收盘穿越）\s*黄灯")
                 self.assertRegex(rules_text, r"均线偏离\s*不报灯 · 价格区「均」加红下划线 · 进统计清单")
-                self.assertIn("均线固定 200 交易日，不在设置页调整", glossary)
+                self.assertIn("设置页不调整", glossary)
                 self.assertNotIn("均线已关闭", rules_text)
                 self.assertNotIn("当前0日", rules_text)
                 self.assertIn('均线 · 固定 200 日', glossary)
-                self.assertIn('黄灯按这八种写', glossary)
-                self.assertIn('偏离不报灯', glossary)
+                self.assertIn('黄灯八种', glossary)
+                self.assertIn('不报灯', glossary)
+                self.assertIn('均线偏离', glossary)
                 self.assertNotIn('红灯两种', glossary)
                 self.assertNotIn('红灯优先，同一只当天不再叠黄灯', glossary)
                 self.assertNotRegex(glossary, r"(?:短|长)均线（(?:启用|关闭)）")

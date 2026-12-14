@@ -7,19 +7,8 @@ import math
 import os
 import re
 from datetime import timedelta
-from decimal import Decimal
-from urllib.parse import quote as _url_quote
 from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
-from page_assets import COST_PANEL_HTML, MANUAL_REPORT_JS, notes_body
-
-# 2026-12-01 用户：看板顶部「AI报告」总入口 + 只给「持仓」组代码直达，统一指向这个网址。
-# 重点分组不接 AI 报告（2026-12-01 用户后续要求删除）：代码保持纯文本。
-# 报告页每只股票用 #stock-代码 定位并自动展开（连字符代码按同一套规范化对齐）。
-AI_REPORT_URL = "https://nixhuang.github.io/daily_stock_analysis/"
-
-# 2026-12-02 用户：统计面板不再放 AI 报告内容——原来的「AI评级」计数行、三色名单
-# 与「同时满足」里的 ai 条件整组撤掉。抬头的 AI报告入口、报告日期／状态、个股代码
-# 2026-12-04：个股代码不再跳报告页，改为点一下加入手动出报告清单（见 page_assets.MANUAL_REPORT_JS）。
+from page_assets import COST_PANEL_HTML, COPY_TEXT_JS, notes_body
 
 # 2026-11-20 23:xx 用户定稿：除「仓位」外的其它分组两两并排，与长短持仓同款双卡。
 # 顺序即页面顺序；最后一行只有「房地产」，标题单独占左半、清单仍跨两列。
@@ -144,7 +133,7 @@ _SIGNAL_DESCRIPTION_RULES = (
     ("chg", re.compile(r"^(?:异动|波动)\s*[+-]?\d")),
     ("vol_ratio", re.compile(r"^(?:盘中|最近完整日)?量比")),
     ("ma", re.compile(r"^(?:日内触及|现价贴近|贴近|触及|上穿|跌破|偏离)\d+日(?:弱)?均线")),
-    ("low52", re.compile(r"^(?:触及52周新低|仍在52周低位|距52周低点)")),
+    ("low52", re.compile(r"^(?:52周低位|触及52周新低|仍在52周低位|距52周低点)")),
     ("target", re.compile(r"^(?:距目标价|目标价|手填目标价|今日上穿目标价|今日跌破目标价|在目标价|现价[超低]\d|(?:上穿|跌破)\s+\d[\d.,]*\s+[+-]\d)")),
 )
 
@@ -253,23 +242,18 @@ def _run_light(snapshot, finished_txt):
     kind = {"schedule": "自动", "workflow_dispatch": "手动", "push": "保存后"}.get(snapshot.get("event"), "")
     # 仅列出缺失或不支持的项目，不重复显示完整数据的已更新计数。
     deficits = []
-    if summary.get("gray"):
-        deficits.append(f"缺失 {html_lib.escape(str(summary.get('gray')))}")
+    # 2026-12-14 用户：宏观指标缺项不再写长句，与个股缺价合并成同一句「缺失 N」。
+    missing_count = (summary.get("gray") or 0) + (len(missing_risk) if isinstance(missing_risk, list) else 0)
+    if missing_count:
+        deficits.append(f"缺失 {html_lib.escape(str(missing_count))}")
     if unsupported_count:
         deficits.append(f"{unsupported_count} 个特殊代码暂不支持报价")
-    if isinstance(missing_risk, list) and missing_risk:
-        names = "、".join(html_lib.escape(str(name)) for name in missing_risk)
-        valid = risk.get("valid_count", 5 - len(missing_risk))
-        parts = [f"{kind}运行已完成",
-                 f"市场风险数据缺失：{names}（有效指标 {html_lib.escape(str(valid))}/5）"]
-        parts.extend(deficits)
-        parts.append(f"完成于 {finished_txt}（北京时间）")
-        return "partial", " · ".join(parts)
     # 正常只报「成功 ·YYYY-MM-DD HH:MM（北京）」：统计卡里已有一份计数，
     # 再写「保存后抓取成功 · 完成于 …」是废话，手机上还会被撑成两行（2026-10-27）。
     # 括号里只写「北京」不写「北京时间」：手机上这排要跟「已生效」挨着，省两个字（2026-10-29）。
     parts = [f"{finished_txt}（北京）"] + deficits
-    return "ok", "成功 ·" + "·".join(parts)
+    # 宏观指标缺项仍算黄字（不宣称完全成功），但文案与其它缺项同一短句。
+    return ("partial" if isinstance(missing_risk, list) and missing_risk else "ok"), "成功 ·" + "·".join(parts)
 
 
 def _gray_by_kind(snapshot):
@@ -373,7 +357,7 @@ class PageRenderer:
         """框标题和正文方向符号统一独立着色，标题文字本身保留原颜色。"""
         head = self._context._block_head(shape, title)
         if kind not in ("boll", "rsi", "boll_rsi", "chg", "vol_ratio",
-                        "ma", "ma_cross", "ma_band"):
+                        "ma", "ma_cross", "ma_band", "ma_dev"):
             return html_lib.escape(head)
         prefix = f"{shape} " if shape and head.startswith(f"{shape} ") else ""
         lead = self._context._grp_arrow(shape) + " " if prefix else ""
@@ -848,7 +832,7 @@ class PageRenderer:
                 text = re.sub(r"（日内 [^）]*，现价偏离 [^）]*）", label, text)
             elif valid_price(value) and "均线价：" not in text:
                 text += label
-        if kind == "low52" and text.startswith("触及52周新低") and "低点价：" not in text:
+        if kind == "low52" and text.startswith(("52周低位", "触及52周新低")) and "低点价：" not in text:
             value = d.get("low52")
             if valid_price(value):
                 text += f"（低点价：{value:,.2f}）"
@@ -1028,6 +1012,8 @@ class PageRenderer:
         dev = d.get("ma_dev_pct")
         dev_txt = dev if isinstance(dev, str) and dev else "—"
         dev_cls = " ma-dev-hit" if dev_txt != "—" and d.get("ma_dev_hit") else ""
+        # 2026-12-14 用户：价格区「均 ±N%」跟周涨跌幅一样用涨跌色（+绿/-红），达标只改下划线。
+        dev_cls += " up" if dev_txt.startswith("+") else " down" if dev_txt.startswith("-") else ""
         ratio = d.get("rt_vol_ratio") if snapshot.get("mode") != "closed" else d.get("vol_ratio")
         vol_txt = f"{ratio:.1f}×" if number(ratio) else "—"
         # 量比不再写进个股描述，改由这个数字自身表达灯级；等级只读规则层已写入的 marks，
@@ -1114,7 +1100,6 @@ class PageRenderer:
             if d.get("group") in ("position", "focus") else None
         sec_html = f'<span class="sec-tag">{html_lib.escape(sec)}</span>' if sec else ""
         cost_cell = '<td class="cost-line" colspan="5" hidden></td>' if d.get("group") == "position" else ""
-        # 2026-12-04 用户定稿：个股代码不再跳报告页，改为点一下加入/移出手动出报告清单。
         # 所有分组一律纯文本，颜色仍由 .sym-box 的灯色与 etf-code 决定；列宽／行高不变。
         sym_raw = self._context.normalize_symbol(d["symbol"])
         sym = html_lib.escape(sym_raw, quote=True)
@@ -1508,7 +1493,7 @@ class PageRenderer:
     def _earnings_week_panel(self, snapshot, count_only=False):
         """计数表下方的未来15天（美东今天起至第15天，含）财报名单，不是交易信号，不挤进红黄紫列。
     count_only=True 时只返回已核验名单条数；快照缺失或无效返回 None，不当作 0。"""
-        pending = None if count_only else '<details class="earnings-week"><summary>未来15天财报 · 名单待下次更新</summary></details>'
+        pending = None if count_only else '<details class="earnings-week"><summary>—</summary></details>'
         data = snapshot.get("earnings_week")
         if not isinstance(data, dict):
             return None if count_only else ""
@@ -1558,10 +1543,10 @@ class PageRenderer:
             return len(lines)
         if not lines:
             return ""
-        summary = f'未来15天财报 · {len(lines)} 只'
+        summary = f'{len(lines)}'
         return (f'<div class="signal-extra-row earnings-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="earnings_week" '
-                f'aria-pressed="false" aria-label="选择财报叠加条件">财报</button>'
+                f'aria-pressed="false" aria-label="选择15天财报叠加条件">15 天财报</button>'
                 f'<details class="earnings-week"><summary>{summary}</summary>'
                 f'<ul>{"".join(lines)}</ul></details></div>')
 
@@ -1640,8 +1625,57 @@ class PageRenderer:
         return ({"label": label, "red": len(down), "yellow": len(up), "purple": 0},
                 {"red": down, "yellow": up, "purple": []}, dev)
 
+    def _extra_member_row(self, d, symbol, lamp, metric_html="", arrow=""):
+        """统计额外信息栏的名单行：代码／备注／所属／描述数值共用一套 HTML。"""
+        esc = lambda v: html_lib.escape(str(v), quote=True)
+        note = (f'<span class="note">{esc(d["note"])}</span>'
+                if isinstance(d.get("note"), str) and d["note"].strip() else "")
+        return (f'<li class="lamp-{lamp}"><a class="signal-member-jump" '
+                f'href="#{self._context._stock_anchor_id(symbol)}">'
+                f'<span class="signal-member-symbol{self._etf_cls(symbol, bool(d.get("etf")), d.get("note"))}">{esc(symbol)}</span>{note}</a>'
+                f'<span class="signal-member-belong">（{esc(self._context._member_belong(d))}）</span> '
+                f'{arrow + " " if arrow else ""}{metric_html}</li>')
+
+
     def _ma_deviation_panel(self, entries):
         """和紫灯／财报同款的额外行：按钮 + 展开清单，不写红黄白三格。"""
+        if not entries:
+            return ""
+        esc = lambda v: html_lib.escape(str(v), quote=True)
+        order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
+        up, down = [], []
+        for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
+            symbol = self._context.normalize_symbol(d["symbol"])
+            lamp = d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "unknown"
+            dist = str(d.get("dev") or d.get("ma_dev") or d.get("ma_distance") or "")
+            arrow = self._context._grp_arrow("▼" if dist.startswith("-") else "▲") if dist else ""
+            metric_html = (f'<span class="signal-member-metric">{pct_html(esc("偏离" + dist))}</span>'
+                           if dist else "")
+            row = self._extra_member_row(d, symbol, lamp, metric_html, arrow)
+            (down if dist.startswith("-") else up).append(row)
+        # 2026-12-12 用户：按上偏移／下偏移分组，标题沿用统计面板既有 .signal-member-block h5
+        # 规格（三角走 _grp_arrow 的涨跌色），组内沿用原来的分组顺序与灯色。
+        def group(shape, label, rows):
+            if not rows:
+                return ""
+            title = self._context._block_title_html("ma_dev", shape, label)
+            return (f'<div class="signal-member-block"><h5>{title} {len(rows)} 只</h5>'
+                    f'<ul>{"".join(rows)}</ul></div>')
+        return (f'<div class="signal-extra-row ma-dev-extra">'
+                f'<button type="button" class="signal-filter-toggle" data-kind="ma_dev" '
+                f'aria-pressed="false" aria-label="选择均线偏离叠加条件">均线偏离</button>'
+                f'<details class="earnings-week ma-deviation"><summary>{len(up) + len(down)}</summary>'
+                f'{group("▲", "上偏移", up)}{group("▼", "下偏移", down)}</details></div>')
+
+
+    def _low52_panel(self, snapshot):
+        """2026-12-12 用户：52 低位独立信息栏，统一红字，不分新进入／持续；名单仍在信号成员里供筛选。"""
+        members = (snapshot.get("signal_members") or {}).get("low52") or {}
+        entries = []
+        if isinstance(members, dict):
+            for lv in ("red", "yellow", "gray"):
+                entries += [d for d in (members.get(lv) or [])
+                            if isinstance(d, dict) and isinstance(d.get("symbol"), str) and d["symbol"].strip()]
         if not entries:
             return ""
         esc = lambda v: html_lib.escape(str(v), quote=True)
@@ -1649,22 +1683,13 @@ class PageRenderer:
         lines = []
         for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
             symbol = self._context.normalize_symbol(d["symbol"])
-            note = (f'<span class="note">{esc(d["note"])}</span>'
-                    if isinstance(d.get("note"), str) and d["note"].strip() else "")
-            lamp = d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "unknown"
-            dist = str(d.get("dev") or d.get("ma_dev") or d.get("ma_distance") or "")
-            arrow = self._context._grp_arrow("▼" if dist.startswith("-") else "▲") if dist else ""
-            metric_html = (f'<span class="signal-member-metric">{pct_html(esc("偏离" + dist))}</span>'
-                           if dist else "")
-            lines.append(f'<li class="lamp-{lamp}"><a class="signal-member-jump" '
-                         f'href="#{self._context._stock_anchor_id(symbol)}">'
-                         f'<span class="signal-member-symbol{self._etf_cls(symbol, bool(d.get("etf")), d.get("note"))}">{esc(symbol)}</span>{note}</a>'
-                         f'<span class="signal-member-belong">（{esc(self._context._member_belong(d))}）</span> '
-                         f'{arrow} {metric_html}</li>')
-        return (f'<div class="signal-extra-row ma-dev-extra">'
-                f'<button type="button" class="signal-filter-toggle" data-kind="ma_dev" '
-                f'aria-pressed="false" aria-label="选择均线偏离叠加条件">均线偏离</button>'
-                f'<details class="earnings-week ma-deviation"><summary>均线偏离 · {len(lines)} 只</summary>'
+            low = d.get("low52_price")
+            metric = f'<span class="signal-member-metric">低点价 {esc(low)}</span>' if low else ""
+            lines.append(self._extra_member_row(d, symbol, "red", metric))
+        return (f'<div class="signal-extra-row low52-extra">'
+                f'<button type="button" class="signal-filter-toggle" data-kind="low52" '
+                f'aria-pressed="false" aria-label="选择52低位叠加条件">52 低位</button>'
+                f'<details class="earnings-week low52-panel tone-red"><summary>{len(lines)}</summary>'
                 f'<ul>{"".join(lines)}</ul></details></div>')
 
 
@@ -1828,14 +1853,18 @@ class PageRenderer:
                     flt["ok"] = False
             else:
                 cells.append('<td class="num">—</td>')
-            rows += (f'<tr><td><button type="button" class="signal-filter-toggle" data-kind="{esc(kind)}" '
-                     f'aria-pressed="false">{label}</button></td>{"".join(cells)}</tr>'
-                     f'<tr class="signal-members-row"><td colspan="4">{"".join(panels)}</td></tr>')
+            # 2026-12-12 用户：52 低位只留独立信息栏，不占统计表红黄白三格；
+            # 上面的 filters[kind] 照常注册，「同时满足」里的 52 低位条件不变。
+            if kind != "low52":
+                rows += (f'<tr><td><button type="button" class="signal-filter-toggle" data-kind="{esc(kind)}" '
+                         f'aria-pressed="false">{label}</button></td>{"".join(cells)}</tr>'
+                         f'<tr class="signal-members-row"><td colspan="4">{"".join(panels)}</td></tr>')
         earnings_panel = self._context._earnings_week_panel(snapshot)
         purple_panel = self._context._target_purple_panel(snapshot)
         ma_dev_panel = self._ma_deviation_panel(dev_entries)
+        low52_panel = self._low52_panel(snapshot)
         if (not pnl_available and not had_active and not earnings_panel and not purple_panel
-                and not ma_dev_panel and (
+                and not ma_dev_panel and not low52_panel and (
                 "target_overlays" in snapshot or not any(
                     type((snapshot.get("summary") or {}).get(level)) is int
                     and snapshot["summary"][level] > 0 for level in ("red", "yellow")))):
@@ -1968,8 +1997,12 @@ class PageRenderer:
                      '<details class="text-only pnl-detail"><summary>到价 · 0 只</summary></details></div>')
         return (f'<details class="card group-card" id="signalCounts" open><summary class="grp"><span class="grp-name">统计</span>'
                 f'<span class="group-stats">{stats}</span></summary>'
-                f'{f"<table>{rows}</table>" if rows else ""}{purple_panel}'
-                f'{earnings_panel}{ma_dev_panel}{pnl_panel}{filter_html}'
+                f'{f"<table>{rows}</table>" if rows else ""}'
+                f'<div class="extra-dual">{ma_dev_panel}{low52_panel}'
+                f'<div class="extra-detail earnings-week" open hidden></div></div>'
+                f'<div class="extra-dual">{purple_panel}{earnings_panel}'
+                f'<div class="extra-detail earnings-week" open hidden></div></div>'
+                f'{pnl_panel}{filter_html}'
                 f'{self._context._collapse_button("signalCounts", "统计")}</details>\n')
 
 
@@ -2109,10 +2142,12 @@ class PageRenderer:
             content = "".join(parts)
         else:
             content = '<p>明细待下次更新：当前快照名单无效或有重复标的，暂不展示。</p>'
+        # 2026-12-13 用户：按钮叫「共识价」，后面只写去重后的总数（空间/达到可重叠）。
+        total = len(self._context._target_overlay_union({"space": space, "reached": reached}))
         return (f'<div class="signal-extra-row purple-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="target_purple" '
-                f'aria-pressed="false" aria-label="选择紫灯叠加条件">紫灯</button>'
-                f'<details class="text-only target-purple"><summary>空间{len(space)} 只　达到{len(reached)} 只</summary>'
+                f'aria-pressed="false" aria-label="选择共识价叠加条件">共识价</button>'
+                f'<details class="text-only target-purple"><summary>{total}</summary>'
                 f'{content}</details></div>')
 
 
@@ -2434,14 +2469,14 @@ class PageRenderer:
 {self._context.RULES_CSS}</style>
 </head>
 <body>{current_rules}<div class="wrap">
-<div class="brandbar"><h1 class="brand" id="brandRun" role="button" tabindex="0" aria-label="运行行情自检">NIX-Matrix</h1><div class="head-meta"><span class="pick-list" id="pickList"></span><button type="button" class="make-report" id="btnMakeReport">出报告</button></div></div>
-<div class="sub"><span class="sub-text">{html_lib.escape(sub_line)}</span><span class="report-status" id="reportStatus" data-report="ok"><i class="rep-dot"></i><span id="reportStateText">报告已出</span></span></div>
+<div class="brandbar"><h1 class="brand">NIX-Matrix</h1></div>
+<div class="sub"><span class="sub-text">{html_lib.escape(sub_line)}</span></div>
 
 <div class="runbar">
+  <button id="btnRunNow">运行</button>
   <button id="btnCheckStatus">状态</button>
   <button id="btnHardRefresh">刷新</button>
   <button type="button" class="cost-edit-btn" id="costEditBtn" aria-pressed="false" aria-label="就地编辑成本价与数量" disabled>编辑</button>
-  <a class="btnlink" id="reportPageLink" href="{AI_REPORT_URL}" target="_blank" rel="noopener">报告页</a>
   <span class="sync-stack" id="syncStack"><span class="runlight rulelight" id="ruleLight" data-phase="busy"><i class="dot"></i><span id="ruleLightTxt">正在核验</span></span></span>
   <script>{self._context.HARD_REFRESH_JS}</script>
 </div>
@@ -2476,6 +2511,7 @@ class PageRenderer:
 {group_cards}
 
 <div class="acts">
+<button type="button" id="btnCopyText">复制文案</button>
 <a class="board-return" id="btnReturnBoard" href="#">返回顶部</a>
 <a class="btnlink" href="./edit.html">设置</a>
 </div>
@@ -2484,6 +2520,6 @@ class PageRenderer:
 {run_js}
 <script>window.MM_SETTINGS={{"signal_single_open":{int(self._context.S.get("signal_single_open", 1))},"group_single_open":{int(self._context.S.get("group_single_open", 0))}}};</script>
 <script>{self._context.PAGE_INTERACTION_JS}</script>
-<script>{MANUAL_REPORT_JS}</script>
+<script>{COPY_TEXT_JS}</script>
 {cost_js}
 </div></body></html>""")

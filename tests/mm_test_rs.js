@@ -38,9 +38,10 @@ function element() {
 }
 function fixture(page = snapshot(), onlyRule = false, initial = {}) {
   const els = Object.fromEntries((onlyRule ? ['ruleLight', 'ruleLightTxt'] :
-    ['runLight', 'runLightTxt', 'ruleLight', 'ruleLightTxt', 'runSummary', 'runMsg', 'checkResult', 'btnCheckStatus', 'btnReturnBoard']).map(id => [id, element()]));
+    ['runLight', 'runLightTxt', 'ruleLight', 'ruleLightTxt', 'runSummary', 'runMsg', 'checkResult', 'btnCheckStatus', 'btnRunNow', 'btnReturnBoard']).map(id => [id, element()]));
   // 首页这颗按钮渲染出来就是「状态」；点完必须还原成页面原本文案，不能变成别的名字。
   if (els.btnCheckStatus) els.btnCheckStatus.textContent = '状态';
+  if (els.btnRunNow) els.btnRunNow.textContent = '运行';
   // 页面里页底按钮是 href="#" 的兜底；脚本只滚回顶部，不再改写 href。
   if (els.btnReturnBoard) els.btnReturnBoard.href = '#';
   if (page) { els.snapshotData = element(); els.snapshotData.textContent = JSON.stringify(page); }
@@ -96,6 +97,7 @@ function fixture(page = snapshot(), onlyRule = false, initial = {}) {
       }
       if (url.includes('/actions/workflows/')) return response({workflow_runs: data.run ? [data.run] : []});
       if (/\/actions\/runs\/\d+\/jobs/.test(url)) return response({jobs: data.jobs || []});
+      if (url.includes('/cancel')) { data.cancels=(data.cancels||0)+1; return {ok:true,status:202,text:async()=>''}; }
       if (url.includes('/actions/runs/')) return response(data.run);
       if (data.failPublic) throw new TypeError('Failed to fetch');
       if (url.includes('status.json')) return response(data.status);
@@ -259,7 +261,8 @@ async function check(name, fn) {
     const page = snapshot(); page.event = 'push'; page.market_risk = {missing: ['VIX'], valid_count: 4};
     const f = fixture(page); await f.win.MMRunStatus.refresh();
     assert.equal(f.els.runLight.dataset.phase, 'partial');
-    assert.match(f.els.runLightTxt.textContent, /市场风险数据缺失：VIX（有效指标 4\/5）/);
+    assert.match(f.els.runLightTxt.textContent, /缺失 1/);
+    assert.doesNotMatch(f.els.runLightTxt.textContent, /市场风险数据缺失/);
     assert.doesNotMatch(f.els.runLightTxt.textContent, /已更新|或过期|抓取成功/);
     page.market_risk = {missing: [], valid_count: 5};
     const ok = fixture(page); await ok.win.MMRunStatus.refresh();
@@ -271,8 +274,7 @@ async function check(name, fn) {
     page.summary.total = 99;
     page.market_risk = {missing: ['垃圾债利差'], valid_count: 4};
     const f = fixture(page); await f.win.MMRunStatus.refresh();
-    assert.equal(f.els.runLightTxt.textContent,
-      '自动运行已完成 · 市场风险数据缺失：垃圾债利差（有效指标 4/5） · 完成于 2026-10-22 08:18（北京时间）');
+    assert.equal(f.els.runLightTxt.textContent, '成功 ·2026-10-22 08:18（北京）·缺失 1');
     page.summary.unsupported_symbols = ['SPECIAL'];
     for (const risk of [page.market_risk, {missing: [], valid_count: 5}]) {
       page.market_risk = risk;
@@ -412,9 +414,7 @@ async function check(name, fn) {
     f.win.document.hidden=true;f.events.visibilitychange();assert.equal(f.urls.length,requests);
     const timers=f.timers.length;const hedge=()=>f.timers.filter(t=>t.ms===1200).length,hedge0=hedge();   // 2026-11-24 规则核验的「1.2 秒后并发读公开原文」对冲计时器不算轮询计时器
     await f.win.MMRunStatus.refresh();
-    // 2026-12-11：云端运行态查询是轻量直连（不占请求超时计时器），等式里单独扣掉。
-    const cloudCalls = f.urls.slice(requests).filter(u => u.includes('/daily.yml/runs?') && u.includes('per_page=1')).length;
-    assert.equal(f.timers.length-timers-(hedge()-hedge0),f.urls.length-requests-cloudCalls,'隐藏页面只有请求超时计时器，不排下一轮查询');
+    assert.equal(f.timers.length-timers-(hedge()-hedge0),f.urls.length-requests,'隐藏页面只有请求超时计时器，不排下一轮查询');
     f.data.holdingsSHA=C;f.win.document.hidden=false;f.events.visibilitychange();
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(f.els.ruleLightTxt.textContent,'正在更新');assert.equal(f.data.reloads.length,0);
@@ -470,12 +470,12 @@ async function check(name, fn) {
       assert.doesNotMatch(f.els.runLightTxt.textContent,/抓取成功/);
     }
   });
-  await check('403权限不足是未启动；核对公开状态不重发且恢复数据灯', async () => {
+  await check('403权限不足只报一句运行失败：原因；核对公开状态不重发且恢复数据灯', async () => {
     const f=fixture();f.win.MMRunStatus.init({getToken:()=> 'github_pat_test'});
     const rejected=await f.win.MMRunStatus.startManual();
     assert.equal(rejected.manual.phase,'failed');
-    assert.match(f.els.runLightTxt.textContent,/^运行未启动$/);
-    assert.doesNotMatch(f.els.runLightTxt.textContent,/运行失败|此令牌无权/);
+    assert.match(f.els.runLightTxt.textContent,/^运行失败：.+$/);
+    assert.doesNotMatch(f.els.runLightTxt.textContent,/此令牌无权|请确认授权仓库/);
     await f.els.btnCheckStatus.onclick();
     assert.equal(f.data.posts,1);
     assert.equal(f.els.runLight.dataset.phase,'ok');
@@ -488,7 +488,7 @@ async function check(name, fn) {
     const f=fixture();f.data.dispatchError={status:403,message:'API rate limit exceeded',headers:{'x-ratelimit-remaining':'0','retry-after':'120'}};
     f.win.MMRunStatus.init({getToken:()=> 'github_pat_test'});
     await f.win.MMRunStatus.startManual();
-    assert.match(f.els.runLightTxt.textContent,/^运行未启动$/);
+    assert.match(f.els.runLightTxt.textContent,/^运行失败：.+$/);
     assert.doesNotMatch(f.els.runLightTxt.textContent,/限流|令牌过期/);
     await f.els.btnCheckStatus.onclick();
     assert.match(f.els.checkResult.textContent,/限流，不代表令牌过期/);
@@ -503,18 +503,18 @@ async function check(name, fn) {
       [403,'Forbidden',/尚不能确定/],[429,'Too many requests',/限流/]]) {
       const f=fixture();f.data.dispatchError={status,message};f.win.MMRunStatus.init({getToken:()=> 'github_pat_test'});
       await f.win.MMRunStatus.startManual();
-      // 诊断整段归「状态」查询，抬头只留一句「运行未启动」。
-      assert.match(f.els.runLightTxt.textContent,/^运行未启动$/);
+      // 诊断整段归「状态」查询，抬头只留一句「运行失败：<原因>」。
+      assert.match(f.els.runLightTxt.textContent,/^运行失败：.+$/);
       assert.doesNotMatch(f.els.runLightTxt.textContent,/无效|尚不能确定|限流/);
       await f.els.btnCheckStatus.onclick();
       assert.match(f.els.checkResult.textContent,expected);
     }
   });
-  await check('没贴令牌时抬头只报运行未启动，整段诊断留在状态查询', async () => {
+  await check('没贴令牌时抬头只报运行失败：原因，整段诊断留在状态查询', async () => {
     const f=fixture();f.win.prompt=()=>null;
     await f.win.MMRunStatus.startManual();
-    assert.match(f.els.runLightTxt.textContent,/^运行未启动$/);
-    assert.doesNotMatch(f.els.runLightTxt.textContent,/令牌|限流/);
+    assert.match(f.els.runLightTxt.textContent,/^运行失败：.+$/);
+    assert.doesNotMatch(f.els.runLightTxt.textContent,/点「立即运行」贴一次令牌|请到编辑页|限流/);
     await f.els.btnCheckStatus.onclick();
     assert.match(f.els.checkResult.textContent,/没有令牌，无法立即运行/);
     assert.equal(f.data.posts||0,0);
@@ -734,14 +734,14 @@ async function check(name, fn) {
     const result=await f.win.MMRunStatus.refresh();assert.equal(f.data.reloads.length,0);
     assert.equal(result.config.phase,'published');
   });
-  await check('自动、手动、保存后完成标签仅依据实际事件', async () => {
-    // 成功灯已精简为「成功 ·时间」（2026-10-27），事件标签只在「…运行已完成」这条里出现，
-    // 所以用市场风险缺项那条分支来核对 kind 仍然只认真实事件。
-    for(const [event,label] of [['schedule','自动'],['workflow_dispatch','手动'],['push','保存后']]){
+  await check('灯上不再带事件标签，宏观缺项与其它缺项同一短句', async () => {
+    // 2026-12-14 用户：宏观指标缺项并入「缺失 N」，不再写「…运行已完成」长句。
+    for(const event of ['schedule','workflow_dispatch','push']){
       const page=snapshot();page.event=event;page.market_risk={missing:['VIX'],valid_count:4};
       const f=fixture(page);await f.win.MMRunStatus.refresh();
       assert.equal(f.els.runLight.dataset.phase,'partial');
-      assert.match(f.els.runLightTxt.textContent,new RegExp('^'+label+'运行已完成'));
+      assert.match(f.els.runLightTxt.textContent,/^成功 ·.*（北京）·缺失 1$/);
+      assert.doesNotMatch(f.els.runLightTxt.textContent,/运行已完成|市场风险数据缺失/);
     }
   });
   await check('核对结果可关闭，轮询不会重现；下次点击仍可重新查看', async () => {
@@ -1265,12 +1265,16 @@ async function check(name, fn) {
       assert.doesNotMatch(f.els.checkResult.textContent, /约 30 分钟后自动再试/);
     }
   });
-  // 2026-12-11 用户：灯读云端运行状态，进行中只一种「等待发布」灰字，发布后本页旧版报「需刷新」。
-  await check('云端有进行中的运行：状态灯只报等待发布灰字', async () => {
+  // 2026-12-14 用户：云端运行态只在点「状态」时更新，不再每轮后台轮询。
+  await check('云端进行中的运行：轮询不报等待发布，点状态才报灰字', async () => {
     const f = fixture();
     f.data.run = {id: 9, event: 'workflow_dispatch', status: 'in_progress', conclusion: null,
       created_at: '2026-10-08T02:01:00Z'};
     await f.win.MMRunStatus.refresh();
+    assert.notEqual(f.els.runLightTxt.textContent, '等待发布');
+    const calls = f.urls.filter(u => u.includes('/daily.yml/runs?') && u.includes('per_page=1')).length;
+    assert.equal(calls, 0, '后台轮询不再查云端运行态');
+    await f.els.btnCheckStatus.onclick();
     assert.equal(f.els.runLightTxt.textContent, '等待发布');
     assert.equal(f.els.runLight.dataset.phase, 'idle');
     assert.doesNotMatch(f.els.runLightTxt.textContent, /正在|成功|抓取/);
@@ -1289,6 +1293,26 @@ async function check(name, fn) {
     await f.win.MMRunStatus.refresh();
     assert.equal(f.els.runLightTxt.textContent, '需刷新');
     assert.doesNotMatch(f.els.runLightTxt.textContent, /新结果已发布|成功 ·/);
+  });
+  await check('运行按钮兼顾取消：跟踪期可确认取消，取消后灯回成功', async () => {
+    const f = fixture(); f.data.dispatchSuccess = true;
+    f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
+    await f.win.MMRunStatus.startManual();
+    assert.equal(f.els.btnRunNow.textContent, '取消');
+    assert.equal(f.els.btnRunNow.disabled, true, '未定位到运行编号时不可取消');
+    f.data.run = {id: 2, event: 'workflow_dispatch', display_title: f.data.requestId,
+      status: 'in_progress', conclusion: null};
+    await f.win.MMRunStatus.refresh();
+    assert.equal(f.els.btnRunNow.disabled, false, '定位到运行后可取消');
+    await f.els.btnRunNow.onclick();
+    assert.equal(f.els.btnRunNow.textContent, '确认');
+    assert.equal(f.data.cancels || 0, 0);
+    await f.els.btnRunNow.onclick(); await flush();
+    assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '运行');
+    assert.match(f.els.runLightTxt.textContent, /^成功 ·/);
+    assert.doesNotMatch(f.els.runLightTxt.textContent, /运行已取消|不是抓取失败/);
+    assert.equal(f.data.posts || 0, 1, '取消不再重复派发');
   });
   if (!checked) throw new Error('未匹配任何用例：' + filter);
   completed = true;
