@@ -2079,7 +2079,9 @@ const deadline = setTimeout(() => {
         const hidden=[...card.querySelectorAll('[hidden]')].map(el=>[el,el.hidden]);
         const opened=[card,...card.querySelectorAll('details')].map(el=>[el,el.open]);
         hidden.forEach(([el])=>el.hidden=false);opened.forEach(([el])=>el.open=true);
-        const headings=[...card.querySelectorAll('.signal-member-block h5')].map(h=>{
+        // 并排四栏的内容是「克隆到整行共享区」的源，展开态仍由 CSS 隐藏（.extra-dual 内），
+        // 不属于这份静态名单检查；把它们排除，否则 open=true 后这些标题量到 headWidth=0 误报。
+        const headings=[...card.querySelectorAll('.signal-member-block h5')].filter(h=>!h.closest('.extra-dual')).map(h=>{
           const s=getComputedStyle(h),line=getComputedStyle(h,'::after');
           return {title:h.textContent,filter:!!h.closest('.signal-filter'),pnl:!!h.closest('.pnl-extra'),
             display:s.display,align:s.textAlign,bg:s.backgroundColor,content:line.content,
