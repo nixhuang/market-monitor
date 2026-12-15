@@ -1299,7 +1299,7 @@ async function check(name, fn) {
     f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
     await f.win.MMRunStatus.startManual();
     assert.equal(f.els.btnRunNow.textContent, '取消');
-    assert.equal(f.els.btnRunNow.disabled, true, '未定位到运行编号时不可取消');
+    assert.equal(f.els.btnRunNow.disabled, false, '未定位到运行编号时也可点取消');
     f.data.run = {id: 2, event: 'workflow_dispatch', display_title: f.data.requestId,
       status: 'in_progress', conclusion: null};
     await f.win.MMRunStatus.refresh();
@@ -1313,6 +1313,36 @@ async function check(name, fn) {
     assert.match(f.els.runLightTxt.textContent, /^成功 ·/);
     assert.doesNotMatch(f.els.runLightTxt.textContent, /运行已取消|不是抓取失败/);
     assert.equal(f.data.posts || 0, 1, '取消不再重复派发');
+  });
+  await check('未定位时点取消：即时找到运行并发出取消', async () => {
+    const f = fixture(); f.data.dispatchSuccess = true;
+    f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
+    await f.win.MMRunStatus.startManual();
+    f.data.run = {id: 2, event: 'workflow_dispatch', display_title: f.data.requestId,
+      status: 'in_progress', conclusion: null};
+    assert.equal(f.els.btnRunNow.textContent, '取消');
+    assert.equal(f.els.btnRunNow.disabled, false);
+    await f.els.btnRunNow.onclick();
+    assert.equal(f.els.btnRunNow.textContent, '确认');
+    await f.els.btnRunNow.onclick(); await flush();
+    assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '运行');
+    assert.match(f.els.runLightTxt.textContent, /^成功 ·/);
+  });
+  await check('未定位且暂未找到运行：记下待取消，下一轮定位后自动取消', async () => {
+    const f = fixture(); f.data.dispatchSuccess = true;
+    f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
+    await f.win.MMRunStatus.startManual();
+    f.data.run = null;
+    await f.els.btnRunNow.onclick(); await f.els.btnRunNow.onclick(); await flush();
+    assert.equal(f.data.cancels || 0, 0);
+    assert.equal(f.els.btnRunNow['data-cancel-pending'], '1');
+    assert.match(f.els.checkResult.textContent, /已记下取消/);
+    f.data.run = {id: 2, event: 'workflow_dispatch', display_title: f.data.requestId,
+      status: 'in_progress', conclusion: null};
+    await f.win.MMRunStatus.refresh(); await flush(); await flush();
+    assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '运行');
   });
   if (!checked) throw new Error('未匹配任何用例：' + filter);
   completed = true;

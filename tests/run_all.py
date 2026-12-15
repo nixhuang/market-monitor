@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""默认离线运行全部测试（Python 十一项 + Node 五项），任何一项不过就返回非 0。
+"""默认离线运行全部测试（Python 十二项 + Node 五项），任何一项不过就返回非 0。
 
 本地：python tests/run_all.py（可用环境变量 NODE 指定 node 可执行文件）
 护栏自测：python tests/run_all.py --self-test-offline（不运行任何业务测试）
@@ -29,6 +29,7 @@ PY = [
     ("mm_test_runner", [sys.executable, "-m", "unittest", "tests.run_all.RunnerTests"]),
     ("mm_test_amp", [sys.executable, "tests/mm_test_amp.py"]),
     ("mm_test_groups", [sys.executable, "tests/mm_test_groups.py"]),
+    ("mm_test_lamp_rules", [sys.executable, "tests/mm_test_lamp_rules.py"]),
     ("mm_test_render", [sys.executable, "tests/mm_test_render.py"]),
     ("mm_test_rsi", [sys.executable, "-m", "unittest", "tests.mm_test_rsi"]),
     ("mm_test_policy_alerts", [sys.executable, "-m", "unittest", "tests.mm_test_policy_alerts"]),

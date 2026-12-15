@@ -64,7 +64,7 @@ LAMP_RULE_TABLE = (
     '<td class="cell-red">红灯</td><td class="cell-gray">白灯</td>'
     '<td class="cell-gray">白灯</td></tr>'
     '<tr class="rule-group-end"><td><span class="rule-reverse">布林上轨▲ + RSI 3条 ↓超卖（反）</span></td>'
-    '<td class="cell-yellow">黄灯</td><td class="cell-yellow">黄灯</td>'
+    '<td class="cell-yellow">黄灯</td><td class="cell-gray">白灯</td>'
     '<td class="cell-gray">白灯</td></tr>'
     '<tr><td>布林下轨▼ + RSI 3条 ↓超卖</td>'
     '<td class="cell-red" colspan="3">红灯</td></tr>'
@@ -73,25 +73,25 @@ LAMP_RULE_TABLE = (
     '<tr><td>布林上轨▲ + RSI 2条 ↑超买</td>'
     '<td class="cell-yellow">黄灯</td><td>仅文字</td><td>仅文字</td></tr>'
     '<tr class="rule-group-end"><td><span class="rule-reverse">布林上轨▲ + RSI 2条 ↓超卖（反）</span></td>'
-    '<td class="cell-yellow">黄灯</td><td class="cell-gray">白灯</td>'
+    '<td class="cell-yellow">黄灯</td><td>仅文字</td>'
     '<td>仅文字</td></tr>'
     '<tr><td>布林下轨▼ + RSI 2条 ↓超卖</td>'
     '<td class="cell-yellow" colspan="3">黄灯</td></tr>'
     '<tr class="rule-group-end"><td><span class="rule-reverse">布林下轨▼ + RSI 2条 ↑超买（反）</span></td>'
     '<td class="cell-yellow" colspan="3">黄灯</td></tr>'
     '<tr><td>布林上轨▲ + RSI 1条 ↑超买</td>'
-    '<td class="cell-yellow">黄灯</td><td>仅文字</td><td>无提示</td></tr>'
+    '<td class="cell-yellow">黄灯</td><td>仅文字</td><td>仅文字</td></tr>'
     '<tr class="rule-group-end"><td><span class="rule-reverse">布林上轨▲ + RSI 1条 ↓超卖（反）</span></td>'
-    '<td class="cell-gray">白灯</td><td>仅文字</td><td>无提示</td></tr>'
+    '<td class="cell-yellow">黄灯</td><td>仅文字</td><td>仅文字</td></tr>'
     '<tr><td>布林下轨▼ + RSI 1条 ↓超卖</td>'
     '<td class="cell-yellow">黄灯</td><td class="cell-yellow">黄灯</td>'
     '<td class="cell-gray">白灯</td></tr>'
     '<tr class="rule-group-end"><td><span class="rule-reverse">布林下轨▼ + RSI 1条 ↑超买（反）</span></td>'
-    '<td class="cell-gray" colspan="3">白灯</td></tr>'
+    '<td class="cell-yellow">黄灯</td><td class="cell-gray" colspan="2">白灯</td></tr>'
     '<tr><th scope="row" class="cat-col" rowspan="6">单独RSI</th>'
     '<td>RSI 3条 ↑超买</td>'
-    '<td class="cell-yellow">黄灯</td><td class="cell-gray">白灯</td>'
-    '<td class="cell-gray">白灯</td></tr>'
+    '<td class="cell-yellow">黄灯</td><td>仅文字</td>'
+    '<td>仅文字</td></tr>'
     '<tr class="rule-group-end"><td>RSI 3条 ↓超卖</td>'
     '<td class="cell-red" colspan="3">红灯</td></tr>'
     '<tr><td>RSI 2条 ↑超买</td>'
@@ -401,9 +401,15 @@ def rules_body(settings, constants, wrap_values=False):
     values = _rule_values(settings, constants)
     filled = re.sub(r"\$\{(\w+)\}", lambda m: _value_html(m[1], values, wrap_values), LAMP_RULE_TABLE)
     tables = {"lamp_table": _colorize(filled)}
+    body = RULE_BLOCKS[0][1]
+    # data-original 是 HTML 属性，只能放纯文本；先把里面的占位符换成数值本身，
+    # 否则 _value_html 的 <span data-rule-key="..."> 双引号会把属性截断，碎片变成可见灰字。
+    body = re.sub(r'data-original="[^"]*"',
+                  lambda m: re.sub(r"\$\{(\w+)\}", lambda x: _text(values[x.group(1)]), m.group(0)),
+                  body)
     body = re.sub(r"\$\{(\w+)\}",
                   lambda m: tables[m[1]] if m[1] in tables else _value_html(m[1], values, wrap_values),
-                  RULE_BLOCKS[0][1])
+                  body)
     return _rules_markup(body)
 
 
@@ -433,14 +439,22 @@ NOTES_BODY = r"""<section class="card page-notes" id="pageNotes" aria-label="综
 <h5>综合评分</h5>
 <p>${risk_rule_text}</p>
 <h5>宏观指标细则</h5>
-<p>垃圾债利差：低于黄线为绿、达到黄线为黄（写作“利差偏高”）、达到红线为红；即使未到黄线，一周扩大至少 ${hy_week_yellow} bp 为黄（写作“走阔转弱”）、至少 ${hy_week_red} bp 为红（利差水平已过黄线写作“急升偏高”，仍低于黄线写作“急升触红”，说明红灯完全由一周涨幅触发，需观察是否持续）；达到红线写作“压力升高”，达到 500 bp 写作“压力很高”。利差越大代表市场越担心垃圾债还不上钱。红灯代表信用风险升温，不等于股市必跌。</p>
-<p>VIX：低于绿线为绿；从绿线起为黄（紧张），从黄线起仍为黄（恐慌）；达到红线才为红。标普500按收盘价相对 200 日均线判读：在均线上方为绿，下方不足3%仍为绿（贴近均线），低于均线达到3%或8%为黄、达到15%为红；高出均线20%以上只写「偏离偏高」提醒一句，不亮灯。纳斯达克用同一把尺子，只作参考，不影响页面最上面那盏总灯。这些是已发生的偏离，不预测涨跌。</p>
-<p>上涨参与度：数的是标普500成分股里有多少比例站在自己的均线之上，页面写的 200 日均线是中长期、50 日均线是近一两个月。站上 200 日均线的股票不足50%为黄；不足30%时，还需近期垃圾债利差已为红，或金融压力NFCI达到或高于0，才升级红；站上 50 日均线的股票不足30%也为黄。宏观均线沿用数据源固定口径，不随个股均线设置变化。NFCI为周度：达到或高于0为黄，低于0为绿。没有可用数据时显示“无数据”，不当作安全信号。</p>
+<h5>垃圾债利差</h5>
+<p>低于 ${hy_green} bp 绿灯「平静」；${hy_green} bp 起黄灯「利差偏高」；${hy_red} bp 起红灯「压力升高」，500 bp 以上「压力很高」。一周扩大至少 ${hy_week_yellow} bp 黄灯「走阔转弱」、至少 ${hy_week_red} bp 红灯「急升偏高／急升触红」。</p>
+<h5>VIX</h5>
+<p>低于 ${vix_green} 绿灯「平静」；${vix_green}～${vix_yellow} 黄灯「紧张」；${vix_yellow}～${vix_red} 黄灯「恐慌」，${vix_red} 以上红灯「极度恐慌」。</p>
+<h5>标普500均线</h5>
+<p>按收盘价相对 200 日均线判读：在均线上方为绿；下方不足3%仍为绿（贴近均线）；低于均线达到3%或8%为黄、达到15%为红；高出均线20%以上只写「偏离偏高」提醒一句，不亮灯。纳斯达克用同一把尺子，只作参考，不影响页面最上面那盏总灯。这些是已发生的偏离，不预测涨跌。</p>
+<h5>上涨参与度</h5>
+<p>数的是标普500成分股里有多少比例站在自己的均线之上，页面写的 200 日均线是中长期、50 日均线是近一两个月。站上 200 日均线的股票不足50%为黄；不足30%时，还需近期垃圾债利差已为红，或金融压力NFCI达到或高于0，才升级红；站上 50 日均线的股票不足30%也为黄。宏观均线沿用数据源固定口径，不随个股均线设置变化。</p>
+<h5>金融压力NFCI</h5>
+<p>周度数据：达到或高于0为黄，低于0为绿。没有可用数据时显示“无数据”，不当作安全信号。</p>
 <h5>数据有效性</h5>
 <p>综合判定按本轮目标交易日检查有效性：垃圾债利差、VIX、标普500最多落后7个自然日；上涨参与度最多5日；周度金融压力NFCI最多13日。未来日期、缺值或非有限数无效，缺失不当作绿。上涨参与度不足30%升级红还要求自身最多落后5日，且垃圾债利差最多落后5日并已为红，或NFCI最多落后13日且达到或高于0；垃圾债利差仅为黄不足以确认。</p>
 <h5>补充参考</h5>
 <p>WTI原油、10年美债收益率仅作参考，不计入五指标综合分或有效指标数。</p>
-<p>10年美债收益率：变化列上排是相对约30个自然日前的一个月变化（月 bp），下排是相对5个交易日前的一周变化（周 bp），两个数跨度不同、不必相等；评语只按一个月变化来判——上行至少${ust_month_yellow} bp为参考黄（写“急升”），至少${ust_month_watch}但不足${ust_month_yellow} bp只提示、仍绿（写“偏快”），其余写“平稳”；缺历史则不判断。</p>
+<h5>10年美债收益率</h5>
+<p>变化列上排是相对约30个自然日前的一个月变化（月 bp），下排是相对5个交易日前的一周变化（周 bp），两个数跨度不同、不必相等；评语只按一个月变化来判——上行至少${ust_month_yellow} bp为参考黄（写“急升”），至少${ust_month_watch}但不足${ust_month_yellow} bp只提示、仍绿（写“偏快”），其余写“平稳”；缺历史则不判断。</p>
 </details>
 </section>"""
 
@@ -1057,6 +1071,7 @@ tr.gray td{color:var(--dim)}
 .runbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .runbar button:not(.cost-edit-btn){padding:6px 13px;font-size:13px;line-height:1.2;align-self:center;box-sizing:border-box;height:34px;color:var(--text);background:var(--button-bg);border:1px solid var(--control-border);border-radius:8px;cursor:pointer;font-family:inherit}
 .runbar button:disabled{opacity:.5;cursor:not-allowed}
+#btnRunNow[data-cancel-pending]{border-color:var(--head-blue-on);color:var(--head-blue-on)}
 .runbar button.primary{background:rgba(var(--frame-purple-rgb),.3);border-color:var(--frame-purple);color:var(--white)}
 .runbar a.btnlink{padding:6px 12px;font-size:15px;color:var(--text);background:var(--button-bg);border:1px solid var(--control-border);border-radius:8px;text-decoration:none;display:inline-block}
 .acts a.btnlink{padding:6px 12px;font-size:15px;color:var(--text);background:var(--button-bg);border:1px solid var(--control-border);border-radius:8px;text-decoration:none;display:inline-block}
@@ -1707,6 +1722,11 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #signalCounts .extra-detail .signal-member-block li{padding:0;margin:8px 0}   /* 与统计表名单行距一致：分组名上下各留 8px */
 /* 共识价名单自带 .signal-name-lamp 竖条，不再吃共享区 earnings-week 的灰色 li::before。 */
 #signalCounts .extra-detail .signal-member-list li::before{display:none}
+/* 共识价内容克隆到共享区后丢了 .target-purple 父级，补回描述文字的紫/涨跌色与高空间下划线。 */
+#signalCounts .extra-detail .signal-member-list .signal-member-direction{color:var(--purple)}
+#signalCounts .extra-detail .signal-member-list .percent-change.pos{color:var(--tgt-pos)}
+#signalCounts .extra-detail .signal-member-list .percent-change.neg{color:var(--tgt-neg)}
+#signalCounts .extra-detail .signal-member-list .target-space-high .signal-member-direction .percent-change{text-decoration:underline;text-decoration-color:var(--target-high);text-decoration-thickness:1.5px;text-underline-offset:3px}
 #signalCounts .signal-extra-row>.text-only>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
 #signalCounts .signal-extra-row>.earnings-week>summary{position:relative;box-sizing:border-box;min-height:50px;padding:14px var(--xr) 14px calc(var(--chip-w) + 17px);line-height:22px;font-size:16px;font-weight:400}
 #signalCounts .signal-extra-row>.text-only>summary~*{margin-left:5px;margin-right:var(--xr)}
@@ -1904,8 +1924,9 @@ tr.stk-flash>td,tr.stk-flash+tr.range52-row>td{animation:stkflash 1.8s ease-out}
 
 # 主页面将此块放在现有 rules/cost CSS 之后，避免旧规则样式覆盖紧凑版。
 RULES_CSS = """.nav-orange{color:var(--orange)}
+#marketRiskRules h5{color:var(--head-blue-on);margin:10px 0 3px;font-size:inherit;font-weight:600}
 .nav-cyan{color:var(--cyan)}
-#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary{cursor:pointer;padding:9px 12px;color:var(--head-blue);font-size:13px;font-weight:600;touch-action:manipulation}
+#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary,details.card.fold#marketRiskRules>summary{cursor:pointer;padding:9px 12px;color:var(--head-blue);font-size:13px;font-weight:600;touch-action:manipulation}
 #fedRules[open]>summary,#fedGlossary[open]>summary,details.card[open]:has(>.rules-body)>summary{border-bottom:1px solid var(--line)}
 #fedRules>summary:focus-visible,#fedGlossary>summary:focus-visible,details.card:has(>.rules-body)>summary:focus-visible{outline:2px solid var(--head-blue-on);outline-offset:-2px}
 /* 2026-11-26 用户：报灯表要 14px、上下紧凑，整页更轻量。

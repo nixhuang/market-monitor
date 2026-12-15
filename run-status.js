@@ -68,7 +68,7 @@
   let authNotice = '', checkFeedback = '', checkPhase = 'idle';
   let checkRequest = 0, checkDismissed = false;
   // 「核对」按钮的原始文案由页面决定（首页就是「状态」），点完必须还原成它，不能写死成别的。
-  let checkLabel = null, runLabel = null, cancelArmed = false;
+  let checkLabel = null, runLabel = null, cancelArmed = false, cancelPending = false, cancelSending = false;
   let latestRules = null, rulesError = '', ruleSince = 0, rulesFailures = 0;
 
   function getToken() {
@@ -774,7 +774,9 @@
       if (!tracking) cancelArmed = false;
       // 2026-12-14 用户：点运行后到下一次新发布前，这颗按钮兼顾「取消」；点一次变「确认取消」再点才真取消。
       runBtn.textContent = tracking ? (cancelArmed ? '确认' : '取消') : runLabel;   // 两字等宽，不撑动同排按钮
-      runBtn.disabled = tracking && !(manual && manual.run_id);   // 还没定位到运行编号时不可点
+      runBtn.disabled = false;   // 未定位到运行编号也可点：先即时找编号，找不到就记下待取消
+      if (cancelPending) runBtn.setAttribute('data-cancel-pending', '1');
+      else runBtn.removeAttribute('data-cancel-pending');
       runBtn.onclick = tracking ? () => { void cancelManual(); } : () => { void startManual(); };
     }
     const box = el('appliedState') || el('runMsg') || el('runState');
@@ -1013,6 +1015,7 @@
         } else if (publicError) manualState.message += '\n' + publicError;
       }
     }
+    if (cancelPending && manual && manual.run_id) void sendCancel(manual.run_id);
     if (Date.now() - configSince >= MAX_WAIT && activeConfig()) {
       configState = {phase: 'expired', message: '配置跟踪超时；保存记录仍保留，请稍后查运行状态，不代表运行失败'};
     }
@@ -1058,15 +1061,13 @@
     const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
   }
-  async function cancelManual() {
-    if (destroyed || !activeManual() || !manual || !manual.run_id) return state();
-    if (!cancelArmed) { cancelArmed = true; render(); return state(); }
-    cancelArmed = false;
-    const id = manual.run_id, b = el('btnRunNow');
-    if (b) b.disabled = true;
+  async function sendCancel(id) {
+    if (cancelSending || !id) return state();
+    cancelSending = true;
     try {
       await request(apiURL('/actions/runs/' + encodeURIComponent(id) + '/cancel'),
         {method: 'POST', github: true, text: true});
+      cancelPending = false;
       manualState = {phase: 'failed', cancelled: true, message: 'run ' + id + ' 已取消'};
       checkFeedback = '本次运行已取消；看板继续使用上一版数据。';
       checkPhase = 'busy';
@@ -1074,7 +1075,30 @@
       checkFeedback = '取消失败：' + networkMessage(error) + '；运行仍在继续。';
       checkPhase = 'bad';
     }
+    cancelSending = false;
     render();
+    return state();
+  }
+  async function cancelManual() {
+    if (destroyed || !activeManual() || !manual) return state();
+    if (!cancelArmed) { cancelArmed = true; render(); return state(); }
+    cancelArmed = false;
+    if (manual.run_id) return sendCancel(manual.run_id);
+    // 还没定位到运行编号：立刻按本次 request_id 查一次，查到就直接取消；查不到先记下，下一轮轮询补发。
+    cancelPending = true;
+    checkFeedback = '已记下取消；正在定位本次运行，定位到后自动取消。';
+    checkPhase = 'busy';
+    render();
+    try {
+      const target = manual;
+    const found = await findRun('&event=workflow_dispatch', run =>
+        run.event === 'workflow_dispatch' && (run.display_title || '').includes(target.request_id));
+      if (destroyed || manual !== target || !activeManual()) return state();
+      if (found) {
+        target.run_id = String(found.id);
+        return await sendCancel(target.run_id);
+      }
+    } catch (_) { /* 下一轮轮询会继续定位 */ }
     return state();
   }
   async function startManual() {
@@ -1109,7 +1133,7 @@
     cancelCheck();
     cancelPoll();
     retrySince = Date.now();
-    cancelArmed = false;
+    cancelArmed = false; cancelPending = false; cancelSending = false;
     manual = {request_id: uuid(), run_id: null, since: Date.now()};
     manualState = {phase: 'dispatching', message: '正在提交运行请求…'};
     const target = manual;

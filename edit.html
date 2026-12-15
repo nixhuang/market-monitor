@@ -302,8 +302,9 @@ details.fold>summary,details.set>summary{gap:8px}
   --status-font-size:13.5px
 }
 .nav-orange{color:var(--orange)}
+#marketRiskRules h5{color:var(--head-blue-on);margin:10px 0 3px;font-size:inherit;font-weight:600}
 .nav-cyan{color:var(--cyan)}
-#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary{cursor:pointer;padding:9px 12px;color:var(--head-blue);font-size:13px;font-weight:600;touch-action:manipulation}
+#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary,details.card.fold#marketRiskRules>summary{cursor:pointer;padding:9px 12px;color:var(--head-blue);font-size:13px;font-weight:600;touch-action:manipulation}
 #fedRules[open]>summary,#fedGlossary[open]>summary,details.card[open]:has(>.rules-body)>summary{border-bottom:1px solid var(--line)}
 #fedRules>summary:focus-visible,#fedGlossary>summary:focus-visible,details.card:has(>.rules-body)>summary:focus-visible{outline:2px solid var(--head-blue-on);outline-offset:-2px}
 /* 2026-11-26 用户：报灯表要 14px、上下紧凑，整页更轻量。
@@ -484,7 +485,7 @@ details.fold .pane{padding-bottom:6px}
 details.fold>summary,.edit-group>summary{box-sizing:border-box;height:46px;
   padding-top:0;padding-bottom:0;display:flex;align-items:center;flex-wrap:nowrap}
 details.fold[open]>summary{padding-bottom:0}
-#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary{
+details.card.fold#marketRiskRules>summary,#fedRules>summary,#fedGlossary>summary,details.card:has(>.rules-body)>summary{
   box-sizing:border-box;height:46px;padding-top:0;padding-bottom:0;display:flex;
   align-items:center;font-size:15px}
 /* 卡片内的参数展开开关（布林 / 均线 / …）：2026-10-30 二次调整——它和同卡的「显示与交互」
@@ -720,7 +721,7 @@ details.set[open]>summary{margin-bottom:2px}
 <div class="rule-entry" id="nav-line-0" data-original="一、报灯规则">
 <h4 class="rule-original">一、报灯规则</h4>
 </div>
-<div class="rule-table-block" id="nav-lamp-table"><table class="rule-table" id="rules-lamp-table"><colgroup><col class="cat-col"><col class="col-cond"><col span="3"></colgroup><thead><tr><th scope="col" class="cat-col">分类</th><th scope="col" class="col-cond">条件</th><th scope="col"><span class="rule-group">持仓分组</span></th><th scope="col"><span class="rule-group">重点</span></th><th scope="col"><span class="rule-group">其他分组</span></th></tr></thead><tbody><tr><th scope="row" class="cat-col" rowspan="12">布林+RSI</th><td>布林上轨<span class="ar-band-up">▲</span> + RSI 3条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-red"><span class="lamp-red">红灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 3条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 3条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-red" colspan="3"><span class="lamp-red">红灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 3条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>布林上轨<span class="ar-band-up">▲</span> + RSI 2条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 2条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td>仅文字</td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 2条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 2条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>布林上轨<span class="ar-band-up">▲</span> + RSI 1条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>无提示</td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 1条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td>仅文字</td><td>无提示</td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 1条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 1条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-gray" colspan="3"><span class="nav-gray">白灯</span></td></tr><tr><th scope="row" class="cat-col" rowspan="6">单独RSI</th><td>RSI 3条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr class="rule-group-end"><td>RSI 3条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-red" colspan="3"><span class="lamp-red">红灯</span></td></tr><tr><td>RSI 2条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>无提示</td></tr><tr class="rule-group-end"><td>RSI 2条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>RSI 1条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td>无提示</td><td>无提示</td></tr><tr class="rule-group-end"><td>RSI 1条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td colspan="2">仅文字</td></tr><tr><th scope="row" class="cat-col" rowspan="2">单独布林</th><td>布林上轨<span class="ar-band-up">▲</span> + RSI 0条</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>无提示</td><td>无提示</td></tr><tr class="rule-group-end"><td>布林下轨<span class="ar-band-down">▼</span> + RSI 0条</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray" colspan="2"><span class="nav-gray">白灯</span></td></tr><tr><th scope="row" class="cat-col" rowspan="5">价格与量能</th><td>涨跌幅 · 自适应</td><td colspan="3"><span class="lamp-red">红灯</span>／<span class="lamp-yellow">黄灯</span></td></tr><tr><td>52周低位</td><td colspan="3"><span class="lamp-red">红灯</span>；统计里另有名单</td></tr><tr><td>均线偏离</td><td colspan="3">不报灯 · 价格区「均」加红下划线 · 进统计清单</td></tr><tr><td>均线（当日到过±<span data-rule-key="ma_long_band_pct">1</span>%带或收盘穿越）</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>量比（收盘自适应／盘中分段固定）</td><td colspan="3">收盘：达自适应门槛报红／黄；盘中或分布无效：红≥<span data-rule-key="vol_ratio_red">3</span>×、黄≥<span data-rule-key="vol_ratio">1.5</span>×（开盘头两小时按进度放宽）</td></tr></tbody></table></div>
+<div class="rule-table-block" id="nav-lamp-table"><table class="rule-table" id="rules-lamp-table"><colgroup><col class="cat-col"><col class="col-cond"><col span="3"></colgroup><thead><tr><th scope="col" class="cat-col">分类</th><th scope="col" class="col-cond">条件</th><th scope="col"><span class="rule-group">持仓分组</span></th><th scope="col"><span class="rule-group">重点</span></th><th scope="col"><span class="rule-group">其他分组</span></th></tr></thead><tbody><tr><th scope="row" class="cat-col" rowspan="12">布林+RSI</th><td>布林上轨<span class="ar-band-up">▲</span> + RSI 3条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-red"><span class="lamp-red">红灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 3条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 3条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-red" colspan="3"><span class="lamp-red">红灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 3条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>布林上轨<span class="ar-band-up">▲</span> + RSI 2条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 2条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 2条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 2条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>布林上轨<span class="ar-band-up">▲</span> + RSI 1条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林上轨<span class="ar-band-up">▲</span> + RSI 1条 <span class="ar-rsi-down">↓</span>超卖（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr><td>布林下轨<span class="ar-band-down">▼</span> + RSI 1条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray"><span class="nav-gray">白灯</span></td></tr><tr class="rule-group-end"><td><span class="rule-reverse">布林下轨<span class="ar-band-down">▼</span> + RSI 1条 <span class="ar-rsi-up">↑</span>超买（反）</span></td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray" colspan="2"><span class="nav-gray">白灯</span></td></tr><tr><th scope="row" class="cat-col" rowspan="6">单独RSI</th><td>RSI 3条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>仅文字</td></tr><tr class="rule-group-end"><td>RSI 3条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-red" colspan="3"><span class="lamp-red">红灯</span></td></tr><tr><td>RSI 2条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>仅文字</td><td>无提示</td></tr><tr class="rule-group-end"><td>RSI 2条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>RSI 1条 <span class="ar-rsi-up">↑</span>超买</td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td>无提示</td><td>无提示</td></tr><tr class="rule-group-end"><td>RSI 1条 <span class="ar-rsi-down">↓</span>超卖</td><td class="cell-gray"><span class="nav-gray">白灯</span></td><td colspan="2">仅文字</td></tr><tr><th scope="row" class="cat-col" rowspan="2">单独布林</th><td>布林上轨<span class="ar-band-up">▲</span> + RSI 0条</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td>无提示</td><td>无提示</td></tr><tr class="rule-group-end"><td>布林下轨<span class="ar-band-down">▼</span> + RSI 0条</td><td class="cell-yellow"><span class="lamp-yellow">黄灯</span></td><td class="cell-gray" colspan="2"><span class="nav-gray">白灯</span></td></tr><tr><th scope="row" class="cat-col" rowspan="5">价格与量能</th><td>涨跌幅 · 自适应</td><td colspan="3"><span class="lamp-red">红灯</span>／<span class="lamp-yellow">黄灯</span></td></tr><tr><td>52周低位</td><td colspan="3"><span class="lamp-red">红灯</span>；统计里另有名单</td></tr><tr><td>均线偏离</td><td colspan="3">不报灯 · 价格区「均」加红下划线 · 进统计清单</td></tr><tr><td>均线（当日到过±<span data-rule-key="ma_long_band_pct">1</span>%带或收盘穿越）</td><td class="cell-yellow" colspan="3"><span class="lamp-yellow">黄灯</span></td></tr><tr><td>量比（收盘自适应／盘中分段固定）</td><td colspan="3">收盘：达自适应门槛报红／黄；盘中或分布无效：红≥<span data-rule-key="vol_ratio_red">3</span>×、黄≥<span data-rule-key="vol_ratio">1.5</span>×（开盘头两小时按进度放宽）</td></tr></tbody></table></div>
 <div class="rule-entry" id="nav-line-41" data-original="持仓盈亏 持仓分组">
 <h5 id="rule-cost-loss" class="rule-original"><span id="loss" class="rule-anchor"></span>持仓盈亏 <span class="rule-group">持仓分组</span></h5>
 </div>
@@ -733,16 +734,16 @@ details.set[open]>summary{margin-bottom:2px}
 <div class="rule-entry" id="nav-line-47" data-original="目标空间 所有分组">
 <h5 id="rule-target-space" class="rule-original"><span id="space" class="rule-anchor"></span>目标空间 <span class="rule-group">所有分组</span></h5>
 </div>
-<div class="rule-entry" id="nav-line-48" data-original="有效空间≥<span data-rule-key="target_space_pct">40</span>% → 紫空心灯；">
+<div class="rule-entry" id="nav-line-48" data-original="有效空间≥40% → 紫空心灯；">
 <p class="rule-original">有效空间≥<span data-rule-key="target_space_pct">40</span>% → <span class="lamp-purple">紫空心灯</span>；</p>
 </div>
-<div class="rule-entry" id="nav-target-space-positive" data-original="≥<span data-rule-key="target_high_space_pct">90</span>% → 紫红空心灯。">
+<div class="rule-entry" id="nav-target-space-positive" data-original="≥90% → 紫红空心灯。">
 <p class="rule-original">≥<span data-rule-key="target_high_space_pct">90</span>% → <span class="tone-target-high">紫红空心灯</span>。</p>
 </div>
 <div class="rule-entry" id="nav-line-50" data-original="达到目标／共识价 持仓分组、重点">
 <h5 id="rule-target-reached" class="rule-original"><span id="reached" class="rule-anchor"></span>达到目标／共识价 <span class="rule-group">持仓分组</span>、<span class="rule-group">重点</span></h5>
 </div>
-<div class="rule-entry" id="nav-target-reached-positive" data-original="当日上穿／跌破、现价高于目标价（超过多少都算）或现价在目标±<span data-rule-key="target_gap_pct">3</span>% → 实心紫灯。">
+<div class="rule-entry" id="nav-target-reached-positive" data-original="当日上穿／跌破、现价高于目标价（超过多少都算）或现价在目标±3% → 实心紫灯。">
 <p class="rule-original">当日上穿／跌破、现价高于目标价（超过多少都算）或现价在目标±<span data-rule-key="target_gap_pct">3</span>% → <span class="lamp-purple">实心紫灯</span>。</p>
 </div>
 <div class="rule-entry" id="nav-target-mute" data-original="设置页该股目标价填 0 → 关闭“达到”报灯（空间提醒照旧）；清空即恢复。">
@@ -759,10 +760,10 @@ details.set[open]>summary{margin-bottom:2px}
 <div class="rule-entry" id="nav-line-54" data-original="美东财报日期按北京时间：前一日／当日／后一日 → 红字；">
 <p class="rule-original">美东财报日期按北京时间：前一日／当日／后一日 → <span class="lamp-red">红字</span>；</p>
 </div>
-<div class="rule-entry" id="nav-earnings-near" data-original="财报前2～<span data-rule-key="earn_soon_days">7</span>天 → 黄字。">
+<div class="rule-entry" id="nav-earnings-near" data-original="财报前2～7天 → 黄字。">
 <p class="rule-original">财报前2～<span data-rule-key="earn_soon_days">7</span>天 → <span class="lamp-yellow">黄字</span>。</p>
 </div>
-<div class="rule-entry" id="nav-earnings-list-note" data-original="还有 <span data-rule-key="earn_far_start">8</span>～<span data-rule-key="earn_list_days">15</span>天 → 仅文字，进入统计财报，可折叠。">
+<div class="rule-entry" id="nav-earnings-list-note" data-original="还有 8～15天 → 仅文字，进入统计财报，可折叠。">
 <p class="rule-original">还有 <span data-rule-key="earn_far_start">8</span>～<span data-rule-key="earn_list_days">15</span>天 → 仅文字，进入统计财报，可折叠。</p>
 </div>
 <div class="rule-entry" id="nav-line-56" data-original="缺行情／参考行情 数据缺失 所有分组">
@@ -781,12 +782,12 @@ details.set[open]>summary{margin-bottom:2px}
 </div>
 <h5 class="rule-layout-heading">目标／共识价</h5>
 <p class="rule-layout-scope"><span class="rule-group">所有分组</span>：</p>
-<div class="rule-entry" id="nav-target-inactive" data-original="目标空间&lt;<span data-rule-key="target_space_pct">40</span>%、未达到目标／共识价、共识获取失败及失败旧价；仅紫灯（空间达标或达到目标价的实心紫）且描述区无其它文字同样折叠。">
+<div class="rule-entry" id="nav-target-inactive" data-original="目标空间&lt;40%、未达到目标／共识价、共识获取失败及失败旧价；仅紫灯（空间达标或达到目标价的实心紫）且描述区无其它文字同样折叠。">
 <p class="rule-original">目标空间&lt;<span data-rule-key="target_space_pct">40</span>%、未达到目标／共识价、共识获取失败及失败旧价；仅紫灯（空间达标或达到目标价的实心紫）且描述区无其它文字同样折叠。</p>
 </div>
 <h5 class="rule-layout-heading">财报</h5>
 <p class="rule-layout-scope"><span class="rule-group">所有分组</span>：</p>
-<div class="rule-entry" id="nav-earnings-far" data-original="仅有未来<span data-rule-key="earn_far_start">8</span>～<span data-rule-key="earn_list_days">15</span>天财报名单。">
+<div class="rule-entry" id="nav-earnings-far" data-original="仅有未来8～15天财报名单。">
 <p class="rule-original">仅有未来<span data-rule-key="earn_far_start">8</span>～<span data-rule-key="earn_list_days">15</span>天财报名单。</p>
 </div>
 </section>
@@ -897,14 +898,22 @@ details.set[open]>summary{margin-bottom:2px}
 <h5>综合评分</h5>
 <p><span data-rule-key="risk_rule_text">五项指标分三类：信用／金融环境（垃圾债利差、金融压力NFCI）、情绪（VIX）、趋势（标普500均线偏离、上涨参与度）。每项黄记1分、红记2分；同类只取最高分，不重复计分；信用／金融环境类按2倍计分，情绪、趋势各按1倍，总分0至8。0至1分为绿灯（有轻微提示会写在说明里），2至4分为黄灯，5分及以上为红灯。数据缺失时最低为黄灯，缺失不代表安全。这是风险参考规则，不预测涨跌，也不是买卖指令。</span></p>
 <h5>宏观指标细则</h5>
-<p>垃圾债利差：低于黄线为绿、达到黄线为黄（写作“利差偏高”）、达到红线为红；即使未到黄线，一周扩大至少 <span data-rule-key="hy_week_yellow">30</span> bp 为黄（写作“走阔转弱”）、至少 <span data-rule-key="hy_week_red">50</span> bp 为红（利差水平已过黄线写作“急升偏高”，仍低于黄线写作“急升触红”，说明红灯完全由一周涨幅触发，需观察是否持续）；达到红线写作“压力升高”，达到 500 bp 写作“压力很高”。利差越大代表市场越担心垃圾债还不上钱。红灯代表信用风险升温，不等于股市必跌。</p>
-<p>VIX：低于绿线为绿；从绿线起为黄（紧张），从黄线起仍为黄（恐慌）；达到红线才为红。标普500按收盘价相对 200 日均线判读：在均线上方为绿，下方不足3%仍为绿（贴近均线），低于均线达到3%或8%为黄、达到15%为红；高出均线20%以上只写「偏离偏高」提醒一句，不亮灯。纳斯达克用同一把尺子，只作参考，不影响页面最上面那盏总灯。这些是已发生的偏离，不预测涨跌。</p>
-<p>上涨参与度：数的是标普500成分股里有多少比例站在自己的均线之上，页面写的 200 日均线是中长期、50 日均线是近一两个月。站上 200 日均线的股票不足50%为黄；不足30%时，还需近期垃圾债利差已为红，或金融压力NFCI达到或高于0，才升级红；站上 50 日均线的股票不足30%也为黄。宏观均线沿用数据源固定口径，不随个股均线设置变化。NFCI为周度：达到或高于0为黄，低于0为绿。没有可用数据时显示“无数据”，不当作安全信号。</p>
+<h5>垃圾债利差</h5>
+<p>低于 <span data-rule-key="hy_green">350</span> bp 绿灯「平静」；<span data-rule-key="hy_green">350</span> bp 起黄灯「利差偏高」；<span data-rule-key="hy_red">400</span> bp 起红灯「压力升高」，500 bp 以上「压力很高」。一周扩大至少 <span data-rule-key="hy_week_yellow">30</span> bp 黄灯「走阔转弱」、至少 <span data-rule-key="hy_week_red">50</span> bp 红灯「急升偏高／急升触红」。</p>
+<h5>VIX</h5>
+<p>低于 <span data-rule-key="vix_green">20</span> 绿灯「平静」；<span data-rule-key="vix_green">20</span>～<span data-rule-key="vix_yellow">30</span> 黄灯「紧张」；<span data-rule-key="vix_yellow">30</span>～<span data-rule-key="vix_red">40</span> 黄灯「恐慌」，<span data-rule-key="vix_red">40</span> 以上红灯「极度恐慌」。</p>
+<h5>标普500均线</h5>
+<p>按收盘价相对 200 日均线判读：在均线上方为绿；下方不足3%仍为绿（贴近均线）；低于均线达到3%或8%为黄、达到15%为红；高出均线20%以上只写「偏离偏高」提醒一句，不亮灯。纳斯达克用同一把尺子，只作参考，不影响页面最上面那盏总灯。这些是已发生的偏离，不预测涨跌。</p>
+<h5>上涨参与度</h5>
+<p>数的是标普500成分股里有多少比例站在自己的均线之上，页面写的 200 日均线是中长期、50 日均线是近一两个月。站上 200 日均线的股票不足50%为黄；不足30%时，还需近期垃圾债利差已为红，或金融压力NFCI达到或高于0，才升级红；站上 50 日均线的股票不足30%也为黄。宏观均线沿用数据源固定口径，不随个股均线设置变化。</p>
+<h5>金融压力NFCI</h5>
+<p>周度数据：达到或高于0为黄，低于0为绿。没有可用数据时显示“无数据”，不当作安全信号。</p>
 <h5>数据有效性</h5>
 <p>综合判定按本轮目标交易日检查有效性：垃圾债利差、VIX、标普500最多落后7个自然日；上涨参与度最多5日；周度金融压力NFCI最多13日。未来日期、缺值或非有限数无效，缺失不当作绿。上涨参与度不足30%升级红还要求自身最多落后5日，且垃圾债利差最多落后5日并已为红，或NFCI最多落后13日且达到或高于0；垃圾债利差仅为黄不足以确认。</p>
 <h5>补充参考</h5>
 <p>WTI原油、10年美债收益率仅作参考，不计入五指标综合分或有效指标数。</p>
-<p>10年美债收益率：变化列上排是相对约30个自然日前的一个月变化（月 bp），下排是相对5个交易日前的一周变化（周 bp），两个数跨度不同、不必相等；评语只按一个月变化来判——上行至少<span data-rule-key="ust_month_yellow">50</span> bp为参考黄（写“急升”），至少<span data-rule-key="ust_month_watch">30</span>但不足<span data-rule-key="ust_month_yellow">50</span> bp只提示、仍绿（写“偏快”），其余写“平稳”；缺历史则不判断。</p>
+<h5>10年美债收益率</h5>
+<p>变化列上排是相对约30个自然日前的一个月变化（月 bp），下排是相对5个交易日前的一周变化（周 bp），两个数跨度不同、不必相等；评语只按一个月变化来判——上行至少<span data-rule-key="ust_month_yellow">50</span> bp为参考黄（写“急升”），至少<span data-rule-key="ust_month_watch">30</span>但不足<span data-rule-key="ust_month_yellow">50</span> bp只提示、仍绿（写“偏快”），其余写“平稳”；缺历史则不判断。</p>
 </details>
 
 <!-- MM_RULES_END -->
@@ -913,7 +922,7 @@ details.set[open]>summary{margin-bottom:2px}
 </div>
 </div>
 
-<script src="./run-status.js?v=6b71fb801d3c20c4"></script>
+<script src="./run-status.js?v=0bd390d4d165939b"></script>
 <script>
 const OWNER='nixhuang', REPO='market-monitor', BRANCH='main';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO;

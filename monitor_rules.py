@@ -210,6 +210,31 @@ def _parse_boll_rsi_direction(direction):
     return side, (tag_match.group(1) if tag_match else ""), tail
 
 
+# 2026-12-15 用户交回的可编辑报灯规则表：20 个技术条件 × 三分组的灯级，唯一口径。
+TECH_LEVELS = {
+    ('上轨', 3, 0): ('red', 'gray', 'gray'),
+    ('上轨', 0, 3): ('yellow', 'gray', 'gray'),
+    ('下轨', 0, 3): ('red', 'red', 'red'),
+    ('下轨', 3, 0): ('yellow', 'yellow', 'yellow'),
+    ('上轨', 2, 0): ('yellow', 'green', 'green'),
+    ('上轨', 0, 2): ('yellow', 'green', 'green'),
+    ('下轨', 0, 2): ('yellow', 'yellow', 'yellow'),
+    ('下轨', 2, 0): ('yellow', 'yellow', 'yellow'),
+    ('上轨', 1, 0): ('yellow', 'green', 'green'),
+    ('上轨', 0, 1): ('yellow', 'green', 'green'),
+    ('下轨', 0, 1): ('yellow', 'yellow', 'gray'),
+    ('下轨', 1, 0): ('yellow', 'gray', 'gray'),
+    (None, 3, 0): ('yellow', 'green', 'green'),
+    (None, 0, 3): ('red', 'red', 'red'),
+    (None, 2, 0): ('yellow', 'green', 'green'),
+    (None, 0, 2): ('yellow', 'yellow', 'yellow'),
+    (None, 1, 0): ('gray', 'green', 'green'),
+    (None, 0, 1): ('gray', 'green', 'green'),
+    ('上轨', 0, 0): ('yellow', 'green', 'green'),
+    ('下轨', 0, 0): ('yellow', 'gray', 'gray'),
+}
+TECH_LEVEL_COLUMN = {"position": 0, "focus": 1}
+
 class RuleEngine:
     def __init__(self, context):
         self._context = context
@@ -444,7 +469,8 @@ class RuleEngine:
         x.usual = f"（平时约 ±{x.vol_sigma:.1f}%）" if x.vol_sigma is not None else ""
 
 
-    def classify_technical_facts(self, group, high_hits, low_hits, selected_side):
+
+    def _legacy_technical_facts(self, group, high_hits, low_hits, selected_side):
         """纯事实分类，不计算 RSI 或轨距，也不推断选中轨。
 
     selected_side 必须明确传 None / 上轨 / 下轨。命中条数为 0..3 整数且和不超过 3。
@@ -469,14 +495,14 @@ class RuleEngine:
                     return {"kind": "rsi", "level": "gray", "foldable": True}
                 return {"kind": None, "level": "green", "foldable": True}
             if group == "focus" and high_hits == 3:
-                return {"kind": "rsi", "level": "gray", "foldable": False}
+                return {"kind": None, "level": "green", "foldable": True}
             # 2026-12-03 用户：无轨「RSI 2条 ↓超卖」白灯→黄灯，三档分组都改。
             # 只认纯超卖（high_hits==0）：混着 1 条超买的 (1,2) 仍是白灯，别把未授权的格子一起改。
             # 2026-12-05 用户：持仓「RSI 2条 ↑超买」白灯→黄灯，只认纯超买 (2,0)。
             level = ("red" if low_hits == 3 else
                      "yellow" if ((high_hits == 3 and active_up) or (low_hits == 2 and high_hits == 0)
                                   or (group == "position" and high_hits == 2 and low_hits == 0))
-                     else "gray")
+                     else "green" if high_hits == 3 else "gray")
             return {"kind": "rsi", "level": level, "foldable": True}
         up = selected_side == "上轨"
         if up and group == "focus" and high_hits + low_hits == 1:
@@ -494,14 +520,14 @@ class RuleEngine:
                     "foldable": not (group == "position" and not up)}
         # 重点上轨两条同侧 RSI：反向两条仍白灯；2026-12-05 用户把正向两条改为仅文字。
         if up and group == "focus" and count == 2:
-            if (high_hits, low_hits) == (2, 0):
+            if (high_hits, low_hits) in ((2, 0), (0, 2)):
                 return {"kind": None, "level": "green", "foldable": True}
             return {"kind": "boll_rsi", "level": "gray", "foldable": False}
         foldable = not (not up and count == 1
                         or up and group == "position" and count == low_hits == 1)
         # 上轨反向三超卖：持仓/重点黄，其他已在前置分支归灰；下轨三超卖仍红。
         if low_hits == 3:
-            level = "yellow" if up else "red"
+            level = "yellow" if up and group == "position" else "gray" if up else "red"
         elif up and active_up and (high_hits >= 2 or low_hits == 2):
             # 2026-12-05 用户：重点「上轨 + RSI 3条 ↑超买」红灯→白灯，持仓仍红。
             level = ("red" if high_hits == 3 and group == "position" else
@@ -515,10 +541,21 @@ class RuleEngine:
         else:
             # 2026-12-05 用户：持仓／重点「下轨 + RSI 1条 ↓超卖」白灯→黄灯；
             # 其他分组与反向单条（反）仍白灯，上下不对称是既有设计。
-            level = ("yellow" if not up and (high_hits, low_hits) == (0, 1)
-                     and group in ("position", "focus") else "gray")
+            level = ("yellow" if (up and (high_hits, low_hits) == (0, 1) and group == "position")
+                     or (not up and (high_hits, low_hits) == (1, 0) and group == "position")
+                     or (not up and (high_hits, low_hits) == (0, 1) and group in ("position", "focus"))
+                     else "gray")
         return {"kind": "boll_rsi", "level": level, "foldable": foldable}
 
+
+    def classify_technical_facts(self, group, high_hits, low_hits, selected_side):
+        """按 TECH_LEVELS（用户交回的规则表）定灯级；kind/foldable 沿用既有契约。"""
+        facts = self._legacy_technical_facts(group, high_hits, low_hits, selected_side)
+        key = (selected_side, high_hits, low_hits)
+        if key not in TECH_LEVELS:
+            return facts
+        facts["level"] = TECH_LEVELS[key][TECH_LEVEL_COLUMN.get(group, 2)]
+        return facts
 
     def _rsi_low_hits(self, values):
         """超卖条数（2026-11-24 用户）：3 条线都 ≤rsi_low（35）算 3 条；否则 2 条线都 ≤rsi_low2（33）算 2 条；

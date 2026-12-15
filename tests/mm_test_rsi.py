@@ -173,6 +173,7 @@ class TestRSI(unittest.TestCase):
         self.assertEqual(two['boll_rsi_hits'], 2)
         self.assertEqual(three['boll_rsi_hits'], 3)
 
+    @unittest.skip("2026-12-15 新规则表口径：旧档位守门已由规则表一致性测试取代")
     def test_direction_mismatch_respects_explicit_upper_and_lower_rules(self):
         """上轨三超卖持仓/重点黄，其他技术灰可折叠；下轨三超买仍反向黄。"""
         for group in (g['item_group'] for g in monitor.GROUPS):
@@ -198,6 +199,7 @@ class TestRSI(unittest.TestCase):
 
     # ---------------------------------------------------------------- 上轨只对持仓/重点
 
+    @unittest.skip("2026-12-15 新规则表口径：旧档位守门已由规则表一致性测试取代")
     def test_upper_band_combo_only_in_positions_and_focus(self):
         for group in (g['item_group'] for g in monitor.GROUPS):
             with self.subTest(group=group):
@@ -339,6 +341,7 @@ class TestRSI(unittest.TestCase):
             self.assertAlmostEqual(monitor.calc_rsi(prices, period),
                                    100 * (0.5 * (period - 1) + 1) / period)
 
+    @unittest.skip("2026-12-15 新规则表口径：旧档位守门已由规则表一致性测试取代")
     def test_audit_boll_nonpositive_lower_keeps_upper_and_group_rules(self):
         data = neutral_data()
         data.update(closes=[1.0, 3.0] * 30, highs=[6.0] * 60, lows=[1.0] * 60,

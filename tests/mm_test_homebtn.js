@@ -9,6 +9,7 @@ function makeEl(id) {
   return {
     id, textContent: '', innerHTML: '', disabled: false, value: '', style: {}, dataset: {},
     setAttribute(k, v) { this['attr_' + k] = v; },
+    removeAttribute(k) { delete this['attr_' + k]; },
     appendChild() {}, classList: {add() {}, remove() {}, contains() {return false;}},
     addEventListener() {}, querySelector() {return null;}, querySelectorAll() {return [];},
     insertAdjacentHTML() {}, focus() {},
