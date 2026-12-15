@@ -4612,6 +4612,18 @@ def _main(argv, runtime, snapshots=None):
                 detail[field] = d[field]
         items[i] = detail
     snapshot = build_snapshot(macro, items, cfg, group_counts=group_counts)
+    if (TARGET_DATE and snapshot.get('target_trade_date') == TARGET_DATE
+            and snapshot.get('mode') and market_sessions.session_bounds(TARGET_DATE)):
+        valid, limits = set(), {}
+        for row in items:
+            if row.get('data_date') != TARGET_DATE or not row.get('price') or 'signal_marks' not in row:
+                continue
+            sym = row['symbol']
+            valid.add(sym)
+            scale = _rule_engine._vol_scale(row.get('vol_sigma'))
+            limits[sym] = {'chg': f"黄线 {S['chg_yellow']*scale:.2f}% / 红线 {S['chg_red']*scale:.2f}%",
+                           'ma_dev': f'门槛 {MA_DEV_BASE_PCT*scale:.2f}%'}
+        monitor_snapshot.track_signals(snapshot, prev_status, valid, limits)
     snapshot["nfci_cache"] = nfci_state
     snapshot["consensus"] = consensus_state
     snapshot["earnings"] = earn_stat

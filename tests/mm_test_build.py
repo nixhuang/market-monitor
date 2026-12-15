@@ -1065,7 +1065,7 @@ class RulesTemplateTests(unittest.TestCase):
             table = re.search(r'<table[^>]+id="glossary-' + kind + r'-table">.*?</table>', glossary, re.S)[0]
             for threshold in expected:
                 self.assertIn(threshold, table)
-            self.assertIn('中 ×1.1', table)
+            self.assertIn('1.8% ×1.1', table)
         combined = self.plain(rules + glossary)
         for dynamic in ('均线 · 固定 200 日', '黄灯八种', '不报灯', '设置页不调整',
                         '布林为30日、±2.7倍', '×0.6（当前10%设置）',
@@ -1073,7 +1073,7 @@ class RulesTemplateTests(unittest.TestCase):
                         '红k＝4.2', '黄k＝2.1', '红F＝4.4×', '黄F＝2.2×',
                         '红≥4.4×、黄≥2.2×', '新门槛＝√(T×F)',
                          '此前22日', '不足19分钟',
-                        '有效空间≥40%', '≥90%', '未来6～12天', '&lt;0.8%'):
+                        '有效空间≥40%', '≥90%', '未来6～12天', '日波动从0.8%升至2.8%', '不足33个时用基准'):
             self.assertIn(html.unescape(dynamic), combined)
         self.assertNotIn('52周低位（距低点', combined)   # 2026-12-12：规则表只写条件名，不写当前值
         self.assertIn('有效空间≥40%', self.plain(rules))

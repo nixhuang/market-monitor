@@ -97,7 +97,11 @@ function fixture(page = snapshot(), onlyRule = false, initial = {}) {
       }
       if (url.includes('/actions/workflows/')) return response({workflow_runs: data.run ? [data.run] : []});
       if (/\/actions\/runs\/\d+\/jobs/.test(url)) return response({jobs: data.jobs || []});
-      if (url.includes('/cancel')) { data.cancels=(data.cancels||0)+1; return {ok:true,status:202,text:async()=>''}; }
+      if (url.includes('/cancel')) {
+        data.cancels=(data.cancels||0)+1;
+        if (data.cancelError) throw new Error('offline');
+        return {ok:true,status:202,text:async()=>''};
+      }
       if (url.includes('/actions/runs/')) return response(data.run);
       if (data.failPublic) throw new TypeError('Failed to fetch');
       if (url.includes('status.json')) return response(data.status);
@@ -1343,6 +1347,19 @@ async function check(name, fn) {
     await f.win.MMRunStatus.refresh(); await flush(); await flush();
     assert.equal(f.data.cancels, 1);
     assert.equal(f.els.btnRunNow.textContent, '运行');
+  });
+  for (const finished of [null, 'failure', 'success']) await check(finished ? '定位时任务已结束，不再取消：'+finished : '取消失败后刷新不重复提交', async () => {
+    const f = fixture(); f.data.dispatchSuccess = true;
+    f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
+    await f.win.MMRunStatus.startManual();
+    f.data.run = null;
+    await f.els.btnRunNow.onclick(); await f.els.btnRunNow.onclick(); await flush();
+    f.data.cancelError = true;
+    f.data.run = {id: 2, event: 'workflow_dispatch', display_title: f.data.requestId,
+      status: finished ? 'completed' : 'in_progress', conclusion: finished};
+    for (let i=0;i<2;i++) { await f.win.MMRunStatus.refresh(); await flush(); }
+    assert.equal(f.data.cancels || 0, finished ? 0 : 1);
+    assert.notEqual(f.els.btnRunNow['data-cancel-pending'], '1');
   });
   if (!checked) throw new Error('未匹配任何用例：' + filter);
   completed = true;

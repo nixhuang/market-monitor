@@ -8,7 +8,7 @@ import os
 import re
 from datetime import timedelta
 from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
-from page_assets import COST_PANEL_HTML, COPY_TEXT_JS, notes_body
+from page_assets import COST_PANEL_HTML, COPY_TEXT_JS, notes_body, TRACK_JS, TRACK_STYLE
 
 # 2026-11-20 23:xx 用户定稿：除「仓位」外的其它分组两两并排，与长短持仓同款双卡。
 # 顺序即页面顺序；最后一行只有「房地产」，标题单独占左半、清单仍跨两列。
@@ -65,7 +65,7 @@ def _strip_css_comments(page):
 # 却占了内联快照的 93%（141KB 里的 131KB）。status.json 仍保留完整字段，发布证据不受影响。
 # 用黑名单而不是白名单：以后新增字段自动带进内联快照，不会被静默丢掉；
 # 若将来前端要消费其中某个字段，把它的键从这里删掉即可（并补一条测试断言）。
-_SNAPSHOT_DROP_KEYS = ("consensus", "earnings", "signal_members", "target_overlays",
+_SNAPSHOT_DROP_KEYS = ("track_closes", "consensus", "earnings", "signal_members", "target_overlays",
                        "earnings_week", "reference_alerts")
 
 
@@ -2466,7 +2466,8 @@ class PageRenderer:
 <style>
 {self._context.PAGE_CSS.removesuffix(self._context.RULES_CSS)}
 {cost_css}
-{self._context.RULES_CSS}</style>
+{self._context.RULES_CSS}
+{TRACK_STYLE if 'tracking' in snapshot else ''}</style>
 </head>
 <body>{current_rules}<div class="wrap">
 <div class="brandbar"><h1 class="brand">NIX-Matrix</h1></div>
@@ -2521,5 +2522,6 @@ class PageRenderer:
 <script>window.MM_SETTINGS={{"signal_single_open":{int(self._context.S.get("signal_single_open", 1))},"group_single_open":{int(self._context.S.get("group_single_open", 0))}}};</script>
 <script>{self._context.PAGE_INTERACTION_JS}</script>
 <script>{COPY_TEXT_JS}</script>
+{('<script>'+TRACK_JS+'</script>') if 'tracking' in snapshot else ''}
 {cost_js}
 </div></body></html>""")

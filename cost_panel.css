@@ -269,25 +269,20 @@
    桌面 17px / 手机 13px。只给当日清单左内距 +9px（16→25，手机 12→21），灯条 left:-9px
    随之右移同样距离，左右到外框的间距就对称了；内容区少掉的 9px 由四列分摊，比例条随之缩短。
    行业权重／盈亏明细等其它 .cost-contrib 清单不动。 */
-.dual-body > ul.cost-contrib[data-owner="day"] { padding-left: 25px; grid-auto-rows: 30px; }
-/* 2026-12-15：两处清单统一固定每排 30px，行轨道锁死、内容垂直居中。
-   不再由内容高度 + padding + 边框相加决定，避免字号/行高/虚线边框把当日每排撑高。 */
-.dual-body > ul.cost-contrib[data-owner="day"] > li { height: 30px; margin: 0; padding: 0; }
+.dual-body > ul.cost-contrib[data-owner="day"] { padding-left: 25px; }
+/* 两表共用含分隔线的行高，数据行自动铺满，盈亏表头单独按内容定高。 */
+.dual-body > ul.cost-contrib[data-owner="day"], .pi-plist { grid-auto-rows: 30px; }
 .cost-contrib li {
   display: grid;
   align-items: center;
   grid-column: 1 / -1;
   column-gap: var(--cost-contrib-gap);
-  padding: 3px 0;
   font-size: 12px;
   grid-template-columns: subgrid;
   font-variant-numeric: tabular-nums;
   position: relative;
 }
-.cost-contrib li + li { border-top: 1px solid var(--cost-day-line); padding-top: 4px; margin-top: 2px; }
-/* 2026-12-15：桌面档也要锁死两个数字格的高度。否则它们继承 body 的 1.5 倍行高，
-   15px 字 = 22.5px，会把当日每排撑到 32.5px（盈亏明细 30px），分隔线间距看起来更长。 */
-.cost-contrib li > .cv, .cost-contrib li > .ca { height: 15.75px; }
+.cost-contrib li + li { border-top: 1px solid var(--cost-day-line); }
 .cost-contrib li::before {
   content: "";
   position: absolute;
@@ -508,14 +503,11 @@
 /* 2026-11-24 用户：名称列最宽只到「BRK-B 伯克希尔（金融）」，超出的缩写中文名；余宽平分给右边四个数值列之间的空隙。
    列位：1 名称｜3 盈亏金额（左对齐）｜5 盈亏比（右对齐）｜7 市值｜9 仓位（右对齐）；2/4/6/8 是等分余宽的弹性空隙（不用 justify-content，
    所以最右列一定贴到容器右边，各浏览器一致）。 */
-.pi-plist { --pi-name-w: 146px; --pi-pad: 10px; --pi-gapmin: 6px; display: grid; margin-top: 4px; grid-template-rows: auto; grid-auto-rows: 30px;
+.pi-plist { --pi-name-w: 146px; --pi-pad: 10px; --pi-gapmin: 6px; display: grid; margin-top: 4px; grid-template-rows: auto;
   grid-template-columns: minmax(0,max-content) minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content minmax(var(--pi-gapmin),1fr) max-content; }
 .pi-prow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
-  align-items: center; min-width: 0; padding: 4px 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+  align-items: center; min-width: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
 .pi-prow + .pi-prow { border-top: 1px solid var(--line); }
-.pi-plist > .pi-prow { height: 30px; padding: 0; }
-.pi-plist > .pi-prow.pi-phead { height: auto; }
-/* 名称一行显示：代码＋灰色中文名同排，不换行、不省略 */
 /* 2026-11-24 盈亏达到 ±10% 门槛的行加淡底色（盈绿、亏红，与主表成本行同色同判法）；
    左右各外延 3px 的同色阴影，让文字不贴着色块边（阴影只画在框外，不占版面、不撑宽、不叠色）。 */
 .pi-prow[data-pnl="gain"] { --tint: var(--pnl-gain-bg, rgba(63,185,80,.12)); }

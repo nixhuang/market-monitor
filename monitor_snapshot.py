@@ -6,6 +6,96 @@ import re
 
 from monitor_rules import day_change_amount
 
+
+_TRACK_NAMES = {'chg':'涨跌幅', 'vol_ratio':'量比', 'boll_rsi':'布林+RSI', 'boll':'布林',
+                'rsi':'RSI', 'ma':'均线', 'ma_dev':'均线偏离', 'low52':'52低位'}
+
+
+def _track_rows(snapshot, limits):
+    rows = {}
+    for kind, name in _TRACK_NAMES.items():
+        levels = snapshot.get('signal_members', {}).get(kind, {})
+        if kind == 'ma_dev':
+            levels = {'info': (snapshot.get('ma_deviation') or {}).get('members', [])}
+        for level, members in levels.items():
+            if level not in ('red','yellow','gray','info'):
+                continue
+            for m in members:
+                sym = m['symbol']
+                shapes = m.get('indicators') or [{}]
+                shape = shapes[0].get('shape', '')
+                title = m.get('rsi_hits') or m.get('boll_state') or m.get('metric') or name
+                fact = ''
+                if kind == 'boll_rsi':
+                    direction = m.get('direction') or ''
+                    title = direction[:2] + ' · RSI '+str(m.get('boll_rsi_hits') or 0)+'条 '+direction[2:].strip('（）')
+                    shape = '▼' if '下轨' in direction else '▲'
+                if kind in ('boll_rsi','rsi','boll'):
+                    fact = title
+                    if '超卖' in title or '超买' in title:
+                        shape = '▼' if '超卖' in title else '▲'
+                if kind == 'ma':
+                    fact = '、'.join(x.get('label','').split('，')[0] for x in shapes)
+                    title = fact+' '+str(m.get('ma_distance',''))
+                if kind == 'ma_dev':
+                    title = '偏离 '+str(m['dev'])
+                    shape = '▼' if str(m['dev']).startswith('-') else '▲'
+                if kind == 'low52':
+                    title = '52周低位 · 低点 '+str(m.get('low52_price',''))
+                if kind == 'vol_ratio':
+                    shape = ''  # 股价涨跌不是成交量触发方向
+                limit = limits.get(sym, {}).get(kind, '')
+                if limit:
+                    title += ' · '+limit
+                family = 'tech' if kind in ('boll_rsi','rsi','boll') else kind
+                rows[sym+'|'+family] = [kind,level,shape,fact,title,1]
+    return rows
+
+
+def track_signals(snapshot, previous, valid, limits=None):
+    """最近两次收盘分开保存；同日重算和盘中预览均从前交易日出发。"""
+    from market_sessions import previous_session
+    date = snapshot['target_trade_date']
+    prior = previous_session(date)
+    history = dict(previous.get('track_closes') or {})
+    if not history and previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and (previous.get('data_lag') or {}).get('fresh'):
+        # 旧版无逐股覆盖记录，只比较确实有过信号的标的，不猜新增。
+        history[prior] = {'rows':_track_rows(previous, {}), 'valid':[]}
+    base = history.get(prior, {})
+    old, known = base.get('rows', {}), set(base.get('valid', []))
+    valid = set(valid)
+    now = _track_rows(snapshot, limits or {})
+    events = {}
+    ranks = {'red':3,'yellow':2,'gray':1,'info':0}
+    for key in sorted(old.keys() | now.keys()):
+        sym = key.split('|')[0]
+        before, after = old.get(key), now.get(key)
+        if sym not in valid:
+            now.pop(key, None)
+            continue
+        if not before and sym not in known:
+            continue
+        if not after:
+            state = '解除'
+        elif not before:
+            state = '新增'
+        elif before[2] and after[2] and before[2] != after[2]:
+            state = '反转'
+        else:
+            after[5] = before[5]+1
+            if before[0] != after[0]:
+                state = '变动'
+            elif before[1] != after[1]:
+                state = '升级' if ranks[after[1]] > ranks[before[1]] else '降级'
+            else:
+                state = '变动' if before[2:4] != after[2:4] else '持续'
+        item = after or before
+        events.setdefault(sym, {})[item[0]] = [state,item[5],before[1] if before else '',after[1] if after else '',before[4] if before else '未触发',after[4] if after else '未触发']
+    if snapshot['mode'] == 'closed':
+        history[date] = {'rows':now,'valid':sorted(valid)}
+    snapshot['track_closes'] = {k:history[k] for k in (prior,date) if k in history}
+    snapshot['tracking'] = events
+
 # 各类信号的统计名称（status.json 的 signal_counts 用）；顺序即展示顺序
 SIGNAL_KINDS = (
     ("chg", "涨跌幅"), ("vol_ratio", "量比"),

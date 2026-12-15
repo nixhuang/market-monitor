@@ -5923,6 +5923,13 @@ class TestVolTier(unittest.TestCase):
         closes = self.series(0.5)
         self.assertEqual(monitor.vol_profile(closes + [closes[-1] * 1.30])[0], 'low')
 
+    def test_continuous_volatility_scale(self):
+        scale = monitor._rule_engine._vol_scale
+        for sigma, expected in ((None, 1), (float('nan'), 1), (0, .6), (.8, .6),
+                                (1.19, .756), (1.21, .764), (1.8, 1), (2.49, 1.276),
+                                (2.51, 1.284), (2.8, 1.4), (8, 1.4)):
+            self.assertAlmostEqual(scale(sigma), expected)
+
     def test_same_move_hits_differently_per_tier(self):
         # 同样涨 2.5%：低波动股（门槛 1.2/2.4）报红，中波动股（2/4）报黄，高波动股（2.8/5.6）不报
         low = monitor.analyze_symbol('L', {}, self.data(self.series(0.5), 2.5), group='position')
@@ -5951,7 +5958,7 @@ class TestVolTier(unittest.TestCase):
 
     def test_change_threshold_boundaries_and_both_directions_in_all_groups(self):
         for grp in [g['item_group'] for g in monitor.GROUPS] + ['custom_group']:
-            for tier, sigma, mult in (('low', 1.0, .6), ('mid', 2.0, 1), ('high', 3.0, 1.4)):
+            for tier, sigma, mult in (('low', 1.0, .68), ('mid', 2.0, 1.08), ('high', 3.0, 1.4)):
                 for sign in (-1, 1):
                     for move, expected in ((2 * mult - .001, None), (2 * mult, 'yellow'), (4 * mult, 'red')):
                         with self.subTest(group=grp, tier=tier, sign=sign, move=move):
@@ -6371,7 +6378,7 @@ class TestMaMergedStatistics(unittest.TestCase):
             n = 251
             closes = [100.0] * (n - 2) + [prev_c, price]
             x = SimpleNamespace(closes=closes, price=price, moving_averages=[(200, 100.0)],
-                                vol_sigma=None, vol_tier=tier,
+                                vol_sigma={'low': .8, 'mid': 1.8, 'high': 2.8}[tier], vol_tier=tier,
                                 data={'dates': ['2026-12-08'] * n,
                                       'highs': [100.0] * (n - 1) + [day_high],
                                       'lows': [100.0] * (n - 1) + [day_low]})
@@ -6383,6 +6390,9 @@ class TestMaMergedStatistics(unittest.TestCase):
             return al, x
 
         # 单独偏离：不报灯、不写描述，只记状态供价格区／名单用。
+        for edge in (80.0, 120.0):
+            self.assertTrue(rule(edge, edge, edge)[1].ma_dev_hit)
+        self.assertFalse(rule(119.999, 119.999, 119.999)[1].ma_dev_hit)
         alone, state = rule(125.0, 124.0, 126.0)
         self.assertEqual(alone.marks, [])
         self.assertEqual(alone.signals, [])

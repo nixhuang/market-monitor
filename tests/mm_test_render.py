@@ -2951,6 +2951,20 @@ const deadline = setTimeout(() => {
       }):[];
       state.day.allLinksVisible=state.day.links.length>=2&&state.day.links.length===dayRoot.querySelectorAll('li').length
         &&state.day.links.every(l=>l.visible&&Number.isFinite(l.borderWidth)&&l.borderWidth>0&&l.borderStyle==='dotted'&&l.borderFits&&l.nameVisible);
+      // 取实际分隔线坐标，不靠样式字符串推算行距。
+      const measureRows=selector=>{
+        const rows=[...document.querySelectorAll(selector)];
+        const boxes=rows.map(row=>row.getBoundingClientRect());
+        const links=rows.map(row=>row.querySelector('a.signal-member-jump'));
+        return {heights:boxes.map(b=>b.height),steps:boxes.slice(1).map((b,i)=>b.top-boxes[i].top),
+          lines:rows.slice(1).every(row=>getComputedStyle(row).borderTopWidth==='1px'),
+          links:links.some(Boolean)&&links.filter(Boolean).every(a=>{
+            const s=getComputedStyle(a),code=a.querySelector('.cnsym,.pi-psym');
+            return code&&Number(getComputedStyle(code).fontWeight)>=600&&s.borderBottomStyle==='dotted'
+              &&s.borderBottomWidth==='1px'&&alpha(s.borderBottomColor)>0&&a.offsetWidth>0;
+          })};
+      };
+      state.spacing=[measureRows('#dualRow [data-owner="day"].cost-contrib > li'),measureRows('#piPnlList > .pi-prow:not(.pi-phead)')];
       const editButton=document.getElementById('costEditBtn');
       if(editButton.getAttribute('aria-pressed')!=='true')editButton.click();
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -2994,6 +3008,8 @@ const deadline = setTimeout(() => {
         &&layout.editor.codeText==='GOOGL'&&layout.editor.codeFits&&layout.editor.rightAligned&&layout.editor.quantityTextFits
         &&layout.editor.buttonsSameRow&&layout.editor.bondTotalSameRow&&layout.editor.quantity.textAlign==='right'&&layout.editor.cashExtra.textAlign==='right',
         name:width+'px仓位/资产/现金/长短外缘与其它顶层分组同全宽，仓位可点开合、子▲有底色及交易容量',actual:layout});
+      assertions.push({ok:layout.spacing.every(m=>m.steps.length>=1&&m.lines&&m.links&&[...m.steps,...m.heights].every(n=>n===30)),
+        name:width+'px两表数据行及分隔线间距30px，链接加粗且有1px点虚线',actual:layout.spacing});
       assertions.push({ok:layout.day.amount.fontSize==='16px'&&layout.day.percent.fontSize==='16px'&&layout.day.amount.fontWeight==='400'&&layout.day.percent.fontWeight==='400'
         &&layout.day.code?.fontSize==='16px'&&layout.day.name?.fontSize==='15px'&&layout.day.pnl?.fontSize==='15px'
         &&layout.day.ratio?.fontSize==='15px'&&layout.day.ratio.textAlign==='left'&&layout.day.linkStatic==='dotted'&&layout.day.barFits

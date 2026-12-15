@@ -1015,7 +1015,8 @@
         } else if (publicError) manualState.message += '\n' + publicError;
       }
     }
-    if (cancelPending && manual && manual.run_id) void sendCancel(manual.run_id);
+    if (!activeManual()) cancelPending = false;
+    else if (cancelPending && manual.run_id) void sendCancel(manual.run_id);
     if (Date.now() - configSince >= MAX_WAIT && activeConfig()) {
       configState = {phase: 'expired', message: '配置跟踪超时；保存记录仍保留，请稍后查运行状态，不代表运行失败'};
     }
@@ -1062,20 +1063,29 @@
     return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
   }
   async function sendCancel(id) {
-    if (cancelSending || !id) return state();
+    if (cancelSending || !id || !activeManual()) return state();
+    const target = manual;
+    cancelPending = false; // 定位完成只发送一次，失败后由用户决定是否重试。
+    if (manualState.phase === 'generated') {
+      checkFeedback = '结果已生成，等待发布，无法取消。';
+      render();
+      return state();
+    }
     cancelSending = true;
     try {
       await request(apiURL('/actions/runs/' + encodeURIComponent(id) + '/cancel'),
         {method: 'POST', github: true, text: true});
-      cancelPending = false;
+      if (destroyed || manual !== target || !activeManual()) return state();
       manualState = {phase: 'failed', cancelled: true, message: 'run ' + id + ' 已取消'};
       checkFeedback = '本次运行已取消；看板继续使用上一版数据。';
       checkPhase = 'busy';
     } catch (error) {
-      checkFeedback = '取消失败：' + networkMessage(error) + '；运行仍在继续。';
+      if (destroyed || manual !== target || !activeManual()) return state();
+      checkFeedback = '取消失败：' + networkMessage(error) + '；请查运行状态。';
       checkPhase = 'bad';
+    } finally {
+      if (manual === target) cancelSending = false;
     }
-    cancelSending = false;
     render();
     return state();
   }
@@ -1091,9 +1101,16 @@
     render();
     try {
       const target = manual;
-    const found = await findRun('&event=workflow_dispatch', run =>
+      const found = await findRun('&event=workflow_dispatch', run =>
         run.event === 'workflow_dispatch' && (run.display_title || '').includes(target.request_id));
-      if (destroyed || manual !== target || !activeManual()) return state();
+      if (destroyed || manual !== target || !cancelPending || !activeManual()) return state();
+      if (found && found.status === 'completed') {
+        cancelPending = false;
+        manualState = phaseForRun(found);
+        checkFeedback = '本次运行已结束，无需取消。';
+        render();
+        return state();
+      }
       if (found) {
         target.run_id = String(found.id);
         return await sendCancel(target.run_id);

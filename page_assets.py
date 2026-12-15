@@ -56,7 +56,7 @@ LAMP_RULE_TABLE = (
     '<table class="rule-table" id="rules-lamp-table">'
     '<colgroup><col class="cat-col"><col class="col-cond"><col span="3"></colgroup>'
     '<thead><tr>'
-    '<th scope="col" class="cat-col">分类</th><th scope="col" class="col-cond">条件</th>'
+    '<th scope="col" class="cat-col">分类</th><th scope="col" class="col-cond">条件<br><small>布林逼近 · 自适应</small></th>'
     '<th scope="col">持仓分组</th><th scope="col">重点</th><th scope="col">其他分组</th>'
     '</tr></thead><tbody>'
     '<tr><th scope="row" class="cat-col" rowspan="12">布林+RSI</th>'
@@ -112,11 +112,11 @@ LAMP_RULE_TABLE = (
     '<td colspan="3">红灯／黄灯</td></tr>'
     '<tr><td>52周低位</td>'
     '<td colspan="3">红灯；统计里另有名单</td></tr>'
-    '<tr><td>均线偏离</td>'
+    '<tr><td>均线偏离 · 自适应</td>'
     '<td colspan="3">不报灯 · 价格区「均」加红下划线 · 进统计清单</td></tr>'
     '<tr><td>均线（当日到过±${ma_long_band_pct}%带或收盘穿越）</td>'
     '<td class="cell-yellow" colspan="3">黄灯</td></tr>'
-    '<tr><td>量比（收盘自适应／盘中分段固定）</td>'
+    '<tr><td>量比 · 收盘自适应／盘中分段固定</td>'
     '<td colspan="3">收盘：达自适应门槛报红／黄；'
     '盘中或分布无效：红≥${vol_ratio_red}×、黄≥${vol_ratio}×'
     '（开盘头两小时按进度放宽）</td></tr>'
@@ -128,9 +128,9 @@ LAMP_RULE_TABLE = (
 GLOSSARY_BODY = r"""<div class="rules-body" id="glossaryRulesBody">
 <section id="glossary-calculation">
 <h4>名词解释与计算</h4>
-<h5 id="glossary-chg">涨跌幅 · 计算与阈值</h5>
+<h5 id="glossary-chg">涨跌幅 · 自适应</h5>
 <p>涨跌幅＝（现价÷昨收−1）×100%；报灯取绝对值。</p>
-<p>按这只股票自己的历史日波动分档：&lt;${vol_low_sigma}%低档，&gt;${vol_high_sigma}%高档，其余中档；不足${vol_min_returns}个有效日收益取中档。</p>
+<p>涨跌幅和均线偏离共用前${vol_lookback}个交易日的日波动，不含当天。日波动从0.8%升至2.8%时，门槛从基准的${vol_mult_low}倍线性升到${vol_mult_high}倍，超出范围取两端值。有效日收益不足${vol_min_returns}个时用基准。</p>
 ${chg_threshold_table}
 <h5 id="glossary-boll">布林逼近 · 自适应</h5>
 <p>布林为${boll_n}日、±${boll_k}倍标准差。逼近范围＝历史日波动×${boll_near_factor}（当前${boll_near_band_pct}%设置）；关闭自适应或波动无效时固定${boll_near_pct}%。</p>
@@ -151,9 +151,9 @@ ${vol_example_table}
 <p>只算一条 200 日均线，带＝均线价上下各${ma_long_band_pct}%。到过带看当天最高／最低，不看收盘；上穿／跌破比昨收对昨日均线、今收对今日均线。设置页不调整。</p>
 <p>黄灯八种：▲ 进带在上方／▼ 进带在下方／■ 与均线相等／■ 进带（方向缺失）／▲ 跳空上穿／▲ 上穿／▼ 跳空跌破／▼ 跌破。「跳空」＝换边但全天没到过带。</p>
 <p>统计面板 ▼ 进带／穿越放红格、▲ 放黄格；个股仍只报黄灯。</p>
-<h5 id="glossary-ma-dev">均线偏离</h5>
-<p>偏离＝（现价÷均线价−1）×100%，取绝对值，上下不分；不报灯。门槛按最近${vol_lookback}日平时波动分档：低${ma_dev_low}%／中${ma_dev_mid}%／高${ma_dev_high}%（基准${ma_dev_base}% ×${vol_mult_low}／×${vol_mult_mid}／×${vol_mult_high}）。</p>
-<p>达到门槛就一直列在这条信息里，不要求「昨天还没到」，也不压掉其它黄灯。价格区「均 ±x.x%」每只都显示、达标加红下划线；统计面板展开清单每行只写「偏离±x.x%」，竖条沿用个股原本灯色。</p>
+<h5 id="glossary-ma-dev">均线偏离 · 自适应</h5>
+<p>偏离＝（现价÷均线价−1）×100%。按绝对值判断，基准${ma_dev_base}%，随日波动连续调整至${ma_dev_low}%～${ma_dev_high}%。</p>
+<p>达标期间列入统计，价格区「均 ±x.x%」加红下划线；不报灯，不影响其他预警。</p>
 <h5 id="glossary-target">目标／共识价</h5>
 <p>有效手填目标价优先；未手填才用自动平均共识价。空间＝（目标／共识价÷现价−1）×100%。</p>
 <p>达到按昨收与现价判断，不用日内高低曾触及代替。失败旧共识不参与，有效手填价不受影响。</p>
@@ -346,12 +346,12 @@ def _rule_values(settings, constants):
 
 def _threshold_table(kind, values, wrap=False):
     rows = []
-    for tier, label in (("low", "低"), ("mid", "中"), ("high", "高")):
+    for tier, label in (("low", "≤0.8%"), ("mid", "1.8%"), ("high", "≥2.8%")):
         rows.append('<tr><th scope="row">' + label + ' ×' + _value_html("vol_mult_" + tier, values, wrap)
                     + '</th><td>≥' + _value_html(f"{kind}_{tier}_yellow", values, wrap)
                     + '%</td><td>≥' + _value_html(f"{kind}_{tier}_red", values, wrap) + '%</td></tr>')
     return (f'<table class="rule-table" id="glossary-{kind}-table"><thead><tr>'
-            '<th scope="col">波动档位</th><th scope="col">黄灯</th><th scope="col">红灯</th>'
+            '<th scope="col">日波动示例</th><th scope="col">黄灯</th><th scope="col">红灯</th>'
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table>')
 
 
@@ -2005,6 +2005,106 @@ RULES_CSS = """.nav-orange{color:var(--orange)}
 """
 PAGE_CSS = PAGE_CSS.replace('__TARGET_DASH_BORDER__', TARGET_DASH_BORDER)
 PAGE_CSS += RULES_CSS
+
+TRACK_STYLE = r"""
+.brandbar:has(.count-all){align-items:baseline}
+.brandbar .count-all{margin:0 auto 0 6px;color:var(--dim);font-size:14px}
+.brandbar .dca-badge{font-size:16px;font-weight:600;white-space:nowrap}
+.brandbar .dca-badge.on{border:1px solid var(--lamp-yellow,#f0c674);color:var(--lamp-yellow,#f0c674);border-radius:99px;padding:0 9px}
+#signalCounts.tracked>summary.grp{gap:6px}
+#signalCounts.tracked>summary .group-stats{flex:0 1 auto;gap:5px;margin-left:0}
+.track-switch{display:flex;margin-left:auto;white-space:nowrap}
+.track-switch button{font-size:15px;line-height:20px;padding:7px 6px;color:var(--dim);border:1px solid transparent;border-radius:6px;background:none}
+.track-switch button[aria-pressed=true]{background:var(--count-active);color:var(--head-blue);border-color:var(--signal-border)}
+#signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font-size:16px;line-height:22px;text-indent:0;white-space:nowrap;color:var(--dim);font-weight:400}
+#signalCounts .track-stamp{float:right;clear:right;margin-left:6px;padding:0;background:none;border:none;text-decoration:underline dotted var(--list-border);text-underline-offset:3px}
+#signalCounts .track-stamp.changed,.stk td.sig .track-tag.changed{color:var(--head-blue)}
+#signalCounts li.track-entry{display:flow-root;white-space:normal;overflow-wrap:anywhere;min-height:24px;text-align:left}
+#signalCounts .track-why{display:block;clear:both;white-space:pre-line;font-size:13px;line-height:20px;color:var(--dim);padding:4px 0 3px 8px}
+#signalCounts .track-why[hidden],#signalCounts.changes li.track-quiet,#signalCounts.changes .signal-member-block:has(.track-quiet):not(:has(.track-entry .changed)),#signalCounts .track-empty::after{display:none}
+#signalCounts .track-empty{pointer-events:none;color:var(--dim);background:none;border-color:transparent}
+.track-red{color:var(--lamp-red,#ff8580)}.track-yellow{color:var(--lamp-yellow,#f0c674)}.track-gray{color:var(--text)}
+"""
+TRACK_JS = r"""
+(()=>{
+ const root=document.getElementById('signalCounts'),data=document.getElementById('snapshotData');
+ if(!root||!data)return;
+ const snap=JSON.parse(data.textContent),events=snap.tracking;
+ if(!events)return;
+ const all=(s,r=root)=>Array.from(r.querySelectorAll(s));
+ const make=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;el.textContent=text||'';return el};
+ const brand=document.querySelector('.brandbar'),total=root.querySelector('.count-all'),dca=root.querySelector('.dca-badge');
+ if(total&&brand){total.textContent=total.textContent.replace(/\D/g,'');brand.append(total)}
+ if(dca&&brand)brand.append(dca);
+ const names={chg:'涨跌幅',vol_ratio:'量比',boll_rsi:'布林+RSI',boll:'布林',rsi:'RSI',ma:'均线',low52:'52低位',ma_dev:'均线偏离'};
+ const colors={red:'红',yellow:'黄',gray:'白',info:'提示'},rows=new Map(all('tr[data-symbol]',document).map(r=>[r.dataset.symbol,r]));
+ const released={red:[],yellow:[],gray:[]};let count=0;
+ function stamp(e,main,short){
+   const [state,days,from,to]=e,el=make(main?'span':'button',main?'track-tag':'track-stamp');
+   if(state!=='持续')el.classList.add('changed');
+   if(state==='升级'||state==='降级')el.append(make('span','track-'+from,colors[from]),'→',make('span','track-'+to,colors[to]));
+   else if(state==='解除')el.append('此前 ');
+   else if(state!=='持续')el.append(state);
+   if(!short&&state!=='新增')el.append((['持续','解除'].includes(state)?'':' · ')+days+'日');
+   return el;
+ }
+ for(const [sym,byKind] of Object.entries(events)){
+   const row=rows.get(sym);if(!row)continue;
+   for(const [kind,e] of Object.entries(byKind)){
+     if(!Object.hasOwn(names,kind))continue;
+     if(e[0]!=='持续')count++;
+     if(e[0]==='解除'){released[e[2]==='info'?'gray':e[2]].push([sym,kind,e]);continue}
+     if(['ma_dev','vol_ratio'].includes(kind))continue;
+     const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
+     const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日贴近[上下]轨/.test(x.textContent));
+     if(!short||e[0]!=='持续')item.append(' ',stamp(e,true,short));
+   }
+ }
+ const buttons=[];
+ function decorate(li,e){
+   li.classList.add('track-entry');if(!e||e[0]==='持续')li.classList.add('track-quiet');if(!e)return;
+   const b=stamp(e,false,false);b.type='button';b.setAttribute('aria-expanded','false');
+   const line=(s,c)=>s+(colors[c]&&c!=='info'?' · '+colors[c]+'灯':'');
+   const why=make('span','track-why','昨日　'+line(e[4],e[2])+'\n'+(snap.mode==='closed'?'今日':'盘中')+'　'+line(e[5],e[3]));why.hidden=true;li.append(b,why);
+ }
+ for(const b of all('.signal-count-toggle[data-target],.ma-dev-extra summary,.low52-extra summary')){
+   const panel=b.dataset.target?document.getElementById(b.dataset.target):b.parentElement;
+   const kind=b.closest('tr,.signal-extra-row')?.querySelector('[data-kind]')?.dataset.kind;
+   if(!panel||!Object.hasOwn(names,kind))continue;
+   let n=0;
+   for(const li of all('li',panel)){
+     const sym=li.querySelector('.signal-member-symbol')?.textContent.trim();if(!sym)continue;
+     const e=events[sym]?.[kind];decorate(li,e);if(e&&e[0]!=='持续')n++;
+   }
+   for(const ul of all('ul',panel)){
+     const rank=li=>{const g=li.querySelector('.signal-member-belong')?.textContent||'';return (/长持|短持|持仓/.test(g)?0:g.includes('重点')?2:4)+Number(li.classList.contains('track-quiet'))};
+     ul.append(...all(':scope>li.track-entry',ul).sort((a,b)=>rank(a)-rank(b)));
+   }
+   buttons.push([b,b.textContent,n,panel]);
+ }
+ if(Object.values(released).some(a=>a.length)){
+   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().textContent='已解除';
+   for(const [tone,list] of Object.entries(released)){
+     const cell=head.insertCell();cell.className='num';if(!list.length){cell.textContent='—';continue}
+     const panel=make('div','signal-members-panel tone-'+tone);panel.hidden=true;panel.id='released-'+tone;host.append(panel);
+     const b=make('button','signal-count-toggle',String(list.length));b.type='button';b.dataset.target=panel.id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',panel.id);cell.append(b);
+     for(const [kind,name] of Object.entries(names)){
+       const group=list.filter(x=>x[1]===kind);if(!group.length)continue;
+       const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name+(kind==='ma_dev'?' · 提示解除':'')),ul);panel.append(block);
+       for(const [sym,,e] of group){const row=rows.get(sym),li=make('li','lamp-'+tone),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.append(a);decorate(li,e);ul.append(li)}
+     }
+   }
+ }
+ root.classList.add('tracked');const bar=make('span','track-switch');root.querySelector('summary').append(bar);
+ for(const [i,text] of ['全部','仅变化 '+count].entries()){
+   const opt=make('button','',text);opt.type='button';opt.setAttribute('aria-pressed',String(!i));bar.append(opt);
+   opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();root.open=true;root.classList.toggle('changes',!!i);for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
+     for(const [b,original,n,p] of buttons){const empty=!!i&&!n;b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
+   };
+ }
+ root.addEventListener('click',ev=>{const b=ev.target.closest('.track-stamp');if(!b)return;const why=b.nextElementSibling;why.hidden=!why.hidden;b.setAttribute('aria-expanded',String(!why.hidden))});
+})();
+"""
 
 # 仓位骨架直接随首屏 HTML 输出；不能等页尾 JS 下载、解析完才插卡。
 # 仅放结构，不复制计算或云端逻辑。

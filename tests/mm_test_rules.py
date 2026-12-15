@@ -2174,7 +2174,7 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 glossary = plain_text(page_assets.glossary_body(monitor.S, monitor._rule_constants()))
                 self.assertIn("均线（当日到过±1%带或收盘穿越）", rules_text)
                 self.assertRegex(rules_text, r"均线（当日到过±1%带或收盘穿越）\s*黄灯")
-                self.assertRegex(rules_text, r"均线偏离\s*不报灯 · 价格区「均」加红下划线 · 进统计清单")
+                self.assertRegex(rules_text, r"均线偏离 · 自适应\s*不报灯 · 价格区「均」加红下划线 · 进统计清单")
                 self.assertIn("设置页不调整", glossary)
                 self.assertNotIn("均线已关闭", rules_text)
                 self.assertNotIn("当前0日", rules_text)
@@ -3419,7 +3419,7 @@ class PaletteSpacing1126Regression(unittest.TestCase):
         css = page_assets.PAGE_CSS
         cost_css = (ROOT / "cost_panel.css").read_text(encoding="utf-8")
         # 当日清单左内距 +9px（桌面 25 / 手机 21），灯条到外框与右侧比例条对称；其它清单不动
-        self.assertIn('.dual-body > ul.cost-contrib[data-owner="day"] { padding-left: 25px; }', cost_css)
+        self.assertRegex(cost_css, r'\.dual-body\s*>\s*ul\.cost-contrib\[data-owner="day"\]\s*\{[^}]*\bpadding-left:\s*25px\s*[;}]')
         self.assertIn('.dual-body > ul.cost-contrib[data-owner="day"] { padding-left: 21px; }', cost_css)
         self.assertIn(".cost-contrib { list-style: none; margin: 0; padding: 0 16px 0 16px;", cost_css)
         self.assertIn(".cost-contrib { padding-left: 12px; padding-right: 12px; }", cost_css)

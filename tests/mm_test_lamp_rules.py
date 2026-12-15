@@ -23,9 +23,9 @@ def plain(text):
     return unescape(re.sub(r'<[^>]+>', '', text)).strip()
 
 
-def table_rows():
+def table_rows(table=page_assets.LAMP_RULE_TABLE):
     """把规则表 20 个技术条件展开成 (side, high, low, 三列档位)。"""
-    body = re.search(r'<tbody>(.*?)</tbody>', page_assets.LAMP_RULE_TABLE, re.S).group(1)
+    body = re.search(r'<tbody>(.*?)</tbody>', table, re.S).group(1)
     rows = []
     for source in re.findall(r'<tr\b[^>]*>(.*?)</tr>', body, re.S)[:20]:
         cells = re.findall(r'<td\b([^>]*)>(.*?)</td>', source, re.S)
@@ -46,10 +46,14 @@ def table_rows():
 
 class LampRuleConsistency(unittest.TestCase):
     def test_rules_table_matches_judgement_data(self):
-        """说明表 20×3 格与判灯数据表逐格一致（含用户清空的格）。"""
+        """说明表 20×3 格与判灯数据表逐格一致，三列合并表示同值。"""
         data = monitor_rules.TECH_LEVELS
+        rows = table_rows()
         self.assertEqual(len(data), 20)
-        for condition, key, lamps in table_rows():
+        self.assertEqual({key for _, key, _ in rows}, set(data))
+        self.assertEqual([i for i, (_, _, lamps) in enumerate(rows, 1) if len(set(lamps)) == 1],
+                         [3, 4, 7, 8, 14, 16])
+        for condition, key, lamps in rows:
             with self.subTest(condition=condition):
                 self.assertIn(key, data)
                 self.assertEqual(data[key], tuple(LAMP_LEVEL[x] for x in lamps))
@@ -68,17 +72,7 @@ class LampRuleConsistency(unittest.TestCase):
         for markup in (page_assets.rules_body(monitor.S, monitor._rule_constants()),
                        page_assets.rules_template(monitor.S, monitor._rule_constants())):
             table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', markup, re.S)[0]
-            for condition, _, lamps in table_rows():
-                row = next(r for r in re.findall(r'<tr\b[^>]*>.*?</tr>', table, re.S)
-                           if '<td' in r and plain(re.search(r'<td\b[^>]*>(.*?)</td>', r, re.S)[1]) == condition)
-                cells = [(attrs, plain(text)) for attrs, text in
-                         re.findall(r'<td\b([^>]*)>(.*?)</td>', row, re.S)]
-                got = []
-                for attrs, text in cells[1:]:
-                    span = re.search(r'\bcolspan="(\d+)"', attrs)
-                    got.extend([text] * (int(span[1]) if span else 1))
-                with self.subTest(condition=condition):
-                    self.assertEqual(tuple(got), lamps)
+            self.assertEqual(table_rows(table), table_rows())
 
     def test_data_only_covers_technical_combinations(self):
         """数据表只覆盖技术组合，不碰其它指标。"""

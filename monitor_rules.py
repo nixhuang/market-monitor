@@ -460,11 +460,19 @@ class RuleEngine:
         return x
 
 
+    def _vol_scale(self, sigma):
+        # 以百分点为单位，0.8%～2.8% 线性插值；两端封顶，缺历史取基准。
+        m = self._context.VOL_MULT
+        if sigma is None or not math.isfinite(sigma) or sigma < 0:
+            return m["mid"]
+        t = max(0.0, min(1.0, (sigma - 0.8) / 2.0))
+        return round(m["low"] + t * (m["high"] - m["low"]), 12)
+
     def _apply_vol_tier(self, x):
         """涨跌阈值：设置页的值是中档，按这只股自己的平时波动缩放；
     涨跌幅对所有分组生效；达到红线优先报红，否则达到黄线报黄。（振幅条件已于 2026-11-12 整体删除）"""
         x.vol_tier, x.vol_sigma = self._context.vol_profile(x.closes)
-        mult = self._context.VOL_MULT[x.vol_tier]
+        mult = self._vol_scale(x.vol_sigma)
         x.chg_red, x.chg_yellow = self._context.S["chg_red"] * mult, self._context.S["chg_yellow"] * mult
         x.usual = f"（平时约 ±{x.vol_sigma:.1f}%）" if x.vol_sigma is not None else ""
 
@@ -785,14 +793,13 @@ class RuleEngine:
                 gap_ma = (price / ma_val - 1) * 100
                 prev_ma = self._context.sma(closes[:-1], period)
                 # 2026-12-08 用户：偏离是持续状态，不是「刚跨线那天」的一次性事件。
-                # 门槛按这只股自己的 60 日平时波动分三档（基准 × 0.6／1／1.4，复用 vol_tier），
+                # 与涨跌幅共用连续系数，显示时才舍入，
                 # 上下不分；只要当天偏离达到门槛就一直算在「均线偏离」信息名单里。
                 # 这条不点亮任何灯、不写进个股描述，也不压掉当天到带／穿越的黄灯；
                 # 改由价格区「均 +N%」显示，达标的数字加红色下划线。
-                threshold = round(self._context.MA_DEV_BASE_PCT
-                                  * self._context.VOL_MULT.get(getattr(x, "vol_tier", "mid"), 1.0), 1)
+                threshold = self._context.MA_DEV_BASE_PCT * self._vol_scale(getattr(x, "vol_sigma", None))
                 x.ma_dev_pct = f"{gap_ma:+.1f}%"
-                x.ma_dev_hit = abs(gap_ma) >= threshold
+                x.ma_dev_hit = abs(gap_ma) >= threshold or math.isclose(abs(gap_ma), threshold, rel_tol=1e-12)
                 x.ma_dev_threshold = threshold
                 day_low, day_high, has_range = self._context._ma_day_range(x)
                 band = self._context.MA_LONG_BAND_PCT / 100.0

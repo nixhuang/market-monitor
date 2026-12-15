@@ -98,10 +98,10 @@ check(changed_rules in changed_page,
       "覆盖涨跌幅阈值后，实际首页仍完整嵌入最新双模板")
 # 独立固定三档数值，精确检查两表的标题、列序与全部行，避免生成器自证。
 for label, rendered, expected_chg in (
-        ('默认', page, [['低 ×0.6', '≥1.2%', '≥2.4%'],
-                        ['中 ×1', '≥2%', '≥4%'], ['高 ×1.4', '≥2.8%', '≥5.6%']]),
-        ('覆盖3%／9%', changed_page, [['低 ×0.6', '≥1.8%', '≥5.4%'],
-                                    ['中 ×1', '≥3%', '≥9%'], ['高 ×1.4', '≥4.2%', '≥12.6%']])):
+        ('默认', page, [['≤0.8% ×0.6', '≥1.2%', '≥2.4%'],
+                        ['1.8% ×1', '≥2%', '≥4%'], ['≥2.8% ×1.4', '≥2.8%', '≥5.6%']]),
+        ('覆盖3%／9%', changed_page, [['≤0.8% ×0.6', '≥1.8%', '≥5.4%'],
+                                    ['1.8% ×1', '≥3%', '≥9%'], ['≥2.8% ×1.4', '≥4.2%', '≥12.6%']])):
     rules_matches = re.findall(r'<template id="rulesTpl">(.*?)</template>', rendered, re.S)
     glossary_matches = re.findall(r'<template id="glossaryTpl">(.*?)</template>', rendered, re.S)
     check(len(rules_matches) == len(glossary_matches) == 1, label + '：两模板各出现一次')
@@ -120,7 +120,7 @@ for label, rendered, expected_chg in (
         cells = [[html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
                   for cell in re.findall(r'<t[hd]\b[^>]*>(.*?)</t[hd]>', row, re.S)]
                  for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', table, re.S)]
-        check(cells == [['波动档位', '黄灯', '红灯'], *expected_rows],
+        check(cells == [['日波动示例', '黄灯', '红灯'], *expected_rows],
               label + '：' + ident + ' 列序及三档全部阈值精确匹配')
         check('id="' + ident + '"' not in rules and
               rules.count('href="#' + ident + '"') == 0,
