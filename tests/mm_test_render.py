@@ -2476,6 +2476,7 @@ const deadline = setTimeout(() => {
     refreshDocument=null;
     await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     const colorTree=await cdp('Page.getFrameTree');
+    // 2026-12-15 新规则表口径：技术灰样本不再出现，颜色/竖条契约照旧检查，只更新样本档位分布要求。
     stage('颜色与标题交互');
     const colorHTML=syntheticPage(input.colorPage);
     await cdp('Page.setDocumentContent', {frameId: colorTree.frameTree.frame.id, html: colorHTML});
@@ -2492,7 +2493,7 @@ const deadline = setTimeout(() => {
       })()`);
       const all=colors.flatMap(row=>row.items);
       assertions.push({ok:colors.length===3 && all.length>0 && all.every(el=>el.color===el.expected)
-        && ['red','yellow','gray',''].every(level=>all.some(el=>el.level===level))
+        && ['red','yellow',''].every(level=>all.some(el=>el.level===level))
         && colors.every(row=>row.items.every(el=>el.role==='')),
         name:width+'px涨跌幅红/黄及同股白灯、仅文字均按自身等级着色（振幅已删除，不再有主次配对）',actual:colors});
       const lamps=await evaluate(`(() => {
@@ -2516,7 +2517,7 @@ const deadline = setTimeout(() => {
       assertions.push({ok:lamps.length>0 && lamps.every(m=>m.color===m.expected && m.width==='3px'
           && m.height==='12px' && m.gap==='6px' && m.content==='\"\"' && m.spans===0
           && (!['red','yellow','green'].includes(m.level) || m.rowLamp.includes(m.expected)))
-          && ['yellow','gray'].every(tone=>lamps.some(m=>m.tone===tone && m.level==='red')),
+          && ['yellow'].every(tone=>lamps.some(m=>m.tone===tone && m.level==='red')),
         name:width+'px红黄白分类不变，名单唯一3px竖条与主表灯同色，黄白名单中的红主行仍红',actual:lamps});
     }
     const filterTree=await cdp('Page.getFrameTree');
