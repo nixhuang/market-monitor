@@ -187,6 +187,9 @@ def track_signals(snapshot, previous, valid, limits=None, details=None):
         if key.endswith('|ma'):
             continue
         if key.endswith('|ma_dev') and before and before[1]=='info':
+            # 旧版仅作提示，不产生正式预警解除；未再命中时无事件。
+            if not after:
+                continue
             before = None
         if key.endswith('|ma_dev') and details is not None and not (details.get(sym) or {}).get('ma_dev_pct'):
             now.pop(key,None)

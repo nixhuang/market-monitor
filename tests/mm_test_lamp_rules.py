@@ -62,6 +62,14 @@ class LampRuleConsistency(unittest.TestCase):
         track_signals(snap, prev, {'TEST'})
         self.assertFalse(snap['tracking'])
 
+    def test_retired_deviation_info_does_not_release(self):
+        from monitor_snapshot import track_signals
+        prior={'track_closes':{'2026-12-14':{'rows':{'TEST|ma_dev':['ma_dev','info','▲','','偏离 +20%',3]},'valid':['TEST']}}}
+        snap={'mode':'closed','target_trade_date':'2026-12-15','signal_members':{}}
+        track_signals(snap,prior,{'TEST'},details={'TEST':{'ma_dev_pct':'+10%'}})
+        self.assertEqual(snap['tracking'],{})
+        self.assertEqual(snap['track_closes']['2026-12-15']['rows'],{})
+
     def test_price_volume_stop_without_release(self):
         from monitor_snapshot import track_signals
         prev = {}
