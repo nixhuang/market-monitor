@@ -1322,7 +1322,7 @@ check(_coexist_rows == _coexist_before and _coexist_snap == _coexist_snap_before
       '技术灰共存全页渲染不突变输入与快照')
 
 # 旧中点解析只恢复已知的同轨布林连续天数尾句；绝不追加独立布林灯。
-_tail = '连续第2日贴近下轨'
+_tail = '连续第2日下轨'
 _plain = '逼近布林下轨▼ 还差0.15%（盘中触及 293.63）'
 for _level, _rsi in ((None, None), ('yellow', 'RSI 2条 ↓超卖（≤33）'),
                      ('red', 'RSI 3条 ↓超卖（≤35）')):
@@ -1346,8 +1346,8 @@ check(monitor._description_signals([_tail]) == [_tail]
       and monitor._description_signals(['突破布林上轨▲', _tail]) == ['突破布林上轨▲', _tail]
       and monitor._description_signals([_plain, '量比 1.2x', _tail]) == [_plain, '量比 1.2x', _tail],
       '缺前句、不同轨、已切指标时不凭连续天数猜归属或新增布林灯')
-check(monitor._description_signals(['跌破布林下轨▼', '连续第≥120日贴近下轨（其中3日穿越）'])
-      == ['跌破布林下轨▼，连续第≥120日贴近下轨（其中3日穿越）'], '连续天数含上限/穿越尾句安全恢复')
+check(monitor._description_signals(['跌破布林下轨▼', '连续第≥120日下轨（其中3日穿越）'])
+      == ['跌破布林下轨▼，连续第≥120日下轨（其中3日穿越）'], '连续天数含上限/穿越尾句安全恢复')
 _ma_inline = item('MATEXT', 'technology', 'yellow')
 _ma_inline.update(signals=['上穿50日均线 / 日内触及200日均线，现价在均线下方'],
                   signal_marks=[('ma', 'yellow')], ma_settings={'ma_short': 50, 'ma_long': 200})
@@ -1357,11 +1357,11 @@ check('signal-separator' not in _row_signals(_ma_inline)
 # 个股描述不自动补指标标签：单独布林、组合、均线、异动与RSI统一直接展示事实。
 for _kind, _signals, _marks, _expected in (
         ('boll', ['逼近布林上轨▲'], [], '逼近布林上轨▲'),
-        ('boll', ['跌破布林下轨▼（盘中触及 66.33）', '连续第4日贴近下轨（其中2日穿越）'], [],
-         '盘中跌破布林下轨▼后收回，连续第4日贴近下轨（其中2日穿越）'),
-        ('boll_rsi', ['跌破布林下轨▼（盘中触及 66.33）', '连续第4日贴近下轨（其中2日穿越）',
+        ('boll', ['跌破布林下轨▼（盘中触及 66.33）', '连续第4日下轨（其中2日穿越）'], [],
+         '盘中跌破布林下轨▼后收回，连续第4日下轨（其中2日穿越）'),
+        ('boll_rsi', ['跌破布林下轨▼（盘中触及 66.33）', '连续第4日下轨（其中2日穿越）',
                       'RSI 1条 ↓超卖（≤30）'], [],
-         '盘中跌破布林下轨▼后收回，连续第4日贴近下轨（其中2日穿越） · RSI 1条 ↓超卖'),
+         '盘中跌破布林下轨▼后收回，连续第4日下轨（其中2日穿越） · RSI 1条 ↓超卖'),
         ('ma', ['日内触及120日均线 ±1%区间'], [('ma_band', 'yellow')], '进120均线带'),
         ('ma', ['上穿60日弱均线'], [('ma_cross', 'yellow')], '上穿60均线'),
         ('chg', ['异动 -21.9%'], [('chg', 'red')], '异动 -21.9%'),
@@ -1378,7 +1378,7 @@ for _kind, _signals, _marks, _expected in (
 # 2026-11-04 晚：布林+RSI 拆成左（布林）／右（RSI）两个独立换行的区域，
 # 但外层条目数、data-signal-kind/level、以及去标签后的事实文本必须逐字不变。
 _zone_row = item('ZONESPLIT', 'technology', 'yellow')
-_zone_row.update(signals=['跌破布林下轨▼（盘中触及 66.33）', '连续第4日贴近下轨（其中2日穿越）',
+_zone_row.update(signals=['跌破布林下轨▼（盘中触及 66.33）', '连续第4日下轨（其中2日穿越）',
                           'RSI 1条 ↓超卖（≤30）'], signal_marks=[])
 _zone_html = _row_signals(_zone_row)
 check(_zone_html.count('class="signal-item"') == 2
@@ -1387,7 +1387,7 @@ check(_zone_html.count('class="signal-item"') == 2
       and 'class="sig-sep"' not in _zone_html
       and 'data-signal-kind="boll_rsi"' in _zone_html
       and _signal_text(_zone_html)
-      == '盘中跌破布林下轨▼后收回，第4日贴近下轨（2日穿越） · RSI 1条 ↓超卖',
+      == '盘中跌破布林下轨▼后收回，第4日下轨（2日穿越） · RSI 1条 ↓超卖',
       '组合条件分左右两区，事实文本与外层条目契约不变')
 
 # 描述红黄灰无紫稳定排序并安全转义，均线只投影展示，原数字事实与marks保留。
@@ -1735,7 +1735,7 @@ check(_white_rule_selectors + '{color:var(--white)}' in re.sub(r'\s+', ' ', _arr
 # 主表投影贯通完整渲染；统计单选、多选数据及原始技术事实保持原样。
 _projection_row = item('PROJECTION', 'position', 'red')
 _projection_row.update(price=1290.123, boll_dn=1300, low52=1230.126, dist_low=2.6,
-    signals=['跌破布林下轨▼（盘中触及 1,280.25）', '连续第4日贴近下轨（其中2日穿越）',
+    signals=['跌破布林下轨▼（盘中触及 1,280.25）', '连续第4日下轨（其中2日穿越）',
              'RSI 3条 ↓超卖（≤28.5）',
              '日内触及120日均线 ±1%区间（日内 1,230.00~1,300.00，现价偏离 +0.1%）',
              '触及52周新低（距低点 +2.6%）'],
@@ -1751,19 +1751,19 @@ _projection_page = monitor.render({}, [_projection_row], 1, snapshot=_projection
 _, _projection_stock = rendered_stock_row(_projection_page, _projection_row, False)
 _projection_sig = re.search(r'<td class="sig">(.*?)</td>', _projection_stock, re.S)[1]
 check(_signal_text(_projection_sig) ==
-      '跌破布林下轨▼，下轨外，第4日贴近下轨（2日穿越） · RSI 3条 ↓超卖 / '
-      '52周低位价：1,230.13 距+2.6% / '
+      '跌破布林下轨▼，下轨外，第4日下轨（2日穿越） · RSI 3条 ↓超卖 / '
       '进120均线带，在上方（均线价：1,234.57）',
       '完整主表仅投影阈值、触及价、下轨状态、真实均线价与52周低点')
 check(_signal_pairs(_projection_sig) ==
-      {('boll_rsi', 'red'), ('low52', 'red'), ('ma', 'yellow')}
+      {('boll_rsi', 'red'), ('ma', 'yellow')}
       and re.findall(r'<span class="(arrow-[a-z-]+)">([▲▼↑↓])</span>', _projection_sig) ==
       [('arrow-band-down', '▼'), ('arrow-rsi-down', '↓')]
       and 'signal-dot' not in _projection_stock,
       '新投影仍使用原指标红黄级别及独立轨道/RSI箭头class')
 check(_projection_card in _projection_page
       and _projection_filters == _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _projection_page)[1]))
-      and '低点1,230.13' in _projection_card
+      and '低位 -4.7%' in _projection_card
+      and '低点1,230.13' not in _projection_card
       and _projection_snapshot['signal_members']['low52']['red'][0]['low52_price'] == '1,230.13'
       and _projection_snapshot['signal_members']['ma']['yellow'][0]['ma_facts'][0]['text'] ==
       _projection_row['signals'][3],
@@ -1779,7 +1779,7 @@ for _projection_price, _projection_state in (
     _projection_control = dict(_projection_row, price=_projection_price,
         signals=_projection_row['signals'][:3], signal_marks=[('boll_rsi', 'red')])
     check(_signal_text(monitor._signals_html(_projection_control)) ==
-          _projection_state + '，第4日贴近下轨（2日穿越） · RSI 3条 ↓超卖',
+          _projection_state + '，第4日下轨（2日穿越） · RSI 3条 ↓超卖',
           repr(_projection_price) + '下轨严格高低/等于收回，缺失或无效不猜状态')
 for _upper_price, _upper_state in (
         (1300.000000001, '突破布林上轨▲，上轨外'),

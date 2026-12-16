@@ -432,6 +432,24 @@ S = {**load_settings(), "target_space_pct": TARGET_SPACE_PCT,
 BOLL_NEAR_PCT = S["boll_near_pct"]
 
 
+def high52_hit(d):
+    """仅持仓个股距52周高点不超过低位同一门槛：价格条右端绿字与统计清单同源。"""
+    v = d.get('range52')
+    if d.get('group') != 'position' or not isinstance(v, dict):
+        return False
+    price, low, high = d.get('price'), v.get('low'), v.get('high')
+    valid = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and n > 0
+    if (not all(valid(n) for n in (price, low, high)) or not low < high or not low <= price <= high
+            or v.get('scope') not in ('52周', '可用历史')
+            or not all(isinstance(v.get(k), str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', v[k])
+                       for k in ('from', 'to'))
+            or v['from'] > v['to'] or v['to'] != d.get('data_date')
+            or v.get('position') is None or type(v['position']) not in (int, float)
+            or not math.isfinite(v['position'])):
+        return False
+    return (high / price - 1) * 100 <= S['near_52w_low_pct']
+
+
 # ---------------------------------------------------------------- FRED
 
 # FRED 在 GitHub Actions（Azure IP）上会被挡，导致整段 Read timed out。

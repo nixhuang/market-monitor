@@ -83,7 +83,7 @@ def streak_tail(st, rail="上轨"):
     # 撞上 max_days 上限说明「从有数据起从没中断过」（货币基金之类），
     # 写「连续第120日」没信息量，改成「≥」如实表达
     n = f"≥{st['days']}" if st["days"] >= 120 else str(st["days"])
-    t = f" · 连续第{n}日贴近{rail}"
+    t = f" · 连续第{n}日{rail}"
     if st["cross"]:
         t += f"（其中{st['cross']}日穿越）"
     return t
@@ -162,6 +162,16 @@ def _rule_chg_red(al, x):
 def _rule_chg_yellow(al, x):
     if x.chg is not None and x.chg_yellow <= abs(x.chg) < x.chg_red:
         al.add("chg", f"波动 {x.chg:+.1f}%{x.usual}", "yellow")
+
+
+DRAWDOWN_ALERT_PCT = 30.0
+
+
+def drawdown_alert(value):
+    """按页面显示精度判定回撤达标：超过30%才标红并入清单。"""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and -100 <= value <= 0
+            and round(value, 1) < -DRAWDOWN_ALERT_PCT)
 
 
 def _drawdown60(data, price):
@@ -663,7 +673,7 @@ class RuleEngine:
 
     def _boll_hits(self, x):
         """布林上下轨命中情况 → [(还差百分之多少, 文字)]；<=0 表示已经穿过去了。
-    另外标出「连续第几日贴近轨道」——远离一天就断，再贴近重新从第一日算。"""
+    另外标出连续贴轨天数（文案只写轨名，不再写「贴近」）——远离一天就断，再贴近重新从第一日算。"""
         near = self._context._boll_near_pct(x)
         x.actual_boll_near = near
         streak = self._context.boll_streak(x.closes, int(self._context.S["boll_n"]), float(self._context.S["boll_k"]), near,

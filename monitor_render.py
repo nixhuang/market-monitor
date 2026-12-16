@@ -22,7 +22,7 @@ def _volume_clock(metric, day):
     except ValueError:
         return None
     return local.astimezone(timezone(timedelta(hours=8)))
-from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
+from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount, drawdown_alert
 from page_assets import COST_PANEL_HTML, COPY_TEXT_JS, notes_body, TRACK_JS, TRACK_STYLE
 
 # 2026-11-20 23:xx 用户定稿：除「仓位」外的其它分组两两并排，与长短持仓同款双卡。
@@ -763,7 +763,7 @@ class PageRenderer:
         result = []
         for value in signals or []:
             text = str(value)
-            tail = re.fullmatch(r"连续第≥?\d+日贴近([上下]轨)(?:（其中\d+日穿越）)?", text)
+            tail = re.fullmatch(r"连续第≥?\d+日([上下]轨)(?:（其中\d+日穿越）)?", text)
             if (tail and result and result[-1].startswith(self._context._TEXT_BOLL_PREFIX)
                     and "布林" + tail[1] in result[-1]):
                 result[-1] += "，" + text
@@ -885,7 +885,7 @@ class PageRenderer:
         # 投影层过滤：共识价与量比都不再写进个股描述（量比改由价格区数字灯级表达）。
         # 与仅改排版一样，统计仍消费原 signals/marks，判灯与统计名单一点不变。
         groups = [g for g in self._context._signal_description_groups(d)
-                  if g['kind'] not in ('target','vol_ratio','ma_dev') and not any(t.startswith('均线偏离 ') for t in g['texts'])]
+                  if g['kind'] not in ('target','vol_ratio','ma_dev','low52') and not any(t.startswith('均线偏离 ') for t in g['texts'])]
         if d.get('ma_near'):
             line = f"长均线（{d['ma_reference']:,.2f}）"
             side = '上' if d['ma_gap'] > 0 else '下'
@@ -978,15 +978,23 @@ class PageRenderer:
         dd = d.get('drawdown60')
         dd_text = gap_text(dd) if type(dd) in (int,float) and math.isfinite(dd) and -100<=dd<=0 else '—'
         caption += f'；距近60个交易日最高价回撤 {dd_text}'
-        # 仅按显示精度标色，不参与预警和统计。
-        if dd_text != '—' and round(dd, 1) < -30:
+        # 只给数字标红；清单和状态追踪由统计层统一判定。
+        if drawdown_alert(dd):
             dd_text = f'<span class="dd-alert">{dd_text}</span>'
+        # 52周低位不再写进个股描述，改由横条左端两排数字与竖线表达（统计事实不变）。
+        low52_hit = any(isinstance(mark, (list, tuple)) and len(mark) >= 2 and mark[0] == 'low52'
+                        and mark[1] in ('red', 'yellow', 'purple')
+                        for mark in (d.get('signal_marks') or []))
+        lo_cls = ' class="range52-lo low52-hit"' if low52_hit else ' class="range52-lo"'
+        # 仅持仓个股：距52周高点不超过低位同一门槛时，右端两排数字变绿＋右侧竖线。
+        high52_hit = self._context.high52_hit(d)
+        hi_cls = ' class="range52-hi high52-hit"' if high52_hit else ' class="range52-hi"'
         rail = (f'<div class="range52-rail" role="img" aria-label="{caption}" style="--range-pos:{pos:.1f}%">'
-                f'<span class="range52-lo" aria-hidden="true">{self._context.fmt(low)}{low_gap_html}</span>'
+                f'<span{lo_cls} aria-hidden="true">{self._context.fmt(low)}{low_gap_html}</span>'
                 f'<div class="range52-track">'
                 f'<span class="range52-marker" style="left:{pos:.1f}%"></span></div>'
                 f'<span class="range52-dd" aria-hidden="true">撤 {dd_text}</span>'
-                f'<span class="range52-hi" aria-hidden="true">{self._context.fmt(high)}{high_gap_html}</span>'
+                f'<span{hi_cls} aria-hidden="true">{self._context.fmt(high)}{high_gap_html}</span>'
                 f'</div>')
         return self._range52_cell(rail, earn_band)
 
@@ -1708,30 +1716,50 @@ class PageRenderer:
                 f'{group("▲", "上偏离长均线", up)}{group("▼", "下偏离长均线", down)}</details></div>')
 
 
-    def _low52_panel(self, snapshot):
-        """2026-12-12 用户：52 低位独立信息栏，统一红字，不分新进入／持续；名单仍在信号成员里供筛选。"""
+    def _low52_panel(self, snapshot, combined):
+        """「高/低/撤」信息栏：两种命中按身份合并，共用一个名字与一份名单。"""
         members = (snapshot.get("signal_members") or {}).get("low52") or {}
         entries = []
         if isinstance(members, dict):
             for lv in ("red", "yellow", "gray"):
                 entries += [d for d in (members.get(lv) or [])
                             if isinstance(d, dict) and isinstance(d.get("symbol"), str) and d["symbol"].strip()]
-        if not entries:
+        for d in entries + (snapshot.get('drawdown_hits') or []) + (snapshot.get('high52_hits') or []):
+            combined.setdefault(self._context.instrument_identity(d['symbol']), {}).update(d)
+        if not combined:
             return ""
         esc = lambda v: html_lib.escape(str(v), quote=True)
         order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
-        lines = []
-        for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
+        buckets = {"高位": [], "低位": [], "回撤": []}
+        for d in sorted(combined.values(), key=lambda x: _member_sort_key(x, order)):
             symbol = self._context.normalize_symbol(d["symbol"])
-            low = d.get("low52_price")
-            distance = ' 距'+esc(d['low52_gap']) if d.get('low52_gap') else ''
-            metric = f'<span class="signal-member-metric">低点{esc(low)}{distance}</span>' if low else ''
-            lines.append(self._extra_member_row(d, symbol, "red", metric))
+            lo, hi, dd = d.get('low52_gap'), d.get('high52_gap'), d.get('dd60')
+            metric, key = "", ""
+            if hi:
+                metric = f'<span class="signal-member-metric">高位 {esc(hi)}</span>'
+                key = "高位"
+            if lo:
+                # 低位与回撤同时命中只进低位组，回撤数值挂在同一行描述里。
+                metric = f'<span class="signal-member-metric">低位 {esc(lo)}</span>'
+                if dd:
+                    metric += f'<span class="signal-member-metric">／撤 {esc(dd)}</span>'
+                key = "低位"
+            elif dd and not hi:
+                metric = f'<span class="signal-member-metric">撤 {esc(dd)}</span>'
+                key = "回撤"
+            if metric:
+                buckets[key].append(self._extra_member_row(d, symbol, "red", metric))
+        blocks = []
+        for label, cls in (("高位", "high52-group"), ("低位", "low52-group"), ("回撤", "dd-group")):
+            if buckets[label]:
+                blocks.append(f'<div class="signal-member-block {cls}"><h5>{label} {len(buckets[label])} 只</h5>'
+                              f'<ul>{"".join(buckets[label])}</ul></div>')
+        total = sum(len(v) for v in buckets.values())
         return (f'<div class="signal-extra-row low52-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="low52" '
-                f'aria-pressed="false" aria-label="选择52低位叠加条件">52 低位</button>'
-                f'<details class="earnings-week low52-panel tone-red"><summary>{len(lines)}</summary>'
-                f'<ul>{"".join(lines)}</ul></details></div>')
+                f'aria-pressed="false" aria-label="选择高低位或回撤叠加条件">高/低/撤</button>'
+                f'<details class="earnings-week low52-panel tone-red"><summary>{total}</summary>'
+                f'{"".join(blocks)}</details></div>')
 
 
     def _signal_counts_card(self, snapshot, pnl_available=False):
@@ -1758,6 +1786,7 @@ class PageRenderer:
         # 快照里没写这个类目就补一个全 0 的壳；fund / 共识价 target 仍不进这张表。
         # 快照里额外出现的类目（如 ma_band）续在后面，不丢数据。
         signal_labels = dict(self._context.SIGNAL_KINDS)
+        signal_labels['low52'] = '高/低/撤'
         kinds_iter = []
         for kind, label in self._context.SIGNAL_KINDS:
             if kind in ("fund", "target"):
@@ -1920,7 +1949,8 @@ class PageRenderer:
         earnings_panel = self._context._earnings_week_panel(snapshot)
         purple_panel = self._context._target_purple_panel(snapshot)
         ma_dev_panel = self._ma_deviation_panel(dev_entries,near=new_ma)
-        low52_panel = self._low52_panel(snapshot)
+        combined = {}
+        low52_panel = self._low52_panel(snapshot, combined)
         if (not pnl_available and not had_active and not earnings_panel and not purple_panel
                 and not ma_dev_panel and not low52_panel and (
                 "target_overlays" in snapshot or not any(
@@ -1956,6 +1986,13 @@ class PageRenderer:
                                else (level_fn(d) if level_fn else ""), "t": detail_fn(d)}],
                     }
             filters[kind] = rec
+
+        if combined:
+            add_overlay_filter('low52', '高/低/撤', list(combined.values()), len(combined),
+                               lambda d: '／'.join(filter(None, [
+                                   '低位 ' + d['low52_gap'] if d.get('low52_gap') else '',
+                                   '高位 ' + d['high52_gap'] if d.get('high52_gap') else '',
+                                   '撤 ' + d['dd60'] if d.get('dd60') else ''])), lambda d: 'red')
 
         if new_ma:
             add_overlay_filter('ma','均线',dev_entries,len(dev_entries),lambda d:d['dev'])

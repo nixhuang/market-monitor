@@ -207,6 +207,83 @@ class LampRuleConsistency(unittest.TestCase):
             table = re.search(r'<table[^>]*id="rules-lamp-table"[^>]*>.*?</table>', markup, re.S)[0]
             self.assertEqual(table_rows(table), table_rows())
 
+    def test_drawdown_alert_and_low52_panel(self):
+        """回撤标红、统计清单同一门槛；低位不再写进个股描述，也不产生状态事件。"""
+        from monitor_rules import drawdown_alert
+        self.assertFalse(drawdown_alert(-30.0))
+        self.assertTrue(drawdown_alert(-30.1))
+        self.assertFalse(drawdown_alert(None))
+        from unittest.mock import patch
+        date = '2026-12-15'
+        d = dict(symbol='DD', group='position', level='red', price=100,
+                 data_date=date, signal_marks=[('low52', 'red')],
+                 signals=['触及52周新低（距低点 +2.6%）'], low52=97.4, dist_low=2.6,
+                 drawdown60=-31.2,
+                 range52=dict(low=97.4, high=150, scope='52周', position=4.9,
+                              **{'from': '2025-12-16', 'to': date}))
+        with patch.object(monitor, 'TARGET_DATE', date):
+            snap = monitor.build_snapshot({}, [d], {}, group_counts={})
+        self.assertEqual(snap['drawdown_hits'][0]['dd60'], '-31.2%')
+        card = monitor._signal_counts_card(snap)
+        self.assertIn('高/低/撤', card)
+        self.assertIn('撤 -31.2%', card)
+        self.assertIn('低位 -2.6%', card)
+        self.assertIn('／撤 -31.2%', card)
+        rail = monitor._page_renderer._range52_row(d)
+        self.assertIn('range52-lo low52-hit', rail)
+        self.assertIn('dd-alert', rail)
+        self.assertNotIn('52周低位价', monitor._page_renderer._signals_html(d))
+        self.assertIn('60日回撤 所有分组', page_assets.rules_body(monitor.S, monitor._rule_constants()))
+
+    def test_high52_hits_join_the_panel(self):
+        """持仓股贴近52周高点按同一门槛进「高/低/撤」清单，非持仓不进。"""
+        from unittest.mock import patch
+        date = '2026-12-15'
+        d = dict(symbol='HI', group='position', level='green', price=149.0, data_date=date,
+                 signal_marks=[], drawdown60=-12,
+                 range52=dict(low=90, high=150, scope='52周', position=98.3,
+                              **{'from': '2025-12-16', 'to': date}))
+        with patch.object(monitor, 'S', {**monitor.S, 'near_52w_low_pct': 3}):
+            snap = monitor.build_snapshot({}, [d], {}, group_counts={})
+            self.assertEqual(snap['high52_hits'][0]['high52_gap'], '+0.7%')
+            card = monitor._signal_counts_card(snap)
+            self.assertIn('高/低/撤', card)
+            self.assertIn('高位 +0.7%', card)
+            self.assertIn('high52-group', card)
+            self.assertIn('range52-hi high52-hit', monitor._page_renderer._range52_row(d))
+            d['group'] = 'technology'
+            self.assertFalse(monitor.build_snapshot({}, [d], {}, group_counts={})['high52_hits'])
+
+    def test_high_low_dd_groups_and_filter_details(self):
+        """统计清单按高位/低位/回撤分组，低位+回撤只进低位组并用／连写。"""
+        import json
+        from html import unescape as _unescape
+        date = '2026-12-15'
+        def row(sym, price, group, dd, marks):
+            return dict(symbol=sym, group=group, level='red', price=price, data_date=date,
+                        signal_marks=marks, drawdown60=dd, low52=97.4,
+                        dist_low=(price / 97.4 - 1) * 100,
+                        range52=dict(low=97.4, high=150, scope='52周', position=4.9,
+                                     **{'from': '2025-12-16', 'to': date}))
+        rows = [row('LOWDD', 100, 'position', -31.2, [('low52', 'red')]),
+                row('HI', 149, 'position', -12, []),
+                row('DD', 100, 'technology', -35, [])]
+        snap = monitor.build_snapshot({}, rows, {}, group_counts={})
+        card = monitor._signal_counts_card(snap)
+        panel = card.split('low52-extra', 1)[1].split('</details>', 1)[0]
+        for label, syms in (('高位', ['HI']), ('低位', ['LOWDD']), ('回撤', ['DD'])):
+            block = re.search(r'<h5>' + label + r' 1 只</h5><ul>(.*?)</ul>', panel, re.S)
+            self.assertIsNotNone(block)
+            self.assertEqual(re.findall(r'signal-member-symbol[^>]*>([^<]+)', block[1]), syms)
+        self.assertIn('低位 -2.6%', panel)
+        self.assertIn('／撤 -31.2%', panel)
+        data = json.loads(_unescape(re.search(r'data-filter="([^"]*)"', card)[1]))
+        details = {x['s']: x['d'][0]['t'] for x in data['low52']['members']}
+        self.assertEqual(details, {'HI': '高位 +0.7%', 'LOWDD': '低位 -2.6%／撤 -31.2%',
+                                  'DD': '撤 -35.0%'})
+        rail = monitor._page_renderer._range52_row(rows[0])
+        self.assertIn('range52-gap">-2.6%', rail)  # 清单低位数字与价格条左端同源
+
     def test_data_only_covers_technical_combinations(self):
         """数据表只覆盖技术组合，不碰其它指标。"""
         for side, high, low in monitor_rules.TECH_LEVELS:

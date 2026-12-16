@@ -200,7 +200,7 @@ class RulesRegression(unittest.TestCase):
 
     def test_range52_endpoint_labels_brighten_without_touching_track(self):
         css = page_assets.PAGE_CSS
-        self.assertIn('--range52-label:#adb5c1', page_assets.PAGE_PALETTE)
+        self.assertIn('--range52-label:var(--text)', page_assets.PAGE_PALETTE)
         for selector in ('.range52-lo', '.range52-hi', '.range52-gap'):
             rule = re.search(r'(?m)^' + re.escape(selector) + r'\{([^}]*)\}', css)[1]
             self.assertIn('color:var(--range52-label)', rule)

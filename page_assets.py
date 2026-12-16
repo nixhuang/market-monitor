@@ -19,6 +19,11 @@ RULE_SECTIONS = (
 lamp-table||table|${lamp_table}
 line-41|rule-cost-loss|h5|持仓盈亏 持仓分组
 line-42||p|浮盈或浮亏达到 ±10% → 成本行加淡底色（盈绿、亏红），仓位「盈亏明细」里对应的行同样加淡底色；只作提示，不再出红灯。
+line-43|rule-drawdown|h5|60日回撤 所有分组
+line-44||p|近60个交易日最高价回撤超过30% → 52周价格条下「撤 -N%」的数值标红，并进入统计「高/低/撤」清单；不报灯、不折叠、不计持续或变化状态。
+line-45||p|回撤＝现价／近60个交易日最高价－1，含当日最高价；历史不足60日显示「撤 —」。
+line-49|rule-high52|h5|52周高位 持仓分组
+||p|现价距52周高点≤${near_52w_low_pct}% → 价格条右端最高价与距比例变绿、右侧加1px绿竖线，并进入统计「高/低/撤」清单；不报灯、不折叠、不计持续或变化状态。
 line-46||p|重点、其他分组不适用。
 line-47|rule-target-space|h5|目标空间 所有分组
 line-48||p|有效空间≥${target_space_pct}% → 紫空心灯；
@@ -111,7 +116,7 @@ LAMP_RULE_TABLE = (
     '<td>涨跌幅 · 自适应</td>'
     '<td colspan="3">红灯／黄灯</td></tr>'
     '<tr><td>52周低位</td>'
-    '<td colspan="3">红灯；统计里另有名单</td></tr>'
+    '<td colspan="3">红灯，现价距<u class="rule-live">${near_52w_low_pct}%</u></td></tr>'
     '<tr><td>均线偏离 · 自适应</td>'
     '<td colspan="3">绝对偏离达自适应门槛报黄灯，达门槛1.5倍报红灯</td></tr>'
     '<tr><td>均线（现价在±${ma_long_band_pct}%内）</td>'
@@ -637,8 +642,8 @@ PAGE_PALETTE = """:root{
   --line:#252a33;
   --text:#e6e8ec;
   --dim:#8b93a1;
-  --range52-label:#adb5c1; /* 52周条两端价与下方幅度文字：2026-11-25 用户把明度从 0.59 提到 0.72（纯白=1）。
-                              只管数字；灰横条 --range-track-line / --range-track 与无数据提示 --dim 一律不动。 */
+  --range52-label:var(--text); /* 2026-12-16 用户：52周条两端价、距比例与回撤数字统一白色正文。
+                              只管数字；低位报灯红字、回撤达标红字、灰横条与无数据提示各自保持原色。 */
   --green:#3fb950;
   --yellow:#d29922;
   --red:#f85149;
@@ -925,6 +930,7 @@ tr:first-child td{border-top:none}
 #signalCounts .low52-panel.tone-red>summary,
 #signalCounts .low52-panel.tone-red li{color:var(--lamp-red)}
 #signalCounts .low52-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
+#signalCounts .low52-panel.tone-red .high52-group li,#signalCounts .low52-panel.tone-red .high52-group .signal-member-metric{color:var(--up)}
 #signalCounts .signal-member-block{margin:0 0 4px}
 #signalCounts .signal-member-block[hidden]{display:none}
 #signalCounts .signal-member-block:last-child{margin-bottom:0}
@@ -1026,6 +1032,12 @@ tr[id^="s-"]{scroll-margin-top:64px}
 .range52-hi{position:relative;flex:none;font-size:12px;line-height:11px;color:var(--range52-label);white-space:nowrap}
 .range52-track{position:relative;flex:1 1 auto;height:2.1px;background:var(--range-track-line);border-radius:99px}
 .range52-dd .dd-alert{color:var(--lamp-red)}
+/* 52周低位：左端两排数字改红，左侧竖线与两排等高（桌面 gap 偏移 2px、手机 4px）。 */
+.range52-lo.low52-hit,.range52-lo.low52-hit .range52-gap{color:var(--lamp-red)}
+.range52-lo.low52-hit::after{content:"";position:absolute;left:-5px;top:0;width:1px;height:calc(100% + 13px);background:var(--lamp-red)}
+/* 持仓股贴近52周高点：右端两排绿字，右侧竖线与两排等高。 */
+.range52-hi.high52-hit,.range52-hi.high52-hit .range52-gap{color:var(--up)}
+.range52-hi.high52-hit::after{content:"";position:absolute;right:-5px;top:0;width:1px;height:calc(100% + 13px);background:var(--up)}
 .range52-dd{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;line-height:11px;color:var(--range52-label)}
 .range52-gap{position:absolute;top:calc(100% + 2px);left:0;line-height:11px;font-size:12px;color:var(--range52-label)}
 .range52-hi .range52-gap{left:auto;right:0}
@@ -1034,8 +1046,8 @@ tr[id^="s-"]{scroll-margin-top:64px}
 .range52-cost{position:absolute;top:50%;width:2.2px;height:10.5px;border-radius:1px;background:var(--lamp-yellow);transform:translate(-50%,-50%);z-index:2}
 .range52-cost.out-lo{left:0;opacity:.85}
 .range52-cost.out-hi{left:100%;opacity:.85}
-.range52-cost.out-lo::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:3.2px solid transparent;border-bottom:3.2px solid transparent;right:calc(100% + 1px);border-right:4px solid var(--lamp-yellow)}
-.range52-cost.out-hi::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:3.2px solid transparent;border-bottom:3.2px solid transparent;left:calc(100% + 1px);border-left:4px solid var(--lamp-yellow)}
+.range52-cost.out-lo::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4.2px solid transparent;border-bottom:4.2px solid transparent;right:calc(100% + 1px);border-right:5px solid var(--lamp-yellow)}
+.range52-cost.out-hi::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4.2px solid transparent;border-bottom:4.2px solid transparent;left:calc(100% + 1px);border-left:5px solid var(--lamp-yellow)}
 .range52-missing{display:block;color:var(--dim);font-size:11px;line-height:15px}
 .up{color:var(--up)}
 .down{color:var(--down)}
@@ -1898,6 +1910,7 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 .range52-lo{font-size:13px;line-height:11px;top:-2px}
 .range52-dd{font-size:13px}
 .range52-gap{font-size:13px;line-height:11px;top:calc(100% + 4px)}
+.range52-lo.low52-hit::after,.range52-hi.high52-hit::after{height:calc(100% + 15px)}
 .quiet-list>summary{font-size:15px;line-height:19.5px}
 .acts .board-return{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px}
 .acts a.btnlink{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px}
@@ -1956,6 +1969,8 @@ RULES_CSS = """.nav-orange{color:var(--orange)}
 .card .rules-body .lamp-yellow{color:var(--lamp-yellow);font-weight:600}
 .card .rules-body .lamp-purple{color:var(--purple);font-weight:600}
 .card .rules-body .tone-target-high{color:var(--target-high);font-weight:600}
+/* 报灯表里随设置实时变化的数值：点线下划线，改输入框时数字跟着变。 */
+.card .rules-body .rule-live{text-decoration:underline dotted var(--click-underline);text-underline-offset:3px}
 .card .rules-body .rule-table{table-layout:fixed;margin:5px 0 8px;border:1px solid var(--rules-border);font-size:inherit;width:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* 14px×1.2＝16.8px 行盒（原 12px×1.65＝19.8px）；所有规则表共用一套：单元格上下 6→3px、
    行盒 19.8→16.8px、表外距 8/12→5/8px。列宽/分类竖排列宽不变，只压上下留白。 */
@@ -2030,9 +2045,9 @@ TRACK_STYLE = r"""
 #signalCounts .extra-dual details>summary.track-empty::after{display:inline-block;visibility:hidden}
 #signalCounts .extra-dual details>summary.track-empty{color:var(--dim);cursor:default}
 #signalCounts .release-part{display:block;padding-left:9px;color:var(--dim)}
-.track-switch{display:flex;gap:4px;margin-left:auto;white-space:nowrap}
+.track-switch{display:grid;grid-template-columns:repeat(2,1fr);width:max-content;gap:4px;margin-left:auto;white-space:nowrap}
 #signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
-#signalCounts .track-switch button[aria-pressed=true]{background:#162945;color:#f3f7ff;border-color:#83ade6}
+#signalCounts .track-switch button[aria-pressed=true]{background:var(--button-bg);color:var(--cost-edit-hover);border-color:var(--frame-purple)}
 #signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:none}
 /* 与股票代码使用相同的点线；贴着行框底部绘制，不增加行高。 */
 #signalCounts button.track-stamp,.stk td.sig button.track-tag{position:relative}
@@ -2051,8 +2066,8 @@ TRACK_STYLE = r"""
 #signalCounts .release-detail .track-duration{color:var(--dim)}
 @media(max-width:600px){#signalCounts{--track-note-size:14px}#signalCounts .release-label{font-size:16px}}
 #signalCounts li.track-entry{display:flow-root;white-space:normal;overflow-wrap:anywhere;min-height:24px;text-align:left}
-#signalCounts .release-detail{display:inline-block;vertical-align:baseline;box-sizing:border-box;max-width:100%;padding-left:8px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:20px;color:var(--dim)}
-#signalCounts .track-why{display:block;clear:both;white-space:pre-line;font-size:13px;line-height:20px;color:var(--dim);padding:4px 0 3px 8px}
+#signalCounts .release-detail{display:inline-block;vertical-align:baseline;box-sizing:border-box;max-width:100%;padding-left:8px;white-space:normal;overflow-wrap:anywhere;font-size:var(--track-note-size,13px);line-height:20px;color:var(--dim)}
+#signalCounts .track-why{display:block;clear:both;white-space:pre-line;font-size:var(--track-note-size,13px);line-height:20px;color:var(--dim);padding:4px 0 3px 8px}
 #signalCounts .track-why[hidden],#signalCounts.changes li.track-quiet,#signalCounts.changes .signal-member-block:has(.track-quiet):not(:has(.track-entry .changed)),#signalCounts .track-empty::after{display:none}
 #signalCounts .track-empty{pointer-events:none;color:var(--dim);background:none;border-color:transparent}
 .track-red{color:var(--lamp-red,#ff8580)}.track-yellow{color:var(--lamp-yellow,#f0c674)}.track-gray{color:var(--text)}
@@ -2062,13 +2077,14 @@ TRACK_JS = r"""
  const root=document.getElementById('signalCounts'),data=document.getElementById('snapshotData');
  if(!root||!data)return;
  const snap=JSON.parse(data.textContent),events=snap.tracking;
+ for(const sym in events)delete events[sym].low52;
  if(!events)return;
  const all=(s,r=root)=>Array.from(r.querySelectorAll(s));
  const make=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;el.textContent=text||'';return el};
  const brand=document.querySelector('.brandbar'),total=root.querySelector('.count-all'),dca=root.querySelector('.dca-badge');
  if(total&&brand){total.textContent=total.textContent.replace(/\D/g,'');brand.append(total)}
  if(dca&&brand)brand.append(dca);
- const names={chg:'涨跌幅',vol_ratio:'量比',boll_rsi:'布林+RSI',boll:'布林',rsi:'RSI',ma:'均线',low52:'52低位',ma_dev:'均线偏离'};
+ const names={chg:'涨跌幅',vol_ratio:'量比',boll_rsi:'布林+RSI',boll:'布林',rsi:'RSI',ma:'均线',low52:'高/低/撤',ma_dev:'均线偏离'};
  const colors={red:'红',yellow:'黄',gray:'白',info:'提示'},rows=new Map(all('tr[data-symbol]',document).map(r=>[r.dataset.symbol,r]));
  const badges=all(':scope>summary .stat-badge,:scope>summary .count-earn');
  badges.forEach(b=>b.remove());
@@ -2108,14 +2124,14 @@ TRACK_JS = r"""
        const cell=row.querySelector('td.sig');
        if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
          const line=make('div','release-main');
-         line.append(make('span','release-minus','-'),' '+names[kind]+' · ');
+         line.append(make('span','release-minus','—'),' '+names[kind]+' · ');
          line.append(releaseText(kind,e,true));cell.append(line);
        }
        continue;
      }
      if(['ma_dev','vol_ratio'].includes(kind))continue;
      const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
-     const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日贴近[上下]轨/.test(x.textContent));
+     const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日[上下]轨/.test(x.textContent));
      if(short&&e[0]==='持续')continue;
      const tag=stamp(e,true,short);
      // 组合信号的灯条和文字缩进在内层，状态必须跟随同一段文字换行。
@@ -2149,7 +2165,6 @@ TRACK_JS = r"""
      const side=old.match(/上轨|下轨/)?.[0]||current.match(/上轨|下轨/)?.[0];
      if(side){
        old=side+(side==='下轨'?'▼':'▲');
-       current=current.replace(/^(上轨|下轨)[▲▼]?\s*(\d+(?:\.\d+)?%)$/, '距$1$2');
      }
    }
    const previous=make('span',main?'release-history':'release-detail');
@@ -2165,7 +2180,6 @@ TRACK_JS = r"""
      }
      previous.append(' · ',lamp);
    }
-   if(current&&current!=='未触发')previous.append(' → '+(main&&!technical?(snap.mode==='closed'?'今日 ':'盘中 '):'')+current);
    return previous;
  }
  function appendLamp(node,c){
@@ -2181,14 +2195,15 @@ TRACK_JS = r"""
    const kind=b.closest('tr,.signal-extra-row')?.querySelector('[data-kind]')?.dataset.kind;
    if(!panel||kind==='ma'||!Object.hasOwn(names,kind))continue;
    let n=0;
-   for(const li of all('li',panel)){
+   for(const li of (kind==='low52'?[]:all('li',panel))){
      const sym=li.querySelector('.signal-member-symbol')?.textContent.trim();if(!sym)continue;
      const e=events[sym]?.[kind];if(e?.[0]==='解除')continue;decorate(li,e);if(e&&e[0]!=='持续')n++;
    }
    for(const ul of all('ul',panel)){
      sortEntries(ul);
    }
-   buttons.push([b,b.textContent,n,panel]);
+   // 高/低/撤是信息栏：不计持续／变化／新增状态，切换时数字和位置都不变。
+   if(kind!=='low52')buttons.push([b,b.textContent,n,panel]);
  }
  if(Object.values(released).some(a=>a.length)){
    const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().append(make('span','release-label','今解除'));

@@ -8375,15 +8375,17 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
 
 
     def test_low52_members_print_the_52_week_low_price(self):
-        """52周低位那一栏把低点价本身写出来：只说「距低点 +2.6%」看不见价格。"""
+        """52周低位那一栏只写距离，不重复低点价。"""
         rows = [self.member_row('LOW', 'position', 'red', ('low52', 'red'))]
-        rows[0].update(low52=12.3456)
+        rows[0].update(low52=12.3456, dist_low=2.6)
         members = monitor.signal_count_members(rows)
         self.assertEqual(members['low52']['red'][0]['low52_price'], '12.35')
         card = monitor._signal_counts_card(
             {'signal_counts': monitor.signal_counts(rows), 'signal_members': members})
         self.assertIn('<summary>1</summary>', card)
-        self.assertIn('低点12.35', card.split('low52-extra', 1)[1])
+        low52=card.split('low52-extra',1)[1]
+        self.assertIn('低位 -87.7%',low52)
+        self.assertNotIn('低点12.35',low52)
         # 旧快照没有低点价就不硬写
         old = [self.member_row('OLD', 'position', 'red', ('low52', 'red'))]
         old_card = monitor._signal_counts_card(
@@ -9699,14 +9701,14 @@ class TestSignalDescriptionLamps(unittest.TestCase):
     def test_combo_dot_keeps_boll_tail_comma_and_other_indicator_slash(self):
         import copy
         row = {'symbol': 'DOT', 'group': 'position', 'price': 100, 'level': 'yellow',
-               'signals': ['触及布林下轨▼', '连续第2日贴近下轨',
+               'signals': ['触及布林下轨▼', '连续第2日下轨',
                            'RSI 2条 ↓超卖（≤33）', '量比 2.8x'],
                'signal_marks': [('boll_rsi', 'yellow'), ('vol_ratio', 'yellow')]}
         before = copy.deepcopy(row)
         result = monitor._signals_html(row)
-        self.assertIn('触及布林下轨<span class="arrow-band-down">▼</span><span class="cm">，</span>第2日贴近下轨', result)
+        self.assertIn('触及布林下轨<span class="arrow-band-down">▼</span><span class="cm">，</span>第2日下轨', result)
         left, right = result.split('<div class="sig-col">')[1:]
-        self.assertIn('第2日贴近下轨', plain_text(left))
+        self.assertIn('第2日下轨', plain_text(left))
         self.assertIn('RSI 2条 ', plain_text(right))
         self.assertIn('<span class="arrow-rsi-down">↓</span>超卖', result)
         self.assertNotIn('（≤35）', result)
@@ -9923,7 +9925,7 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
             self.assertEqual(monitor.html_lib.unescape(plain_text(monitor._signal_text_html(raw))), raw)
 
     def test_lower_break_below_above_and_equal_are_separate_main_states(self):
-        tail = '连续第≥120日贴近下轨（其中3日穿越）'
+        tail = '连续第≥120日下轨（其中3日穿越）'
         for price, state in ((999.999999999, '跌破布林下轨▼，下轨外'),
                              (1000.000000001, '盘中跌破布林下轨▼后收回'),
                              (1000, '盘中跌破布林下轨▼后收回')):
@@ -9961,7 +9963,7 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
             self.assert_main_only(row, '跌破布林下轨▼')
 
     def test_upper_break_outside_recovered_equal_and_invalid_prices(self):
-        tail = '连续第4日贴近上轨（其中2日穿越）'
+        tail = '连续第4日上轨（其中2日穿越）'
         for price, state in ((1000.000000001, '突破布林上轨▲，上轨外'),
                              (999.999999999, '盘中突破布林上轨▲后收回'),
                              (1000, '盘中突破布林上轨▲后收回')):
@@ -9997,7 +9999,7 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                 ('逼近布林下轨▼ 还差0.15%（盘中触及 987.65）', '逼近布林下轨▼ 还差0.15%')):
             with self.subTest(raw=raw):
                 side = '上轨' if '上轨' in raw else '下轨'
-                tail = f'连续第4日贴近{side}（其中2日穿越）'
+                tail = f'连续第4日{side}（其中2日穿越）'
                 row = {'symbol': 'PROJUP', 'group': 'position', 'level': 'yellow', 'price': 1,
                        'boll_dn': 1000, 'signals': [raw, tail], 'signal_marks': [('boll', 'yellow')]}
                 self.assert_main_only(row, expected + '，' + tail)
@@ -10067,15 +10069,16 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                 raw = '触及52周新低（距低点 +2.6%）'
                 row = {'symbol': 'PROJLOW', 'group': 'position', 'level': 'red', 'price': 9999.99,
                        'dist_low': 2.6, 'low52': low, 'signals': [raw], 'signal_marks': [('low52', 'red')]}
-                self.assert_main_only(row, f'52周低位价：{low:,.2f} 距+2.6%')
+                self.assert_main_only(row, '')
                 member, = monitor.signal_count_members([row])['low52']['red']
                 self.assertEqual(member['low52_price'], f'{low:,.2f}')
                 card = monitor._signal_counts_card(monitor.build_snapshot({}, [row], {}, group_counts={}))
-                self.assertIn(f'低点{low:,.2f} 距+2.6%', card)
+                self.assertIn('低位 ', card)
+                self.assertNotIn(f'低点{low:,.2f}', card.split('low52-extra', 1)[1])
                 self.assertEqual(monitor._signal_description_groups(row)[0]['texts'], [raw])
         _, _, actual = Test52wLow.run_sym([100.] * 150 + [80.] * 20 + [90.] * 29 + [82.])
         self.assertAlmostEqual(actual['low52'], 79.92)
-        self.assertIn('52周低位价：79.92 距+2.6%', plain_text(monitor._signals_html(actual)))
+        self.assertNotIn('52周低位价：79.92', plain_text(monitor._signals_html(actual)))
         self.assertEqual(monitor.signal_count_members([actual])['low52']['red'][0]['low52_price'], '79.92')
 
     def test_low52_missing_or_invalid_does_not_use_current_price_or_distance(self):
@@ -10084,15 +10087,15 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                 row = {'symbol': 'PROJLOWNONE', 'group': 'position', 'level': 'red', 'price': 1234.57,
                        'dist_low': 2.6, 'low52': value, 'signals': ['触及52周新低（距低点 +2.6%）'],
                        'signal_marks': [('low52', 'red')]}
-                self.assert_main_only(row, row['signals'][0])
+                self.assert_main_only(row, '')
                 self.assertNotIn('low52_price', monitor.signal_count_members([row])['low52']['red'][0])
         del row['low52']
-        self.assert_main_only(row, row['signals'][0])
+        self.assert_main_only(row, '')
         row['low52'] = 12.3456
         row['signals'] = ['仍在52周低位（距低点 +2.6%）']
-        self.assert_main_only(row, row['signals'][0])
+        self.assert_main_only(row, '')
         row['signals'] = ['触及52周新低（低点价：12.35）']
-        self.assert_main_only(row, row['signals'][0])
+        self.assert_main_only(row, '')
 
 
 class TestFinalSourceContract(unittest.TestCase):

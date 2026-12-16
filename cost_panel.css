@@ -255,7 +255,7 @@
   line-height: 1.2;
   cursor: pointer;
 }
-.cost-edit-btn:hover, .cost-nocloud button:hover, .cost-acts button:hover {
+.cost-edit-btn:focus-visible, .cost-nocloud button:hover, .cost-acts button:hover {
   border-color: var(--head-blue-on);
   color: var(--cost-edit-hover);
 }

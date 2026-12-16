@@ -4,7 +4,7 @@ import math
 import os
 import re
 
-from monitor_rules import day_change_amount
+from monitor_rules import day_change_amount, drawdown_alert
 
 
 _TRACK_NAMES = {'chg':'涨跌幅', 'vol_ratio':'量比', 'boll_rsi':'布林+RSI', 'boll':'布林',
@@ -166,6 +166,12 @@ def indicator_gaps(d, day):
     return gaps
 
 
+def _high52_gap_text(d):
+    """与52周价格条右端第二排同口径：以本轮价为基数，到高点的变化幅度。"""
+    g = (d['range52']['high'] / d['price'] - 1) * 100
+    return '0.0%' if abs(g) < 0.05 else f'{g:+.1f}%'
+
+
 def track_signals(snapshot, previous, valid, limits=None, details=None):
     """最近两次收盘分开保存；同日重算和盘中预览均从前交易日出发。"""
     from market_sessions import previous_session
@@ -209,7 +215,8 @@ def track_signals(snapshot, previous, valid, limits=None, details=None):
     for key in sorted(old.keys() | now.keys()):
         sym = key.split('|')[0]
         before, after = old.get(key), now.get(key)
-        if key.endswith('|ma'):
+        if key.endswith('|ma') or key.endswith('|low52'):
+            # 高/低/撤只是信息栏，不产生持续／变化／新增／解除状态。
             continue
         family=key.split('|')[-1]
         if family in gaps.get(sym,()):
@@ -891,14 +898,16 @@ class SnapshotBuilder:
             if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw):
                 member["mv"] = abs(raw) if kind == "chg" else raw
         if kind == "low52":
-            # 52周低位那一栏把低点价本身写出来：只说「距低点 +2.6%」看不见价格
             low = d.get("low52")
+            price = d.get("price")
             if (isinstance(low, (int, float)) and not isinstance(low, bool)
                     and math.isfinite(low) and low > 0):
                 member["low52_price"] = f"{low:,.2f}"
-                gap = d.get('dist_low')
-                if isinstance(gap,(float,int)) and not isinstance(gap,bool) and math.isfinite(gap):
-                    member['low52_gap'] = f'{gap:+.1f}%'
+                # 与52周价格条左端第二排同口径：以本轮价为基数，到低点的变化幅度（负数）。
+                if (isinstance(price, (int, float)) and not isinstance(price, bool)
+                        and math.isfinite(price) and price > 0):
+                    gap = (low / price - 1) * 100
+                    member['low52_gap'] = '0.0%' if abs(gap) < 0.05 else f'{gap:+.1f}%'
         if kind == "rsi" and indicators:
             member["rsi_hits"] = " / ".join(str(marker["label"]) for marker in indicators)
         if kind == "boll" and indicators:
@@ -1292,6 +1301,18 @@ class SnapshotBuilder:
                         "missing_prices": sum(self._context._pos_num(d.get("price")) is None for d in items)},
             "signal_counts": self._context.signal_counts(items),
             "signal_members": self._context.signal_count_members(items),
+            # 「高/低/撤」清单：只取60日回撤达标且行情完整的标的，与价格条标红同一口径。
+            "drawdown_hits": [dict({k: d.get(k) for k in ("symbol", "group", "level", "note", "hold", "etf")},
+                                   dd60=f"{d['drawdown60']:.1f}%")
+                              for d in items
+                              if not d.get("reference_only") and self._context.normalize_symbol(d["symbol"]) not in stale + missing + unsupported
+                              and drawdown_alert(d.get("drawdown60"))],
+            # 持仓股贴近52周高点：门槛与低位同一把尺子，只进「高/低/撤」清单与价格条绿字。
+            "high52_hits": [dict({k: d.get(k) for k in ("symbol", "group", "level", "note", "hold", "etf")},
+                                 high52_gap=_high52_gap_text(d))
+                            for d in items
+                            if not d.get("reference_only") and self._context.normalize_symbol(d["symbol"]) not in stale + missing + unsupported
+                            and self._context.high52_hit(d)],
             "target_overlays": self._context.target_overlay_members(items),
             "text_only": self._context.text_only_members(items),
             "earnings_week": {"asof": earnings_asof, "members": self._context.earnings_week_members(items, earnings_asof)},
