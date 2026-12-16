@@ -6,7 +6,22 @@ import json
 import math
 import os
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from market_sessions import US_TZ
+
+
+_VOL_ET = re.compile(r'（截至 (\d{1,2}:\d{2}) ET）$')
+
+
+def _volume_clock(metric, day):
+    match = _VOL_ET.search(metric or '')
+    if not match:
+        return None
+    try:
+        local = datetime.strptime(f'{day} {match[1]}', '%Y-%m-%d %H:%M').replace(tzinfo=US_TZ)
+    except ValueError:
+        return None
+    return local.astimezone(timezone(timedelta(hours=8)))
 from monitor_rules import _ARROW_RSI_UP, _ARROW_RSI_DOWN, day_change_amount
 from page_assets import COST_PANEL_HTML, COPY_TEXT_JS, notes_body, TRACK_JS, TRACK_STYLE
 
@@ -1792,6 +1807,8 @@ class PageRenderer:
                         direction = self._context._member_icons(d, kind, level).strip() if icon else ""
                         # 分框栏目的框标题已经写了方向，行尾不再重复同一句
                         metric = "" if kind in self._context._NO_ROW_METRIC_KINDS else self._context._member_metric_text(d, kind)
+                        if kind == 'vol_ratio':
+                            metric = _VOL_ET.sub('', metric)
                         value = f' <span class="signal-member-metric">{pct_html(self._context.arrow_html(esc(metric)))}</span>' if metric else ""
                         note = (f'<span class="note">{esc(d["note"])}</span>'
                                 if isinstance(d.get("note"), str) and d["note"].strip() else "")
@@ -1819,16 +1836,23 @@ class PageRenderer:
                         ordered = sorted(entries, key=lambda x: _member_sort_key(x, group_order))
                     if kind in self._context._BLOCK_PANEL_KINDS:
                         # 方向放到框标题上：▲ 一框、▼ 一框，名单里不再逐条画三角
-                        blocks, order = {}, []
+                        blocks, order, clocks = {}, [], {}
                         for d in ordered:
                             shape, title = self._context._member_block(d, kind)
+                            if kind == 'vol_ratio':
+                                cutoff = _volume_clock(d.get('metric'), snapshot.get('target_trade_date'))
+                                if cutoff:
+                                    key = (shape, title)
+                                    clocks[key] = max(cutoff, clocks.get(key, cutoff))
                             if (shape, title) not in blocks:
                                 blocks[(shape, title)] = []
                                 order.append((shape, title))
                             blocks[(shape, title)].append(_member_row(d, icon=False))
                         order.sort(key=lambda k: self._context._shape_rank(k[0]))
                         content = '<div class="signal-member-groups">' + "".join(
-                            f'<div class="signal-member-block"><h5>{self._context._block_title_html(kind, shape, title)}</h5>'
+                            f'<div class="signal-member-block"><h5>{self._context._block_title_html(kind, shape, title)}'
+                            + (clocks[shape, title].strftime(' (北京%H：%M)') if (shape, title) in clocks else '')
+                            + '</h5>'
                             f'<ul class="signal-member-list">{"".join(blocks[(shape, title)])}</ul></div>'
                             for shape, title in order) + '</div>'
                     else:

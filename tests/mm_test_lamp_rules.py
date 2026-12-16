@@ -45,6 +45,60 @@ def table_rows(table=page_assets.LAMP_RULE_TABLE):
 
 
 class LampRuleConsistency(unittest.TestCase):
+    def test_volume_header_and_tracking(self):
+        from monitor_render import _volume_clock
+        from monitor_snapshot import track_signals
+        self.assertEqual(_volume_clock('盘中量比 3.3×（截至 10:02 ET）', '2026-12-15').strftime('%H:%M'), '23:02')
+        self.assertEqual(_volume_clock('盘中量比 3.3×（截至 10:02 ET）', '2026-07-15').strftime('%H:%M'), '22:02')
+        self.assertIsNone(_volume_clock('量比 3.3×', '2026-12-15'))
+        config = {'holdings.json':'same'}
+        prev = {'mode':'closed','target_trade_date':'2026-12-14','data_lag':{'fresh':True},
+                'summary':{'total':1,'today_prices':1},'config_files':config}
+        snap = {'mode':'manual_or_config','target_trade_date':'2026-12-15','config_files':config,
+                'signal_members':{'vol_ratio':{'yellow':[{'symbol':'TEST','metric':'盘中量比 3.3×（截至 10:02 ET）'}]}}}
+        track_signals(snap, prev, {'TEST'})
+        self.assertEqual(snap['tracking']['TEST']['vol_ratio'], ['新增',1,'','yellow','未触发','盘中量比 3.3×'])
+        prev['summary']['today_prices'] = 0
+        track_signals(snap, prev, {'TEST'})
+        self.assertFalse(snap['tracking'])
+
+    def test_tracking_conditions(self):
+        from monitor_snapshot import _track_transition
+        def row(k, shape, fact):
+            return [k, 'yellow', shape, fact, fact, 3]
+        up, down = row('ma','▲','上穿200日均线、日内触及200日均线'), row('ma','▼','跌破200日均线')
+        above, below = row('ma','▲','日内触及200日均线'), row('ma','▼','日内触及200日均线')
+        for a,b in [(up,above),(down,below)]:
+            self.assertEqual(_track_transition(a,b),'持续')
+        for a,b in [(below,up),(above,down),(above,below)]:
+            self.assertEqual(_track_transition(a,b),'变动')
+        for a,b in [(up,down),(down,up)]:
+            self.assertEqual(_track_transition(a,b),'反转')
+        for k,left,right,expected in [('boll','盘中突破上轨','逼近上轨','持续'),
+            ('boll','逼近下轨 还差0.2%','逼近下轨 还差0.5%','持续'),
+            ('boll','逼近下轨','跌破下轨','变动'),('rsi','RSI 1条超卖','RSI 2条超卖','变动'),
+            ('rsi','RSI 2条超买','RSI 2条超卖','反转'),('vol_ratio','','','持续'),
+            ('chg','','','反转'),('ma_dev','','','反转'),('low52','','','持续')]:
+            self.assertEqual(_track_transition(row(k,'▲',left),row(k,'▼',right)),expected)
+        self.assertEqual(_track_transition(row('boll','▲','上轨'),row('rsi','▼','RSI 2条超卖')),'变动')
+
+    def test_white_tracking_uses_signal_not_stock_level(self):
+        from monitor_snapshot import track_signals
+        white = {'symbol':'TEST', 'kind':'rsi', 'level':'green', 'rsi_n':1,
+                 'rsi_side':'超卖', 'detail':'RSI 1条 ↓超卖'}
+        yellow = {'rsi':{'yellow':[{'symbol':'TEST','rsi_hits':'RSI 2条 ↓超卖'}]}}
+        prev = {}
+        for day, level, expected in [('07','yellow',None), ('08','gray','降级'),
+                                     ('09','gray','持续'), ('10','yellow','升级'),
+                                     ('11','gray','降级'), ('14','none','解除')]:
+            snap = {'mode':'closed','target_trade_date':'2026-12-'+day,
+                    'text_only':[white] if level=='gray' else [],
+                    'signal_members':yellow if level=='yellow' else {}}
+            track_signals(snap, prev, {'TEST'})
+            if expected:
+                self.assertEqual(snap['tracking']['TEST']['rsi'][0], expected)
+            prev = snap
+
     def test_rules_table_matches_judgement_data(self):
         """说明表 20×3 格与判灯数据表逐格一致，三列合并表示同值。"""
         data = monitor_rules.TECH_LEVELS

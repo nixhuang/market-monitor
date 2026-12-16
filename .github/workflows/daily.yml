@@ -69,6 +69,8 @@ concurrency:
 permissions:
   actions: write   # 当日日线未就绪时要派发 ensure-morning.yml 做延迟重试
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   # 复用离线矩阵；测试不过，不生成或发布。
@@ -78,6 +80,8 @@ jobs:
       called_by_daily: true
 
   build:
+    if: github.ref == 'refs/heads/main'
+    environment: github-pages
     needs: test
     outputs:
       published: ${{ steps.commit.outputs.result }}
@@ -110,6 +114,9 @@ jobs:
 
       - name: 安装依赖
         run: python -m pip install -r requirements.txt
+
+      - name: 恢复独立快照或首次回溯
+        run: python snapshot_store.py restore
 
       - name: 恢复辅助缓存
         uses: actions/cache/restore@v4
@@ -160,6 +167,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: run-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
           path: |
             run-receipt.json
             ${{ runner.temp }}/build-inputs.json
@@ -209,15 +217,14 @@ jobs:
               echo "未知产物状态，拒绝发布"
               exit 1
             fi
-            # target 是刚验证的不可变提交；后续 main 再变化时 push 会拒绝并重新校验。
-            git reset --hard "$target"
-            cp "$RUNNER_TEMP/build-artifacts/index.html" "$RUNNER_TEMP/build-artifacts/status.json" .
-            git add -- index.html status.json
-            git commit -m "更新 $(date -u '+%Y-%m-%d %H:%M UTC')"
-            if error=$(git push origin HEAD:main 2>&1); then
+            # 仅滚动运行分支，不改源码或仓位分支；从恢复到写入的租约不可刷新。
+            expected=$(<"$RUNNER_TEMP/rolling-base")
+            oid=$(python snapshot_store.py stage "$target")
+            ref=refs/heads/mm-snapshots-v1
+            if error=$(git push --force-with-lease="$ref:$expected" origin "$oid:$ref" 2>&1); then
               printf '%s\n' "$error"
               echo "result=committed" >> "$GITHUB_OUTPUT"
-              echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              echo "commit_sha=$oid" >> "$GITHUB_OUTPUT"
               exit 0
             else
               code=$?
@@ -230,6 +237,23 @@ jobs:
           if [ "$reason" = network ]; then echo "retry_reason=network" >> "$GITHUB_OUTPUT"; fi
           echo "连续5次传输或推送失败，未确认提交，请查看 git 错误信息"
           exit 1
+
+      - name: 上传白名单目录
+        if: steps.commit.outputs.result == 'committed'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/mm-site
+          retention-days: 1
+
+      - name: 再次核验发布输入
+        if: steps.commit.outputs.result == 'committed'
+        run: |
+          git fetch origin main
+          python build_support.py verify --snapshot "$RUNNER_TEMP/build-inputs.json" --ref origin/main
+
+      - name: 发布原站点
+        if: steps.commit.outputs.result == 'committed'
+        uses: actions/deploy-pages@v4
 
       - name: 判断是否允许延迟重试
         id: retry-plan

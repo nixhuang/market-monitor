@@ -746,6 +746,7 @@ function git() {
 function python() {
   printf 'python %s\n' "$*" >> "$TRACE"
   case "$2" in
+    stage) printf 'staged\n' ;;
     git-failure) "$REAL_PYTHON" -B "$HELPER" "${@:2}" ;;
     verify)
       if [ "$SCENARIO" = input-changed ] && [ "$(< "$COUNT")" = 2 ]; then return 3; fi
@@ -758,6 +759,7 @@ function python() {
 '''
         with tempfile.TemporaryDirectory(prefix="mm-retry-shell-") as directory:
             root = Path(directory)
+            (root / 'rolling-base').write_text('prior', encoding='ascii')
             bundle = root / "build-artifacts"
             bundle.mkdir()
             for name in b.ARTIFACTS:
@@ -779,13 +781,13 @@ function python() {
         result, events, outputs = self.run_commit("network")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(outputs["retry_reason"], "network")
-        self.assertEqual(events.count("git push origin HEAD:main"), 5)
+        self.assertEqual(events.count("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1"), 5)
         self.assertEqual(events.count("git fetch origin main"), 5)
         for attempt in range(1, 6):
             verify = next(i for i, event in enumerate(events) if " verify " in event and event.endswith(f"--ref target-{attempt}"))
             state = next(i for i, event in enumerate(events) if " artifact-state " in event and event.endswith(f"--ref target-{attempt}"))
-            reset = events.index(f"git reset --hard target-{attempt}")
-            push = events.index("git push origin HEAD:main", reset)
+            reset = events.index(f"python snapshot_store.py stage target-{attempt}")
+            push = events.index("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1", reset)
             self.assertLess(verify, state)
             self.assertLess(state, reset)
             self.assertLess(reset, push)
@@ -795,20 +797,20 @@ function python() {
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(outputs["retry_reason"], "blocked")
         self.assertEqual(events.count("git fetch origin main"), 2)
-        self.assertEqual(events.count("git push origin HEAD:main"), 1)
-        self.assertNotIn("git reset --hard target-2", events)
+        self.assertEqual(events.count("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1"), 1)
+        self.assertNotIn("python snapshot_store.py stage target-2", events)
 
     def test_permanent_push_failure_stops_immediately_and_keeps_job_failed(self):
         result, events, outputs = self.run_commit("denied")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(outputs["retry_reason"], "blocked")
-        self.assertEqual(events.count("git push origin HEAD:main"), 1)
+        self.assertEqual(events.count("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1"), 1)
 
     def test_exhausted_races_do_not_schedule_a_new_generation(self):
         result, events, outputs = self.run_commit("race")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(outputs["retry_reason"], "blocked")
-        self.assertEqual(events.count("git push origin HEAD:main"), 5)
+        self.assertEqual(events.count("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1"), 5)
 
     def test_fetch_network_failure_is_bounded_and_never_uses_unverified_target(self):
         result, events, outputs = self.run_commit("fetch-network")
@@ -823,10 +825,37 @@ function python() {
                 result, events, outputs = self.run_commit(scenario)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(outputs["result"], expected)
-                self.assertEqual(events.count("git push origin HEAD:main"), int(scenario == "success"))
+                self.assertEqual(events.count("git push --force-with-lease=refs/heads/mm-snapshots-v1:prior origin staged:refs/heads/mm-snapshots-v1"), int(scenario == "success"))
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_archive_rotation_and_parentless_roundtrip(self):
+        import snapshot_store as store
+        from market_sessions import preceding_sessions
+        dates = preceding_sessions('2026-12-15', 62)
+        archive = {}
+        snap = {'mode':'closed','summary':{'today_prices':1,'total':1},'data_lag':{'fresh':True}}
+        for day in dates:
+            snap.update(target_trade_date=day,track_closes={day:{'rows':{},'valid':['TEST']}})
+            archive = store.rotate(archive,snap)
+        self.assertEqual(sorted(archive), dates[-60:])
+        self.assertEqual(store.rotate(archive,dict(snap, mode='manual_or_config')),archive)
+        self.assertEqual(store.rotate(archive,dict(snap, data_lag={})),archive)
+        with self.assertRaises(ValueError):
+            store.rotate(archive,dict(snap,target_trade_date=dates[0]))
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run(['git','init','-q',folder],check=True)
+            env = {'GIT_DIR':str(Path(folder)/'.git'),'GIT_WORK_TREE':folder,
+                   'GIT_AUTHOR_NAME':'Test','GIT_AUTHOR_EMAIL':'test@example.org',
+                   'GIT_COMMITTER_NAME':'Test','GIT_COMMITTER_EMAIL':'test@example.org'}
+            with patch.dict(os.environ,env):
+                for n in range(2):
+                    snap['run_id']=n
+                    oid=store.save_root(json.dumps(snap).encode(),archive)
+                    self.assertEqual(store.git('rev-list','--count',oid).strip(),b'1')
+                    self.assertEqual(store.load(oid),(snap,archive))
+
+
     def test_path_policy_covers_production_but_not_tests_or_outputs(self):
         for path in b.REQUIRED_INPUTS | {"quote_adapter.py", "page_assets.py", "rules_config.py",
                                        "assets/deep/card.css", "manifest.webmanifest"}:
@@ -860,15 +889,18 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("actions/cache/save@v4", save_block)
         self.assertNotIn("publish", save_block)
         self.assertIn("always()", save_block)
-        self.assertLess(daily.index("actions/cache/save@v4"), daily.index("git reset"))
-        self.assertLess(daily.index("actions/upload-artifact@v4"), daily.index("git reset"))
+        self.assertLess(daily.index("actions/cache/save@v4"), daily.index("python snapshot_store.py stage"))
+        self.assertLess(daily.index("actions/upload-artifact@v4"), daily.index("python snapshot_store.py stage"))
         self.assertIn("run-receipt.json", daily)
         loop = daily[daily.index("for i in 1 2 3 4 5;"):]
-        self.assertLess(loop.index('verify \\'), loop.index('git reset --hard "$target"'))
-        self.assertLess(loop.index('artifact-state \\'), loop.index('git reset --hard "$target"'))
-        self.assertLess(loop.index("no-change"), loop.index("git commit"))
-        self.assertIn("git push origin HEAD:main", loop)
-        self.assertNotIn("--force", loop)
+        self.assertLess(loop.index('verify \\'), loop.index('python snapshot_store.py stage "$target"'))
+        self.assertLess(loop.index('artifact-state \\'), loop.index('python snapshot_store.py stage "$target"'))
+        self.assertLess(loop.index("no-change"), loop.index("python snapshot_store.py stage"))
+        self.assertIn('ref=refs/heads/mm-snapshots-v1', loop)
+        self.assertIn('git push --force-with-lease="$ref:$expected" origin "$oid:$ref"', loop)
+        self.assertNotIn('HEAD:main', loop)
+        self.assertNotIn('git push --force ', loop)
+        self.assertIn('actions/deploy-pages@v4', loop)
 
     def test_mixed_push_dedup_keeps_publishing_manual_and_browser_gates(self):
         tests = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
@@ -913,7 +945,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_retry_dispatch_is_after_commit_always_without_failure_masking(self):
         daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
         retry = daily[daily.index("      - name: 判断是否允许延迟重试"):]
-        self.assertLess(daily.index("git push origin HEAD:main"), daily.index("id: retry-plan"))
+        self.assertLess(daily.index("git push --force-with-lease="), daily.index("id: retry-plan"))
         # 2026-12-11：AI 报告整个撤掉，notify-ai job 不再存在；延迟重试链恒两处。
         self.assertNotIn("notify-ai", daily)
         self.assertEqual(retry.count("always() && !cancelled()"), 2)
@@ -940,7 +972,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("|| true", commit)
         loop = commit[commit.index("for i in 1 2 3 4 5;"):]
         for proof in ('verify \\', 'artifact-state \\'):
-            self.assertLess(loop.index(proof), loop.index('git reset --hard "$target"'))
+            self.assertLess(loop.index(proof), loop.index('python snapshot_store.py stage "$target"'))
 
     def test_runtime_dependency_closure_is_pinned_for_both_python_versions(self):
         # 不依赖联网解析：先验证每项均精确固定，以及已知运行依赖闭包未遗漏。

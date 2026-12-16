@@ -77,4 +77,6 @@ jobs:
         env:
           MM_RETRY_ATTEMPT: ${{ steps.retry-context.outputs.retry_attempt }}
           MM_RETRY_DAY: ${{ steps.retry-context.outputs.retry_day }}
-        run: python monitor.py --ensure-schedule-run
+        run: |
+          python snapshot_store.py restore
+          python monitor.py --ensure-schedule-run

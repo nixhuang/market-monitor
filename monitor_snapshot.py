@@ -17,6 +17,15 @@ def _track_rows(snapshot, limits):
         levels = snapshot.get('signal_members', {}).get(kind, {})
         if kind == 'ma_dev':
             levels = {'info': (snapshot.get('ma_deviation') or {}).get('members', [])}
+        elif kind in ('boll','rsi','boll_rsi'):
+            # 白灯与个股总灯色独立，波动距离不参与条件变动判定。
+            for r in snapshot.get('text_only') or []:
+                if r.get('kind') != kind or not r.get('symbol'):
+                    continue
+                rail, side = r.get('side') or '', r.get('rsi_side') or ''
+                shape = ('▼' if side == '超卖' else '▲') if side else r.get('shape','')
+                fact = ' · '.join(filter(None, [rail, f"RSI {r.get('rsi_n')}条 {side}" if side else '']))
+                rows[r['symbol']+'|tech'] = [kind,'gray',shape,fact,r.get('detail') or fact,1]
         for level, members in levels.items():
             if level not in ('red','yellow','gray','info'):
                 continue
@@ -44,12 +53,53 @@ def _track_rows(snapshot, limits):
                     title = '52周低位 · 低点 '+str(m.get('low52_price',''))
                 if kind == 'vol_ratio':
                     shape = ''  # 股价涨跌不是成交量触发方向
+                    title = re.sub(r'（截至 \d{1,2}:\d{2} ET）$', '', title)
                 limit = limits.get(sym, {}).get(kind, '')
                 if limit:
                     title += ' · '+limit
                 family = 'tech' if kind in ('boll_rsi','rsi','boll') else kind
                 rows[sym+'|'+family] = [kind,level,shape,fact,title,1]
     return rows
+
+
+def _track_transition(before, after):
+    kind, level, direction, fact = after[:4]
+    old_kind, old_level, old_direction, old_fact = before[:4]
+    opposite = {direction, old_direction} in ({'▲', '▼'}, {'↑', '↓'})
+    if kind == 'ma':
+        # 触带时的上下位置不是穿越事件；跨日只比较两次明确穿越。
+        def cross(text):
+            return 1 if '上穿' in text else -1 if '跌破' in text else 0
+        old, new = cross(old_fact), cross(fact)
+        if old * new == -1:
+            return '反转'
+        changed = (new != 0 and old != new) or opposite
+    elif kind in ('boll', 'rsi', 'boll_rsi'):
+        # 只比较共有的方向维度，不把布林轨道和 RSI 超买超卖互相比。
+        def tech(row):
+            text = row[3] + ' ' + row[4]
+            rail = 1 if '上轨' in text else -1 if '下轨' in text else 0
+            side = 1 if '超买' in text else -1 if '超卖' in text else 0
+            hits = re.search(r'RSI\s*(\d+)条', text)
+            return rail, side, int(hits[1]) if hits else 0
+        a, b = tech(before), tech(after)
+        if a[0]*b[0] == -1 or a[1]*b[1] == -1:
+            return '反转'
+        if old_kind != kind:
+            return '变动'
+        changed = a != b
+        if kind == 'boll':
+            # 同轨突破后回到逼近不重复提醒；反向越轨才重置。
+            crossed = lambda row: bool(re.search('突破|跌破', row[4]))
+            changed |= crossed(after) and not crossed(before)
+    else:
+        if kind in ('chg','ma_dev') and opposite:
+            return '反转'
+        changed = False
+    if old_level != level:
+        ranks = {'red':3,'yellow':2,'gray':1,'info':0}
+        return '升级' if ranks[level] > ranks[old_level] else '降级'
+    return '变动' if changed else '持续'
 
 
 def track_signals(snapshot, previous, valid, limits=None):
@@ -61,34 +111,52 @@ def track_signals(snapshot, previous, valid, limits=None):
     if not history and previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and (previous.get('data_lag') or {}).get('fresh'):
         # 旧版无逐股覆盖记录，只比较确实有过信号的标的，不猜新增。
         history[prior] = {'rows':_track_rows(previous, {}), 'valid':[]}
+    if previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and prior in history:
+        # 旧版收盘追踪漏存了白灯；只用同日原始名单补齐，不覆盖已有的连续天数。
+        saved = dict(history[prior].get('rows', {}))
+        for key, record in _track_rows(previous, {}).items():
+            if record[1] == 'gray':
+                saved.setdefault(key, record)
+        history[prior] = {**history[prior], 'rows': saved}
     base = history.get(prior, {})
     old, known = base.get('rows', {}), set(base.get('valid', []))
     valid = set(valid)
+    # 旧版只留命中名单。仅在完整收盘、同一配置、覆盖全部标的时补有效集。
+    if base and not known:
+        summary = previous.get('summary') or {}
+        config = previous.get('config_files')
+        if (previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior
+                and config and config == snapshot.get('config_files')
+                and (previous.get('data_lag') or {}).get('fresh')
+                and summary.get('today_prices') == summary.get('total') == len(valid)
+                and not any(summary.get(k) for k in ('missing_symbols','stale_symbols','unsupported_symbols'))):
+            known = valid.copy()
+            history[prior] = {**base, 'valid': sorted(known)}
+        elif prior == '2026-12-14':
+            # 首次盘中迁移：只认可已核对的 e9fa286 名单与收盘记录，不推断缺失的白灯。
+            import hashlib, json
+            if (hashlib.sha256('\n'.join(sorted(valid)).encode()).hexdigest() == 'b0699eb7fe9147b6c0422b874a23e9b39f390f22c34877960a9d9501c804b9bf'
+                    and hashlib.sha256(json.dumps(old, sort_keys=True).encode()).hexdigest() == '79005d0a12230be657a5b267c9ffec1f5cff6e62564d32cdceda203dd32d29ac'):
+                known = valid.copy()
+                history[prior] = {**base, 'valid': sorted(known), 'missing_white': True}
     now = _track_rows(snapshot, limits or {})
     events = {}
-    ranks = {'red':3,'yellow':2,'gray':1,'info':0}
     for key in sorted(old.keys() | now.keys()):
         sym = key.split('|')[0]
         before, after = old.get(key), now.get(key)
         if sym not in valid:
             now.pop(key, None)
             continue
-        if not before and sym not in known:
+        if not before and (sym not in known or (key.endswith('|tech') and history.get(prior, {}).get('missing_white'))):
             continue
         if not after:
             state = '解除'
         elif not before:
             state = '新增'
-        elif before[2] and after[2] and before[2] != after[2]:
-            state = '反转'
         else:
-            after[5] = before[5]+1
-            if before[0] != after[0]:
-                state = '变动'
-            elif before[1] != after[1]:
-                state = '升级' if ranks[after[1]] > ranks[before[1]] else '降级'
-            else:
-                state = '变动' if before[2:4] != after[2:4] else '持续'
+            state = _track_transition(before, after)
+            if state != '反转':
+                after[5] = before[5]+1
         item = after or before
         events.setdefault(sym, {})[item[0]] = [state,item[5],before[1] if before else '',after[1] if after else '',before[4] if before else '未触发',after[4] if after else '未触发']
     if snapshot['mode'] == 'closed':

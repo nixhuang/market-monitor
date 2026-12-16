@@ -2008,18 +2008,26 @@ PAGE_CSS += RULES_CSS
 
 TRACK_STYLE = r"""
 .brandbar:has(.count-all){align-items:baseline}
-.brandbar .count-all{margin:0 auto 0 6px;color:var(--dim);font-size:14px}
-.brandbar .dca-badge{font-size:16px;font-weight:600;white-space:nowrap}
+.brandbar .count-all{margin:0 auto 0 6px;color:var(--dim);font-size:18px}
+.brandbar .dca-badge{font-size:19px;font-weight:600;white-space:nowrap}
 .brandbar .dca-badge.on{border:1px solid var(--lamp-yellow,#f0c674);color:var(--lamp-yellow,#f0c674);border-radius:99px;padding:0 9px}
 #signalCounts.tracked>summary.grp{gap:6px}
 #signalCounts.tracked>summary .group-stats{flex:0 1 auto;gap:5px;margin-left:0}
-.track-switch{display:flex;margin-left:auto;white-space:nowrap}
-.track-switch button{font-size:15px;line-height:20px;padding:7px 6px;color:var(--dim);border:1px solid transparent;border-radius:6px;background:none}
-.track-switch button[aria-pressed=true]{background:var(--count-active);color:var(--head-blue);border-color:var(--signal-border)}
-#signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font-size:16px;line-height:22px;text-indent:0;white-space:nowrap;color:var(--dim);font-weight:400}
-#signalCounts .track-stamp{float:right;clear:right;margin-left:6px;padding:0;background:none;border:none;text-decoration:underline dotted var(--list-border);text-underline-offset:3px}
-#signalCounts .track-stamp.changed,.stk td.sig .track-tag.changed{color:var(--head-blue)}
+.track-switch{display:flex;gap:4px;margin-left:auto;white-space:nowrap}
+#signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
+#signalCounts .track-switch button[aria-pressed=true]{background:#162945;color:#f3f7ff;border-color:#83ade6}
+#signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:underline dotted var(--list-border);text-underline-offset:3px}
+#signalCounts .track-stamp.track-new,.stk td.sig .track-tag.track-new{cursor:default;text-decoration:none}
+#signalCounts .track-stamp{float:right;clear:right;margin-left:6px;font-size:16px;line-height:22px;font-weight:400}
+.stk td.sig .track-compare{display:block;margin-top:5px;padding:5px 0 0;border-top:1px solid var(--line);font:inherit;color:var(--dim);white-space:pre-line;text-align:left;overflow-wrap:anywhere}
+#signalCounts .track-stamp,.stk td.sig .track-tag{color:var(--head-blue)}
+#signalCounts td .release-label{display:inline-flex;box-sizing:border-box;width:84px;max-width:100%;height:38px;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+#signalCounts .release-label{font-size:14px}
+#signalCounts .signal-member-jump .note{font-size:var(--track-note-size,13px)}
+#signalCounts li .release-detail,#signalCounts li .track-why{font-size:var(--track-note-size,13px)}
+@media(max-width:600px){#signalCounts{--track-note-size:14px}#signalCounts .release-label{font-size:16px}}
 #signalCounts li.track-entry{display:flow-root;white-space:normal;overflow-wrap:anywhere;min-height:24px;text-align:left}
+#signalCounts .release-detail{display:inline-block;vertical-align:baseline;box-sizing:border-box;max-width:100%;padding-left:8px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:20px;color:var(--dim)}
 #signalCounts .track-why{display:block;clear:both;white-space:pre-line;font-size:13px;line-height:20px;color:var(--dim);padding:4px 0 3px 8px}
 #signalCounts .track-why[hidden],#signalCounts.changes li.track-quiet,#signalCounts.changes .signal-member-block:has(.track-quiet):not(:has(.track-entry .changed)),#signalCounts .track-empty::after{display:none}
 #signalCounts .track-empty{pointer-events:none;color:var(--dim);background:none;border-color:transparent}
@@ -2040,12 +2048,13 @@ TRACK_JS = r"""
  const colors={red:'红',yellow:'黄',gray:'白',info:'提示'},rows=new Map(all('tr[data-symbol]',document).map(r=>[r.dataset.symbol,r]));
  const released={red:[],yellow:[],gray:[]};let count=0;
  function stamp(e,main,short){
-   const [state,days,from,to]=e,el=make(main?'span':'button',main?'track-tag':'track-stamp');
+   const [state,days,from,to]=e,el=make('button',main?'track-tag':'track-stamp');
+   if(state==='新增')return make('span',el.className+' changed track-new','新增');
+   el.type='button';el.setAttribute('aria-expanded','false');
    if(state!=='持续')el.classList.add('changed');
    if(state==='升级'||state==='降级')el.append(make('span','track-'+from,colors[from]),'→',make('span','track-'+to,colors[to]));
-   else if(state==='解除')el.append('此前 ');
    else if(state!=='持续')el.append(state);
-   if(!short&&state!=='新增')el.append((['持续','解除'].includes(state)?'':' · ')+days+'日');
+   if(!short&&state!=='新增')el.append((state==='持续'?'':' · ')+days+'日');
    return el;
  }
  for(const [sym,byKind] of Object.entries(events)){
@@ -2057,15 +2066,33 @@ TRACK_JS = r"""
      if(['ma_dev','vol_ratio'].includes(kind))continue;
      const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
      const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日贴近[上下]轨/.test(x.textContent));
-     if(!short||e[0]!=='持续')item.append(' ',stamp(e,true,short));
+     if(short&&e[0]==='持续')continue;
+     const tag=stamp(e,true,short);item.append(' ',tag);
+     if(e[0]==='新增')continue;
+     tag.addEventListener('click',ev=>{
+       ev.stopPropagation();
+       const open=tag.getAttribute('aria-expanded')==='true';
+       closeTracking();
+       if(open)return;
+       tag.setAttribute('aria-expanded','true');
+       item.closest('td.sig').append(comparison(e,'track-compare'));
+     });
    }
  }
  const buttons=[];
  function decorate(li,e){
    li.classList.add('track-entry');if(!e||e[0]==='持续')li.classList.add('track-quiet');if(!e)return;
-   const b=stamp(e,false,false);b.type='button';b.setAttribute('aria-expanded','false');
-   const line=(s,c)=>s+(colors[c]&&c!=='info'?' · '+colors[c]+'灯':'');
-   const why=make('span','track-why','昨日　'+line(e[4],e[2])+'\n'+(snap.mode==='closed'?'今日':'盘中')+'　'+line(e[5],e[3]));why.hidden=true;li.append(b,why);
+   const b=stamp(e,false,false);li.append(b);
+   if(e[0]==='新增')return;
+   const why=comparison(e,'track-why');why.hidden=true;li.append(why);
+ }
+ function appendLamp(node,c){
+   if(colors[c]&&c!=='info')node.append(' · ',make('span','track-'+c,colors[c]+'灯'));
+ }
+ function comparison(e,cls){
+   const node=make('span',cls,'昨日　'+e[4]);appendLamp(node,e[2]);
+   node.append('\n'+(snap.mode==='closed'?'今日':'盘中')+'　'+e[5]);appendLamp(node,e[3]);
+   return node;
  }
  for(const b of all('.signal-count-toggle[data-target],.ma-dev-extra summary,.low52-extra summary')){
    const panel=b.dataset.target?document.getElementById(b.dataset.target):b.parentElement;
@@ -2074,7 +2101,7 @@ TRACK_JS = r"""
    let n=0;
    for(const li of all('li',panel)){
      const sym=li.querySelector('.signal-member-symbol')?.textContent.trim();if(!sym)continue;
-     const e=events[sym]?.[kind];decorate(li,e);if(e&&e[0]!=='持续')n++;
+     const e=events[sym]?.[kind];if(e?.[0]==='解除')continue;decorate(li,e);if(e&&e[0]!=='持续')n++;
    }
    for(const ul of all('ul',panel)){
      const rank=li=>{const g=li.querySelector('.signal-member-belong')?.textContent||'';return (/长持|短持|持仓/.test(g)?0:g.includes('重点')?2:4)+Number(li.classList.contains('track-quiet'))};
@@ -2083,7 +2110,7 @@ TRACK_JS = r"""
    buttons.push([b,b.textContent,n,panel]);
  }
  if(Object.values(released).some(a=>a.length)){
-   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().textContent='已解除';
+   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().append(make('span','release-label','已解除'));
    for(const [tone,list] of Object.entries(released)){
      const cell=head.insertCell();cell.className='num';if(!list.length){cell.textContent='—';continue}
      const panel=make('div','signal-members-panel tone-'+tone);panel.hidden=true;panel.id='released-'+tone;host.append(panel);
@@ -2091,18 +2118,51 @@ TRACK_JS = r"""
      for(const [kind,name] of Object.entries(names)){
        const group=list.filter(x=>x[1]===kind);if(!group.length)continue;
        const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name+(kind==='ma_dev'?' · 提示解除':'')),ul);panel.append(block);
-       for(const [sym,,e] of group){const row=rows.get(sym),li=make('li','lamp-'+tone),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.append(a);decorate(li,e);ul.append(li)}
+       for(const [sym,,e] of group){const row=rows.get(sym),current=['red','yellow','green','gray'].find(c=>row.querySelector('.sym-box')?.classList.contains(c))||'gray',li=make('li','lamp-'+current),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.classList.add('track-entry');
+         const previous=make('span','release-detail',(e[1]>1?e[1]+'日':'昨')+'　'+e[4]);
+         appendLamp(previous,e[2]);
+         li.append(a,previous);ul.append(li)}
      }
    }
  }
  root.classList.add('tracked');const bar=make('span','track-switch');root.querySelector('summary').append(bar);
  for(const [i,text] of ['全部','仅变化 '+count].entries()){
    const opt=make('button','',text);opt.type='button';opt.setAttribute('aria-pressed',String(!i));bar.append(opt);
-   opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();root.open=true;root.classList.toggle('changes',!!i);for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
+   opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();closeTracking();root.open=true;root.classList.toggle('changes',!!i);for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
      for(const [b,original,n,p] of buttons){const empty=!!i&&!n;b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
    };
  }
- root.addEventListener('click',ev=>{const b=ev.target.closest('.track-stamp');if(!b)return;const why=b.nextElementSibling;why.hidden=!why.hidden;b.setAttribute('aria-expanded',String(!why.hidden))});
+ function closeTracking(scope=document){
+   for(const b of all('.track-stamp[aria-expanded="true"],.track-tag[aria-expanded="true"]',scope)){
+     b.setAttribute('aria-expanded','false');
+     if(b.classList.contains('track-stamp'))b.nextElementSibling.hidden=true;
+   }
+   all('.track-compare',scope).forEach(x=>x.remove());
+ }
+ root.addEventListener('click',ev=>{
+   const b=ev.target.closest('button.track-stamp');if(!b)return;
+   const open=b.getAttribute('aria-expanded')==='true';closeTracking();
+   if(!open){b.nextElementSibling.hidden=false;b.setAttribute('aria-expanded','true')}
+ });
+ // 灯数面板用 hidden，分组用 open；并排两栏的展开内容在共享区中。
+ new MutationObserver(changes=>{
+   for(const {target} of changes){
+     if(target.hidden)closeTracking(target);
+     if(target.tagName==='DETAILS'&&!target.open){
+       closeTracking(target.closest('.extra-dual,.dual-row')||target);
+       if(target.matches('.zone-card,.group-card')){
+         for(const panel of document.querySelectorAll('.zone-panel,.group-panel')){
+           if(target.id==='group_positions_'+panel.dataset.owner||target.id==='group_'+panel.dataset.owner)closeTracking(panel);
+         }
+       }
+       if(target===root){
+         all('.signal-members-panel').forEach(p=>p.hidden=true);
+         all('.signal-count-toggle').forEach(b=>b.setAttribute('aria-expanded','false'));
+         all('details[open]').forEach(d=>d.open=false);
+       }
+     }
+   }
+ }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','hidden']});
 })();
 """
 
