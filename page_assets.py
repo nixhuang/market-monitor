@@ -1024,6 +1024,8 @@ tr[id^="s-"]{scroll-margin-top:64px}
 .range52-lo{position:relative;flex:none;font-size:12px;line-height:11px;color:var(--range52-label);white-space:nowrap}
 .range52-hi{position:relative;flex:none;font-size:12px;line-height:11px;color:var(--range52-label);white-space:nowrap}
 .range52-track{position:relative;flex:1 1 auto;height:2.1px;background:var(--range-track-line);border-radius:99px}
+.range52-dd .dd-alert{color:var(--lamp-red)}
+.range52-dd{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;line-height:11px;color:var(--range52-label)}
 .range52-gap{position:absolute;top:calc(100% + 2px);left:0;line-height:11px;font-size:12px;color:var(--range52-label)}
 .range52-hi .range52-gap{left:auto;right:0}
 .range52-marker{position:absolute;bottom:100%;width:0;height:0;border-bottom:0;border-left:4.2px solid transparent;border-right:4.2px solid transparent;border-top:9px solid var(--range-marker-border);transform:translateX(-50%);z-index:1}
@@ -1888,7 +1890,7 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
    整条 52 周条与描述文字的距离一律不动；桌面另把两排字号 10 → 12px（横条 flex:1 自动让宽）。 */
 .range52-hi{font-size:13px;line-height:11px;top:-2px}
 .range52-lo{font-size:13px;line-height:11px;top:-2px}
-.range52-dd{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;line-height:11px;color:var(--range52-label)}
+.range52-dd{font-size:13px}
 .range52-gap{font-size:13px;line-height:11px;top:calc(100% + 4px)}
 .quiet-list>summary{font-size:15px;line-height:19.5px}
 .acts .board-return{color:var(--link-blue);background:transparent;border:1px solid var(--control-border);border-radius:8px;padding:7px 15px;margin:0;font-size:16px;line-height:24px}
@@ -2016,13 +2018,11 @@ TRACK_STYLE = r"""
 .brandbar .dca-badge.on{border:1px solid var(--lamp-yellow,#f0c674);color:var(--lamp-yellow,#f0c674);border-radius:99px;padding:0 9px}
 #signalCounts.tracked>summary.grp{gap:6px}
 #signalCounts.tracked>summary .group-stats{flex:0 1 auto;gap:5px;margin-left:0}
-#signalCounts:not(.changes) .target-changes{display:none}
-#signalCounts .target-changes .signal-count-toggle,#signalCounts .target-changes .signal-member-direction{color:var(--purple)}
-#signalCounts .target-changes .percent-change.pos{color:var(--tgt-pos)}
-#signalCounts .target-changes .percent-change.neg{color:var(--tgt-neg)}
-#signalCounts .target-changes .target-space-high .percent-change{text-decoration:underline 1.5px var(--target-high);text-underline-offset:3px}
-#signalCounts.changes .extra-dual:not(:has(.low52-extra)),#signalCounts.changes .ma-near-extra{display:none}
-#signalCounts.changes .extra-dual:has(.low52-extra) .low52-extra{grid-column:1/-1}
+#signalCounts:not(.changes) .target-changes,#signalCounts.changes .target-original{display:none!important}
+#signalCounts .extra-dual .low52-extra,#signalCounts .extra-dual .earnings-extra{grid-column:2}
+#signalCounts .extra-dual .purple-extra{grid-column:1;grid-row:1}
+#signalCounts .extra-dual details>summary.track-empty::after{display:inline-block;visibility:hidden}
+#signalCounts .extra-dual details>summary.track-empty{color:var(--dim);cursor:default}
 #signalCounts .release-part{display:block;padding-left:9px;color:var(--dim)}
 .track-switch{display:flex;gap:4px;margin-left:auto;white-space:nowrap}
 #signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
@@ -2033,10 +2033,12 @@ TRACK_STYLE = r"""
 .stk td.sig .release-main{margin-top:3px;color:var(--dim);font:inherit;white-space:normal;overflow-wrap:anywhere}
 .stk td.sig .track-compare{display:block;margin-top:5px;padding:5px 0 0;border-top:1px solid var(--line);font:inherit;color:var(--dim);white-space:pre-line;text-align:left;overflow-wrap:anywhere}
 #signalCounts .track-stamp,.stk td.sig .track-tag{color:var(--head-blue)}
+#signalCounts .track-stamp .track-duration{color:var(--dim)}
 #signalCounts td .release-label{display:inline-flex;box-sizing:border-box;width:84px;max-width:100%;height:38px;align-items:center;justify-content:center;text-align:center;line-height:1.15}
 #signalCounts .release-label{font-size:14px}
 #signalCounts .signal-member-jump .note{font-size:var(--track-note-size,13px)}
 #signalCounts li .release-detail,#signalCounts li .track-why{font-size:var(--track-note-size,13px)}
+#signalCounts .release-detail .track-duration{color:var(--dim)}
 @media(max-width:600px){#signalCounts{--track-note-size:14px}#signalCounts .release-label{font-size:16px}}
 #signalCounts li.track-entry{display:flow-root;white-space:normal;overflow-wrap:anywhere;min-height:24px;text-align:left}
 #signalCounts .release-detail{display:inline-block;vertical-align:baseline;box-sizing:border-box;max-width:100%;padding-left:8px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:20px;color:var(--dim)}
@@ -2079,7 +2081,10 @@ TRACK_JS = r"""
    if(state!=='持续')el.classList.add('changed');
    if(state==='升级'||state==='降级')el.append(make('span','track-'+from,colors[from]),'→',make('span','track-'+to,colors[to]));
    else if(state!=='持续')el.append(state==='变动'?'变':state==='反转'?'反':state);
-   if(!short&&state!=='新增')el.append((state==='持续'?'':' · ')+days+'日');
+   if(!short&&state!=='新增'){
+     const duration=(state==='持续'?'':' · ')+days+'日';
+     el.append(main?duration:make('span','track-duration',duration));
+   }
    return el;
  }
  for(const [sym,byKind] of Object.entries(events)){
@@ -2137,7 +2142,9 @@ TRACK_JS = r"""
        current=current.replace(/^(上轨|下轨)[▲▼]?\s*(\d+(?:\.\d+)?%)$/, '距$1$2');
      }
    }
-   const previous=make('span',main?'release-history':'release-detail',(e[1]>1?e[1]+'日':'昨')+'　'+old);
+   const previous=make('span',main?'release-history':'release-detail');
+   const age=e[1]>1?e[1]+'日':'昨';
+   previous.append(!main&&e[1]>1?make('span','track-duration',age):age,'　'+old);
    if(colors[e[2]]&&e[2]!=='info'){
      const lamp=make('span','track-'+e[2],colors[e[2]]+'灯');
      if(combo){
@@ -2193,12 +2200,16 @@ TRACK_JS = r"""
    }
  }
  const revisions=Object.entries(snap.target_changes||{}).filter(([sym])=>rows.has(sym));
+ let target=root.querySelector('.purple-extra details');
+ if(revisions.length&&!target){
+   // 没有紫灯但发生调价时，初始化就保留原共识价栏，不在切换时插行。
+   const dual=all('.extra-dual').at(-1),slot=make('div','signal-extra-row purple-extra');
+   target=make('details','text-only target-purple');target.append(make('summary','','—'));
+   slot.append(make('span','pnl-chip','共识价'),target);dual.prepend(slot);
+ }
  if(revisions.length){
-   const table=root.querySelector('table')||root.appendChild(make('table',''));
-   const head=table.insertRow(),body=table.insertRow();head.className='target-changes';body.className='target-changes signal-members-row';
-   head.insertCell().textContent='共识价';const cell=head.insertCell();cell.colSpan=3;cell.className='num';
-   const b=make('button','signal-count-toggle',String(revisions.length));b.type='button';b.dataset.target='changed-targets';b.setAttribute('aria-controls',b.dataset.target);b.setAttribute('aria-expanded','false');cell.append(b);
-   const host=body.insertCell();host.colSpan=4;const panel=make('div','signal-members-panel');panel.id=b.dataset.target;panel.hidden=true;host.append(panel);
+   for(const child of target.children)if(child.tagName!=='SUMMARY')child.classList.add('target-original');
+   const panel=make('div','signal-member-block target-changes');target.append(panel);
    const ul=make('ul','signal-member-list');panel.append(ul);
    for(const [sym,[before,after,source]] of revisions){
      const row=rows.get(sym),li=make('li','track-entry'),a=make('a','signal-member-jump');a.href='#'+row.id;
@@ -2222,7 +2233,7 @@ TRACK_JS = r"""
        why.hidden=true;entry.append(status,why);
      }
      mark(li);
-     for(const node of all('.purple-extra .signal-member-symbol,.extra-detail .signal-member-symbol')){
+     for(const node of all('.purple-extra .target-original .signal-member-symbol')){
        if(node.textContent.trim()===sym&&node.closest('li')?.querySelector('.signal-member-direction'))mark(node.closest('li'));
      }
    }
@@ -2231,13 +2242,19 @@ TRACK_JS = r"""
    for(const item of all(':scope>li',list))item.classList.add('track-entry');
    sortEntries(list);
  }
+ for(const b of all('.ma-near-extra summary,.earnings-extra summary,.purple-extra summary')){
+   const original=b.textContent;
+   buttons.push([b,original,b.closest('.purple-extra')?revisions.length:0,b.parentElement]);
+   if(original==='—'){b.classList.add('track-empty');b.tabIndex=-1;b.setAttribute('aria-disabled','true')}
+ }
+ root.addEventListener('click',ev=>{if(ev.target.closest('.track-empty')){ev.preventDefault();ev.stopPropagation()}},true);
  root.classList.add('tracked');const bar=make('span','track-switch');root.querySelector('summary').append(bar);
  for(const [i,text] of ['全部','仅变化'].entries()){
    const opt=make('button','',text);opt.type='button';opt.setAttribute('aria-pressed',String(!i));bar.append(opt);
    opt.title=i?'仅显示变化，含已解除、共识价新增与改价':'显示全部';
    opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();closeTracking();root.open=true;root.classList.toggle('changes',!!i);
-     if(i)all('.extra-dual details[open]:not(.low52-panel)').forEach(d=>d.open=false);for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
-     for(const [b,original,n,p] of buttons){const empty=!!i&&!n;b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
+     for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
+     for(const [b,original,n,p] of buttons){const empty=i?!n:original==='—';b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
    };
  }
  function closeTracking(scope=document){

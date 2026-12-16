@@ -976,6 +976,9 @@ class PageRenderer:
         dd = d.get('drawdown60')
         dd_text = gap_text(dd) if type(dd) in (int,float) and math.isfinite(dd) and -100<=dd<=0 else '—'
         caption += f'；距近60个交易日最高价回撤 {dd_text}'
+        # 仅按显示精度标色，不参与预警和统计。
+        if dd_text != '—' and round(dd, 1) < -30:
+            dd_text = f'<span class="dd-alert">{dd_text}</span>'
         rail = (f'<div class="range52-rail" role="img" aria-label="{caption}" style="--range-pos:{pos:.1f}%">'
                 f'<span class="range52-lo" aria-hidden="true">{self._context.fmt(low)}{low_gap_html}</span>'
                 f'<div class="range52-track">'
