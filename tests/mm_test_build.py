@@ -829,6 +829,24 @@ function python() {
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_defer_non_position_edits(self):
+        html=(ROOT/'edit.html').read_text(encoding='utf8')
+        js=html[html.index('const isSectorGroup='):html.index('function parseTarget(')]
+        js+=html[html.index('function deferListPublish('):html.index("$('btnSave').onclick=")]
+        js+="""
+const assert=require('node:assert/strict');
+const GROUPS=['positions','focus','technology','energy'].map(key=>({key}));
+const old={positions:{P:{hold:'long'}},focus:{},technology:{T:{note:'a',target:50}},energy:{},group_monitoring:{focus:true}};
+const moved={...old,technology:{},focus:{T:{note:'a',target:50,sector:'technology'}}};
+assert(deferListPublish(old,moved));assert(deferListPublish(moved,old));
+assert(deferListPublish(old,{...old,technology:{},energy:old.technology}));
+assert(deferListPublish(old,{...old,technology:{T:{note:'b',target:50}}}));
+for(const edit of [old,{...moved,positions:{}},{...moved,focus:{}},{...moved,energy:{Z:{}}},
+ {...moved,focus:{T:{note:'a',target:51,sector:'technology'}}},{...moved,group_monitoring:{focus:false}},
+ {...old,positions:{P:{hold:'short'}}},{...old,positions:{...old.positions,T:{}},technology:{}}])assert(!deferListPublish(old,edit));
+"""
+        subprocess.run(['node'],input=js.encode(),check=True)
+
     def test_partial_days_merge_and_restore(self):
         import snapshot_store as st
         from monitor_snapshot import track_signals
@@ -956,7 +974,8 @@ class WorkflowContractTests(unittest.TestCase):
         ensure = (ROOT / ".github/workflows/ensure-morning.yml").read_text(encoding="utf-8")
         daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
         self.assertRegex(ensure, r"concurrency:\s+group: market-monitor-ensure\s+cancel-in-progress: false")
-        self.assertRegex(daily, r"concurrency:\s+group: market-monitor\s+cancel-in-progress: false")
+        self.assertRegex(daily, r"concurrency:\s+#[^\n]+\s+group: .*'monitor-deferred' \|\| 'market-monitor' \}\}\s+cancel-in-progress: false")
+        self.assertIn("if: github.event_name != 'push' || github.event.head_commit.message != '更新非持仓分组或备注 [defer-monitor]'", daily)
         self.assertLess(ensure.index("concurrency:"), ensure.index("jobs:"))
         self.assertIn("python monitor.py --ensure-schedule-run", ensure)
         self.assertNotRegex(ensure, r"(?m)^\s+schedule:")

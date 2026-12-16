@@ -151,7 +151,7 @@ def merge_close(old, new):
     if not keep:
         return new
     merged = dict(base,valid=sorted(keep|set(base['valid'])))
-    for field in ('rows','components'):
+    for field in ('rows','components','targets','sources','gaps'):
         merged[field] = {**{k:v for k,v in prev.get(field,{}).items() if k.split('|')[0] in keep},
                          **base.get(field,{})}
     result = dict(new,base=merged,expected=sorted(set(new['expected'])|keep),

@@ -973,10 +973,14 @@ class PageRenderer:
         high_gap_html = f'<span class="range52-gap">{high_text}</span>'
         caption += f'；从本轮价到低点 {low_text}、到高点 {high_text}（均以本轮价为基数）'
         # 现价三角之上不再写百分比：位置由三角在灰轨上的位置表达，端点下方两行给出涨跌空间。
+        dd = d.get('drawdown60')
+        dd_text = gap_text(dd) if type(dd) in (int,float) and math.isfinite(dd) and -100<=dd<=0 else '—'
+        caption += f'；距近60个交易日最高价回撤 {dd_text}'
         rail = (f'<div class="range52-rail" role="img" aria-label="{caption}" style="--range-pos:{pos:.1f}%">'
                 f'<span class="range52-lo" aria-hidden="true">{self._context.fmt(low)}{low_gap_html}</span>'
                 f'<div class="range52-track">'
                 f'<span class="range52-marker" style="left:{pos:.1f}%"></span></div>'
+                f'<span class="range52-dd" aria-hidden="true">撤 {dd_text}</span>'
                 f'<span class="range52-hi" aria-hidden="true">{self._context.fmt(high)}{high_gap_html}</span>'
                 f'</div>')
         return self._range52_cell(rail, earn_band)

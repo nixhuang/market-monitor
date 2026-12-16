@@ -164,6 +164,17 @@ def _rule_chg_yellow(al, x):
         al.add("chg", f"波动 {x.chg:+.1f}%{x.usual}", "yellow")
 
 
+def _drawdown60(data, price):
+    """含当日，只用60根日期递增且最高价完整的日线。"""
+    highs = (data.get('highs') or [])[-60:]
+    dates = (data.get('dates') or [])[-60:]
+    if (len(highs)!=60 or len(dates)!=60 or not all(isinstance(d,str) and d for d in dates)
+            or any(a>=b for a,b in zip(dates,dates[1:])) or _pos_num(price) is None
+            or any(_pos_num(h) is None for h in highs)):
+        return None
+    return (price / max(price,max(highs)) - 1) * 100
+
+
 def _intraday_extremes(x):
     """盘中触及即算：上轨比当日最高价，下轨比当日最低价；盘中重跑时当前价可能比已有极值更极端。"""
     day_high = (x.data.get("highs") or [None])[-1]
@@ -434,6 +445,7 @@ class RuleEngine:
         x.dist_low = (price / low52 - 1) * 100
         x.low52 = low52          # 52 周区间最低价本身：统计名单里要写出这个价格
         x.range52 = self._context._range52_from_history(data)
+        x.drawdown60 = _drawdown60(data, price)
         x.vol_ratio, x.vol_ratio_date = self._context.completed_day_volume_ratio(sym, data)
         # 2026-11-15 用户「日期和顶栏数据时间不一致直接就不该出现」：量比只认页面目标交易日，
         # 对不上（盘中静默期退回昨天完整日、或日线源滞后）就整体按缺值处理 —— 不报灯、
@@ -861,6 +873,7 @@ class RuleEngine:
             "dist_low": x.dist_low,
             "low52": getattr(x, "low52", None),
             "range52": x.range52,
+            'drawdown60': getattr(x,'drawdown60',None),
             "vol_ratio": x.vol_ratio,
             "vol_ratio_z": getattr(x, "vol_ratio_z", None),
             "vol_ratio_m": getattr(x, "vol_ratio_m", None),

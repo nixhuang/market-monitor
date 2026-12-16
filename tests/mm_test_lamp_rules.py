@@ -62,6 +62,29 @@ class LampRuleConsistency(unittest.TestCase):
         track_signals(snap, prev, {'TEST'})
         self.assertFalse(snap['tracking'])
 
+    def test_invalid_gap(self):
+        from monitor_snapshot import indicator_gaps
+        d={'group':'focus','rsi':{6:40,12:50,24:60},'track_touch':[102,98],'boll_up':104,'boll_dn':96}
+        self.assertNotIn('tech',indicator_gaps(d,'2026-12-15'))
+        self.assertIn('tech',indicator_gaps(dict(d,boll_dn=None),'2026-12-15'))
+
+    def test_drawdown60(self):
+        from monitor_rules import _drawdown60
+        data={'dates':[f'{i:03d}' for i in range(61)],'highs':[200]+[100]*59+[140]}
+        self.assertAlmostEqual(_drawdown60(data,100),-28.57142857)
+        self.assertEqual(_drawdown60(data,140),0)
+        self.assertIsNone(_drawdown60(dict(data,highs=[100]*59),100))
+
+    def test_target_change_uses_prior_close(self):
+        from monitor_snapshot import track_signals
+        prev={}
+        for day,mode,prices in [('14','closed',[100,None,50,60]),('15','manual_or_config',[105,80,50,60]),('15','closed',[105,80,50,60])]:
+            details={str(i):{'target':{'kind':'consensus','price':p,'failed':day=='15' and i==3,'space':day} if p else None} for i,p in enumerate(prices)}
+            snap={'mode':mode,'target_trade_date':'2026-12-'+day,'signal_members':{}}
+            track_signals(snap,prev,details.keys(),details=details)
+            self.assertEqual(snap['target_changes'],{} if day=='14' else {'0':['100.00','105.00','consensus'],'1':[None,'80.00','consensus']})
+            prev=snap
+
     def test_retired_deviation_info_does_not_release(self):
         from monitor_snapshot import track_signals
         prior={'track_closes':{'2026-12-14':{'rows':{'TEST|ma_dev':['ma_dev','info','▲','','偏离 +20%',3]},'valid':['TEST']}}}

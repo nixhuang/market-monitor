@@ -142,6 +142,30 @@ def _part_text(kind, row):
     return row[4].split('·')[0].strip()
 
 
+def indicator_gaps(d, day):
+    """技术组合共用一个状态，任一输入缺失则不推断组合转换。"""
+    def finite(x):
+        return type(x) in (int,float) and math.isfinite(x)
+    def positive(x):
+        return finite(x) and x>0
+    gaps=[]
+    rsi=d.get('rsi') or {}
+    touches=d.get('track_touch') or ()
+    if (len(rsi)!=3 or not all(finite(v) and 0<=v<=100 for v in rsi.values())
+            or len(touches)!=2 or not all(map(positive,touches)) or touches[0]<touches[1]
+            or not positive(d.get('boll_dn')) or not positive(d.get('boll_up')) or d['boll_up']<=d['boll_dn']):
+        gaps.append('tech')
+    if not finite(d.get('ma_gap')) or not positive(d.get('ma_dev_threshold')):
+        gaps.append('ma_dev')
+    if not positive(d.get('low52')) or not finite(d.get('dist_low')) or d['dist_low'] < -1e-8:
+        gaps.append('low52')
+    if not finite(d.get('chg')):
+        gaps.append('chg')
+    if not (positive(d.get('rt_vol_ratio')) or (positive(d.get('vol_ratio')) and d.get('vol_ratio_date')==day)):
+        gaps.append('vol_ratio')
+    return gaps
+
+
 def track_signals(snapshot, previous, valid, limits=None, details=None):
     """最近两次收盘分开保存；同日重算和盘中预览均从前交易日出发。"""
     from market_sessions import previous_session
@@ -181,11 +205,18 @@ def track_signals(snapshot, previous, valid, limits=None, details=None):
                 history[prior] = {**base, 'valid': sorted(known), 'missing_white': True}
     now = _track_rows(snapshot, limits or {})
     events, components = {}, {}
+    gaps = {s:indicator_gaps(d,date) for s,d in (details or {}).items() if 'track_limits' in d and s in valid}
     for key in sorted(old.keys() | now.keys()):
         sym = key.split('|')[0]
         before, after = old.get(key), now.get(key)
         if key.endswith('|ma'):
             continue
+        family=key.split('|')[-1]
+        if family in gaps.get(sym,()):
+            now.pop(key,None)
+            continue
+        if family in base.get('gaps',{}).get(sym,()):
+            continue  # 缺口后的第一日只建立新基线，不假报新增
         if key.endswith('|ma_dev') and before and before[1]=='info':
             # 旧版仅作提示，不产生正式预警解除；未再命中时无事件。
             if not after:
@@ -226,8 +257,35 @@ def track_signals(snapshot, previous, valid, limits=None, details=None):
                 after[5] = before[5]+1
         item = after or before
         events.setdefault(sym, {})[item[0]] = [state,item[5],before[1] if before else '',after[1] if after else '',before[4] if before else '未触发',after[4] if after else _reading(item[0],before,detail)]
+    targets, revisions = {}, {}
+    baseline = base.get('targets',{})
+    for sym,d in (details or {}).items():
+        if sym not in valid or 'target' not in d:
+            continue
+        target = d.get('target') or {}
+        if target.get('failed') or target.get('suspect'):
+            continue
+        price = target.get('price')
+        if price is None and not target:
+            targets[sym] = None
+            continue
+        if not isinstance(price,(int,float)) or isinstance(price,bool) or not math.isfinite(price) or price<=0:
+            continue
+        targets[sym] = f'{price:.2f}'
+        if sym in baseline and baseline[sym]!=targets[sym]:
+            revisions[sym] = [baseline[sym],targets[sym],target.get('kind')]
+    snapshot['target_changes'] = revisions
+    snapshot['target_display'] = {}
+    for sym in revisions:
+        d=details[sym]
+        t=d['target']
+        space=t.get('space')
+        if type(space) in (int,float) and math.isfinite(space):
+            snapshot['target_display'][sym]=[d.get('track_group',''),f'{space:+.1f}%',t.get('band')=='high',base.get('sources',{}).get(sym)]
     if snapshot['mode'] == 'closed':
-        history[date] = {'rows':now,'valid':sorted(valid),'components':components}
+        history[date] = {'rows':now,'valid':sorted(valid),'components':components,'targets':targets,
+                         'sources':{s:(details[s].get('target') or {}).get('kind') for s in targets},
+                         'gaps':gaps}
     snapshot['track_closes'] = {k:history[k] for k in (prior,date) if k in history}
     snapshot['tracking'] = events
     snapshot['track_age_version'] = 3

@@ -4624,7 +4624,7 @@ def _main(argv, runtime, snapshots=None):
             scale = _rule_engine._vol_scale(row.get('vol_sigma'))
             limits[sym] = {'chg': f"黄线 {S['chg_yellow']*scale:.2f}% / 红线 {S['chg_red']*scale:.2f}%",
                            'ma_dev': f'门槛 {MA_DEV_BASE_PCT*scale:.2f}%'}
-            details[sym] = row
+            details[sym] = dict(row,track_group=_member_belong(row))
         monitor_snapshot.track_signals(snapshot, prev_status, valid, limits, details)
         if snapshot['mode']=='closed' and valid and os.environ.get('MM_ARCHIVE_ENABLED')=='1':
             from snapshot_store import collect_close

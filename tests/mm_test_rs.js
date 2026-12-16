@@ -1298,6 +1298,20 @@ async function check(name, fn) {
     assert.equal(f.els.runLightTxt.textContent, '需刷新');
     assert.doesNotMatch(f.els.runLightTxt.textContent, /新结果已发布|成功 ·/);
   });
+  await check('取消确认五秒失效，任务抢先生成时锁定发布按钮', async () => {
+    const f=fixture(); f.data.dispatchSuccess=true;
+    f.win.MMRunStatus.init({getToken:()=> 'github_pat_test'});
+    await f.win.MMRunStatus.startManual();
+    const btn=f.els.btnRunNow;
+    await btn.onclick(); f.advance(5000);
+    f.timers.filter(t=>t.active&&t.ms===5000).at(-1).fn();
+    assert.equal(btn.textContent,'取消');
+    await btn.onclick();assert.equal(btn.textContent,'确认');
+    f.data.run={id:2,event:'workflow_dispatch',display_title:f.data.requestId,status:'completed',conclusion:'success'};
+    await f.win.MMRunStatus.refresh();
+    assert.equal(btn.textContent,'发布');assert.equal(btn.disabled,true);
+    await btn.onclick();assert.equal(f.data.cancels||0,0);
+  });
   await check('运行按钮兼顾取消：跟踪期可确认取消，取消后灯回成功', async () => {
     const f = fixture(); f.data.dispatchSuccess = true;
     f.win.MMRunStatus.init({getToken: () => 'github_pat_test'});
@@ -1313,6 +1327,13 @@ async function check(name, fn) {
     assert.equal(f.data.cancels || 0, 0);
     await f.els.btnRunNow.onclick(); await flush();
     assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '等待');
+    assert.equal(f.els.btnRunNow.disabled,true);
+    await f.els.btnRunNow.onclick();await f.win.MMRunStatus.refresh();
+    assert.equal(f.data.cancels,1);
+    assert.equal(f.els.btnRunNow.textContent,'等待');
+    Object.assign(f.data.run,{status:'completed',conclusion:'cancelled'});
+    await f.win.MMRunStatus.refresh();
     assert.equal(f.els.btnRunNow.textContent, '运行');
     assert.match(f.els.runLightTxt.textContent, /^成功 ·/);
     assert.doesNotMatch(f.els.runLightTxt.textContent, /运行已取消|不是抓取失败/);
@@ -1330,6 +1351,13 @@ async function check(name, fn) {
     assert.equal(f.els.btnRunNow.textContent, '确认');
     await f.els.btnRunNow.onclick(); await flush();
     assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '等待');
+    assert.equal(f.els.btnRunNow.disabled,true);
+    await f.els.btnRunNow.onclick();await f.win.MMRunStatus.refresh();
+    assert.equal(f.data.cancels,1);
+    assert.equal(f.els.btnRunNow.textContent,'等待');
+    Object.assign(f.data.run,{status:'completed',conclusion:'cancelled'});
+    await f.win.MMRunStatus.refresh();
     assert.equal(f.els.btnRunNow.textContent, '运行');
     assert.match(f.els.runLightTxt.textContent, /^成功 ·/);
   });
@@ -1346,6 +1374,13 @@ async function check(name, fn) {
       status: 'in_progress', conclusion: null};
     await f.win.MMRunStatus.refresh(); await flush(); await flush();
     assert.equal(f.data.cancels, 1);
+    assert.equal(f.els.btnRunNow.textContent, '等待');
+    assert.equal(f.els.btnRunNow.disabled,true);
+    await f.els.btnRunNow.onclick();await f.win.MMRunStatus.refresh();
+    assert.equal(f.data.cancels,1);
+    assert.equal(f.els.btnRunNow.textContent,'等待');
+    Object.assign(f.data.run,{status:'completed',conclusion:'cancelled'});
+    await f.win.MMRunStatus.refresh();
     assert.equal(f.els.btnRunNow.textContent, '运行');
   });
   for (const finished of [null, 'failure', 'success']) await check(finished ? '定位时任务已结束，不再取消：'+finished : '取消失败后刷新不重复提交', async () => {

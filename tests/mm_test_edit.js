@@ -824,7 +824,7 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   check(JSON.parse(secondWrite.options.body).sha==='d'.repeat(40)&&decoded(secondWrite).vol_ratio===1.8,
     '下一次保存携带首个有效blob SHA并提交后改1.8');
   finishWrite(secondWrite,'f','a');await secondSave;
-  check(els.rulesDirty.textContent.includes('已提交')&&!els.msg.textContent.includes('尚未保存')&&
+  check(els.rulesDirty.textContent.includes('已保存')&&els.msg.textContent.includes('保存成功，正在重新发布')&&
     ['btnSaveRules','btnSaveDca','btnClearDca'].every(id=>!els[id].disabled),'无新编辑时准确提示本次提交且三个入口恢复可用');
   editSetting('vol_ratio','1.9');
   const failedSave=T.saveRules(els.btnSaveRules),failedWrite=pendingWrites[2];

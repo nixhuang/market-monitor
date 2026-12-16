@@ -921,7 +921,7 @@ details.set[open]>summary{margin-bottom:2px}
 </div>
 </div>
 
-<script src="./run-status.js?v=b3017669b0fede64"></script>
+<script src="./run-status.js?v=28a0234dc88098d3"></script>
 <script>
 const OWNER='nixhuang', REPO='market-monitor', BRANCH='main';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO;
@@ -1090,7 +1090,7 @@ function trackReceipt(file,response){
     return false;
   }
   void Promise.resolve().then(()=>window.MMRunStatus.watchConfig({file,blobSHA,commitSHA})).catch(swallowAbort);
-  setMsg(file+' 已提交，等待看板更新','ok');
+  setMsg('保存成功，正在重新发布……','ok');
   return true;
 }
 window.MMRunStatus.init({owner:OWNER,repo:REPO,branch:BRANCH,getToken:()=>{
@@ -1498,6 +1498,38 @@ async function syncCostRenames(list){
 }
 
 /* ---------- 保存 ---------- */
+// 只允许非持仓移组和备注变更延迟发布；其他字段不明确时走正常发布。
+function deferListPublish(before,after){
+  if(!before||!after)return false;
+  function split(config){
+    const rest={...config},records=new Map();
+    for(const {key} of GROUPS){
+      if(key==='positions')continue;
+      for(const [sym,rec] of Object.entries(config[key]||{})){
+        if(records.has(sym)||!rec||typeof rec!=='object'||Array.isArray(rec))return null;
+        records.set(sym,{key,rec});
+      }
+      delete rest[key];
+    }
+    return {rest:JSON.stringify(rest),records};
+  }
+  const a=split(before),b=split(after);
+  if(!a||!b||a.rest!==b.rest||a.records.size!==b.records.size)return false;
+  let changed=false;
+  for(const [sym,from] of a.records){
+    const to=b.records.get(sym);
+    if(!to)return false;
+    const left={...from.rec},right={...to.rec};
+    if(left.note!==right.note)changed=true;
+    delete left.note;delete right.note;
+    if(from.key!==to.key){
+      carrySector(left,from.key,to.key);
+      changed=true;
+    }
+    if(JSON.stringify(left)!==JSON.stringify(right))return false;
+  }
+  return changed;
+}
 $('btnSave').onclick=async e=>{
   if(holdingsSaving)return;
   if(!loaded||$('groupEditor').disabled){setMsg('清单尚未载入完成，不能保存','err');return;}
@@ -1522,7 +1554,8 @@ $('btnSave').onclick=async e=>{
     return;
   }
   holdingsSaving=true;e.target.disabled=true;setMsg('正在写入 GitHub…','busy');
-  const body={message:'更新自选清单',content:b64enc(text),branch:BRANCH};
+  const deferred=!!SHA&&!pendingRenames.length&&deferListPublish(holdingsBaseline,JSON.parse(text));
+  const body={message:deferred?'更新非持仓分组或备注 [defer-monitor]':'更新自选清单',content:b64enc(text),branch:BRANCH};
   if(SHA)body.sha=SHA;
   const r=await gh('PUT','/contents/holdings.json',body);
   if(r.ok){
@@ -1530,8 +1563,9 @@ $('btnSave').onclick=async e=>{
     const currentText=configText();
     holdingsBaseline=JSON.parse(text);
     changed=currentText!==text||listDraftErrors.size>0;
-    $('dirty').textContent=changed?'有未保存的改动（提交期间又修改了清单）':'清单已提交，等待发布验证';
-    trackReceipt('holdings.json',r.data);
+    $('dirty').textContent=changed?'有未保存的改动（提交期间又修改了清单）':'清单已保存';
+    if(deferred)setMsg('保存成功，暂不发布，下次运行生效。','ok');
+    else trackReceipt('holdings.json',r.data);
     if(pendingRenames.length)await syncCostRenames(pendingRenames);
   }else{
     if(r.status===409)holdingsConflict=true;
@@ -1745,7 +1779,7 @@ async function saveRules(btn){
       if(trackReceipt('settings.json',r.data)){
         settingsBaseline=inputs;
         const dirty=updateSettingsDirty();
-        $('rulesDirty').textContent=dirty?'规则／定投有未保存的改动（提交期间又修改了）':'规则／定投已提交，等待发布验证';
+        $('rulesDirty').textContent=dirty?'规则／定投有未保存的改动（提交期间又修改了）':'规则／定投已保存';
         if(dirty)setMsg('settings.json 本次快照已提交；提交期间新增的规则／定投改动尚未保存，请再次保存','ok');
       }
     }else{

@@ -235,7 +235,16 @@
     if (checkController) checkController.abort();
     checkController = null;
   }
+  let confirmTimer = null, confirmUntil = 0, cancelAwait = false;
+  const confirmText = '请在5秒内再次点击确认，取消本次运行。';
+  function disarmCancel() {
+    window.clearTimeout(confirmTimer);
+    confirmTimer = null;
+    cancelArmed = false;
+    if (checkFeedback === confirmText) checkFeedback = '';
+  }
   function destroy() {
+    disarmCancel();
     destroyed = true;
     cancelCheck();
     cancelPoll();
@@ -697,6 +706,17 @@
     box.setAttribute('aria-live', 'polite');
   }
   function render() {
+    const publishing = manualState.phase === 'generated';
+    if (!activeManual() || publishing) {
+      if (cancelArmed) disarmCancel();
+      if (cancelPending || cancelSending || cancelAwait) {
+        cancelPending = cancelSending = cancelAwait = false;
+        checkPhase = 'busy';
+        checkFeedback = manualState.cancelled ? '本次运行已取消，保留原有数据。' :
+          publishing ? '本次运行已生成，正在发布，无法取消。' :
+          manualState.phase === 'expired' ? '取消结果尚未确认，请核对运行状态。' : manualState.message;
+      }
+    }
     const s = state();
     if (destroyed) return s;
     let message = s.message;
@@ -771,11 +791,10 @@
     if (runBtn) {
       if (runLabel === null) runLabel = runBtn.textContent || '运行';
       const tracking = activeManual();
-      if (!tracking) cancelArmed = false;
-      // 2026-12-14 用户：点运行后到下一次新发布前，这颗按钮兼顾「取消」；点一次变「确认取消」再点才真取消。
-      runBtn.textContent = tracking ? (cancelArmed ? '确认' : '取消') : runLabel;   // 两字等宽，不撑动同排按钮
-      runBtn.disabled = false;   // 未定位到运行编号也可点：先即时找编号，找不到就记下待取消
-      if (cancelPending) runBtn.setAttribute('data-cancel-pending', '1');
+      const waiting = cancelPending || cancelSending || cancelAwait;
+      runBtn.textContent = !tracking ? runLabel : publishing ? '发布' : waiting ? '等待' : cancelArmed ? '确认' : '取消';
+      runBtn.disabled = !!(tracking && (publishing || waiting));
+      if (waiting) runBtn.setAttribute('data-cancel-pending', '1');
       else runBtn.removeAttribute('data-cancel-pending');
       runBtn.onclick = tracking ? () => { void cancelManual(); } : () => { void startManual(); };
     }
@@ -1015,8 +1034,7 @@
         } else if (publicError) manualState.message += '\n' + publicError;
       }
     }
-    if (!activeManual()) cancelPending = false;
-    else if (cancelPending && manual.run_id) void sendCancel(manual.run_id);
+    if (activeManual() && manualState.phase !== 'generated' && cancelPending && manual.run_id) void sendCancel(manual.run_id);
     if (Date.now() - configSince >= MAX_WAIT && activeConfig()) {
       configState = {phase: 'expired', message: '配置跟踪超时；保存记录仍保留，请稍后查运行状态，不代表运行失败'};
     }
@@ -1072,16 +1090,22 @@
       return state();
     }
     cancelSending = true;
+    checkFeedback = '正在取消本次运行……';
+    checkPhase = 'busy';
+    render();
     try {
       await request(apiURL('/actions/runs/' + encodeURIComponent(id) + '/cancel'),
         {method: 'POST', github: true, text: true});
       if (destroyed || manual !== target || !activeManual()) return state();
-      manualState = {phase: 'failed', cancelled: true, message: 'run ' + id + ' 已取消'};
-      checkFeedback = '本次运行已取消；看板继续使用上一版数据。';
+      if (manualState.phase === 'generated' || !cancelSending) return state();
+      // 接受请求并不代表已停止，由原有轮询读取最终结论。
+      cancelAwait = true;
+      checkFeedback = '取消请求已提交，正在等待后台确认……';
       checkPhase = 'busy';
     } catch (error) {
       if (destroyed || manual !== target || !activeManual()) return state();
-      checkFeedback = '取消失败：' + networkMessage(error) + '；请查运行状态。';
+      if (manualState.phase === 'generated' || !cancelSending) return state();
+      checkFeedback = '取消未确认：' + networkMessage(error) + '；继续跟踪，可核对后重试。';
       checkPhase = 'bad';
     } finally {
       if (manual === target) cancelSending = false;
@@ -1091,8 +1115,21 @@
   }
   async function cancelManual() {
     if (destroyed || !activeManual() || !manual) return state();
-    if (!cancelArmed) { cancelArmed = true; render(); return state(); }
-    cancelArmed = false;
+    if (cancelPending || cancelSending || cancelAwait || manualState.phase === 'generated') return state();
+    if (!cancelArmed || Date.now() >= confirmUntil) {
+      disarmCancel();
+      cancelArmed = true;
+      confirmUntil = Date.now() + 5000;
+      checkFeedback = confirmText;
+      checkPhase = 'busy';
+      const armedFor = manual;
+      confirmTimer = window.setTimeout(() => {
+        if (destroyed || manual !== armedFor || !cancelArmed) return;
+        disarmCancel(); render();
+      }, 5000);
+      render(); return state();
+    }
+    disarmCancel();
     if (manual.run_id) return sendCancel(manual.run_id);
     // 还没定位到运行编号：立刻按本次 request_id 查一次，查到就直接取消；查不到先记下，下一轮轮询补发。
     cancelPending = true;
@@ -1150,7 +1187,7 @@
     cancelCheck();
     cancelPoll();
     retrySince = Date.now();
-    cancelArmed = false; cancelPending = false; cancelSending = false;
+    disarmCancel(); cancelPending = false; cancelSending = false; cancelAwait = false;
     manual = {request_id: uuid(), run_id: null, since: Date.now()};
     manualState = {phase: 'dispatching', message: '正在提交运行请求…'};
     const target = manual;
