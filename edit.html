@@ -246,6 +246,7 @@ details.fold>summary,details.set>summary{gap:8px}
   --white:#fff;
   --button-border:#4c6591;
   --list-border:#465e87;
+  --click-underline:#58739e;
   /* 2026-11-26 用户：统计清单分组标题不再用「文字+右侧横线」，改成整条淡底横条、文字居中。
      底色取收起态标题蓝 --head-blue-on 的 12% 透明，深色卡上只比背景亮一点，不抢个股文字；
      与统计外框 --signal-border 同色系。所有清单（单选名单、多选交集、紫灯、到价）共用这一条。 */
@@ -595,7 +596,7 @@ details.set[open]>summary{margin-bottom:2px}
         <div class="setrow"><label>均线周期（天）</label><input id="set_boll_n" inputmode="numeric"></div>
         <div class="setrow"><label>标准差倍数</label><input id="set_boll_k" inputmode="decimal"></div>
         <div class="setrow"><label>贴轨距离（%，固定兜底）</label><input id="set_boll_near_pct" inputmode="decimal"></div>
-        <div class="setrow"><label>自适应贴轨比例（%，0关闭）</label><input id="set_boll_near_band_pct" inputmode="decimal"></div>
+        <div class="setrow"><label>自适应贴轨比例（默认10%，0关闭）</label><input id="set_boll_near_band_pct" inputmode="decimal"></div>
       </div>
       <div class="setsec">趋势均线穿越</div>
       <div class="setgrid">
@@ -801,10 +802,10 @@ details.set[open]>summary{margin-bottom:2px}
 <table class="rule-table" id="glossary-chg-table"><thead><tr><th scope="col">日波动示例</th><th scope="col">黄灯</th><th scope="col">红灯</th></tr></thead><tbody><tr><th scope="row">≤0.8% ×<span data-rule-key="vol_mult_low">0.6</span></th><td>≥<span data-rule-key="chg_low_yellow">3</span>%</td><td>≥<span data-rule-key="chg_low_red">4.8</span>%</td></tr><tr><th scope="row">1.8% ×<span data-rule-key="vol_mult_mid">1</span></th><td>≥<span data-rule-key="chg_mid_yellow">5</span>%</td><td>≥<span data-rule-key="chg_mid_red">8</span>%</td></tr><tr><th scope="row">≥2.8% ×<span data-rule-key="vol_mult_high">1.4</span></th><td>≥<span data-rule-key="chg_high_yellow">7</span>%</td><td>≥<span data-rule-key="chg_high_red">11.2</span>%</td></tr></tbody></table>
 </div>
 <div class="glossary-entry" id="glossary-block-glossary-boll"><h5 id="glossary-boll"><span id="boll-terms" class="rule-anchor"></span>布林逼近 · 自适应</h5>
-<p>布林为<span data-rule-key="boll_n">20</span>日、±<span data-rule-key="boll_k">2</span>倍标准差。逼近范围＝历史日波动×<span data-rule-key="boll_near_factor">0.774</span>（当前<span data-rule-key="boll_near_band_pct">15</span>%设置）；关闭自适应或波动无效时固定<span data-rule-key="boll_near_pct">0.5</span>%。</p>
+<p>布林为<span data-rule-key="boll_n">20</span>日、±<span data-rule-key="boll_k">2</span>倍标准差。逼近范围＝历史日波动×<span data-rule-key="boll_near_factor">0.516</span>（当前<span data-rule-key="boll_near_band_pct">10</span>%设置），自适应结果最低1%、最高3%；关闭自适应或波动无效时固定<span data-rule-key="boll_near_pct">0.5</span>%。</p>
 <table class="rule-table"><thead><tr><th scope="col">假设平时日波动</th><th scope="col">距上轨／下轨多近算逼近</th></tr></thead>
-<tbody><tr><th scope="row">1%</th><td>≤约<span data-rule-key="boll_example_1">0.77</span>%</td></tr><tr><th scope="row">2%</th><td>≤约<span data-rule-key="boll_example_2">1.55</span>%</td></tr><tr><th scope="row">3%</th><td>≤约<span data-rule-key="boll_example_3">2.32</span>%</td></tr></tbody></table>
-<p>日波动来自历史，不是今天涨跌幅，也不是当天带宽的<span data-rule-key="boll_near_band_pct">15</span>%。</p>
+<tbody><tr><th scope="row">1%</th><td>≤约<span data-rule-key="boll_example_1">0.52</span>%</td></tr><tr><th scope="row">2%</th><td>≤约<span data-rule-key="boll_example_2">1.03</span>%</td></tr><tr><th scope="row">3%</th><td>≤约<span data-rule-key="boll_example_3">1.55</span>%</td></tr></tbody></table>
+<p>日波动来自历史，不是今天涨跌幅，也不是当天带宽的<span data-rule-key="boll_near_band_pct">10</span>%。</p>
 <p id="glossary-boll-dual">双轨命中时，只选带符号距离较小的一轨；越轨距离为负，相等选上轨。</p>
 </div>
 <div class="glossary-entry" id="glossary-block-glossary-rsi"><h5 id="glossary-rsi"><span id="rsi-terms" class="rule-anchor"></span>RSI周期与条数</h5>
@@ -1584,7 +1585,7 @@ $('btnReload').onclick=()=>{
 
 /* ---------- 规则阈值（settings.json） ---------- */
 /* MM_SCHEMA_BEGIN：由 page_assets 生成，不手改 */
-const SET_SCHEMA={"defaults":{"boll_n":20,"boll_k":2.0,"boll_near_pct":0.5,"boll_near_band_pct":15.0,"chg_red":4.0,"chg_yellow":2.0,"rsi_high":70,"rsi_low1":30,"rsi_low2":33,"rsi_low":35,"near_52w_low_pct":1.0,"target_space_pct":40.0,"target_high_space_pct":90.0,"target_gap_pct":3.0,"vol_ratio":1.5,"vol_ratio_red":3.0,"vol_ratio_z":2.0,"vol_ratio_red_z":3.6,"ma_short":50,"ma_long":200,"hy_green":350,"hy_red":400,"vix_green":20,"vix_yellow":30,"vix_red":40,"use_realtime":1,"dca_every":0,"dca_start":"","signal_single_open":1,"group_single_open":0},"limits":{"boll_n":[2,250],"boll_k":[0.1,10],"boll_near_pct":[0,100],"boll_near_band_pct":[0,100],"chg_red":[0,100],"chg_yellow":[0,100],"rsi_high":[0,100],"rsi_low1":[0,100],"rsi_low2":[0,100],"rsi_low":[0,100],"near_52w_low_pct":[0,100],"target_space_pct":[40,40],"target_high_space_pct":[90,90],"target_gap_pct":[0,100],"vol_ratio":[0.1,100],"vol_ratio_red":[0.1,100],"vol_ratio_z":[0,10],"vol_ratio_red_z":[0,10],"ma_short":[0,250],"ma_long":[0,250],"hy_green":[0,10000],"hy_red":[0,10000],"vix_green":[0,200],"vix_yellow":[0,200],"vix_red":[0,200],"use_realtime":[0,1],"dca_every":[0,10000],"signal_single_open":[0,1],"group_single_open":[0,1]},"integers":["boll_n","ma_short","ma_long","use_realtime","dca_every","signal_single_open","group_single_open"],"excluded":{"ma_short":[1],"ma_long":[1]},"relations":[{"keys":["chg_yellow","chg_red"],"strict":false,"skip_zero":false},{"keys":["rsi_low1","rsi_low2","rsi_low","rsi_high"],"strict":true,"skip_zero":false},{"keys":["vol_ratio","vol_ratio_red"],"strict":false,"skip_zero":false},{"keys":["vol_ratio_z","vol_ratio_red_z"],"strict":false,"skip_zero":true},{"keys":["ma_short","ma_long"],"strict":false,"skip_zero":true},{"keys":["hy_green","hy_red"],"strict":false,"skip_zero":false},{"keys":["vix_green","vix_yellow","vix_red"],"strict":false,"skip_zero":false}]};
+const SET_SCHEMA={"defaults":{"boll_n":20,"boll_k":2.0,"boll_near_pct":0.5,"boll_near_band_pct":10.0,"chg_red":4.0,"chg_yellow":2.0,"rsi_high":70,"rsi_low1":30,"rsi_low2":33,"rsi_low":35,"near_52w_low_pct":1.0,"target_space_pct":40.0,"target_high_space_pct":90.0,"target_gap_pct":3.0,"vol_ratio":1.5,"vol_ratio_red":3.0,"vol_ratio_z":2.0,"vol_ratio_red_z":3.6,"ma_short":50,"ma_long":200,"hy_green":350,"hy_red":400,"vix_green":20,"vix_yellow":30,"vix_red":40,"use_realtime":1,"dca_every":0,"dca_start":"","signal_single_open":1,"group_single_open":0},"limits":{"boll_n":[2,250],"boll_k":[0.1,10],"boll_near_pct":[0,100],"boll_near_band_pct":[0,100],"chg_red":[0,100],"chg_yellow":[0,100],"rsi_high":[0,100],"rsi_low1":[0,100],"rsi_low2":[0,100],"rsi_low":[0,100],"near_52w_low_pct":[0,100],"target_space_pct":[40,40],"target_high_space_pct":[90,90],"target_gap_pct":[0,100],"vol_ratio":[0.1,100],"vol_ratio_red":[0.1,100],"vol_ratio_z":[0,10],"vol_ratio_red_z":[0,10],"ma_short":[0,250],"ma_long":[0,250],"hy_green":[0,10000],"hy_red":[0,10000],"vix_green":[0,200],"vix_yellow":[0,200],"vix_red":[0,200],"use_realtime":[0,1],"dca_every":[0,10000],"signal_single_open":[0,1],"group_single_open":[0,1]},"integers":["boll_n","ma_short","ma_long","use_realtime","dca_every","signal_single_open","group_single_open"],"excluded":{"ma_short":[1],"ma_long":[1]},"relations":[{"keys":["chg_yellow","chg_red"],"strict":false,"skip_zero":false},{"keys":["rsi_low1","rsi_low2","rsi_low","rsi_high"],"strict":true,"skip_zero":false},{"keys":["vol_ratio","vol_ratio_red"],"strict":false,"skip_zero":false},{"keys":["vol_ratio_z","vol_ratio_red_z"],"strict":false,"skip_zero":true},{"keys":["ma_short","ma_long"],"strict":false,"skip_zero":true},{"keys":["hy_green","hy_red"],"strict":false,"skip_zero":false},{"keys":["vix_green","vix_yellow","vix_red"],"strict":false,"skip_zero":false}]};
 const SET_DEFS=SET_SCHEMA.defaults;
 const SET_KEYS=Object.keys(SET_DEFS);
 const SET_LIMITS=SET_SCHEMA.limits;
@@ -1877,7 +1878,7 @@ function applyRuleValues(){
     ['low','mid','high'].forEach(function(t){vals['chg_'+t+'_'+lv]=+((Number(SET['chg_'+lv])*mult[t]).toFixed(6));});
   });
   ['low','mid','high'].forEach(function(t){vals['ma_dev_'+t]=+(20*mult[t]).toFixed(1);});
-  var f=+(Number(SET.boll_near_band_pct||15)/100*4*1.29).toFixed(6);
+  var f=+(Number(SET.boll_near_band_pct??SET_DEFS.boll_near_band_pct)/100*4*1.29).toFixed(6);
   vals.boll_near_factor=f;
   [1,2,3].forEach(function(n){vals['boll_example_'+n]=+(f*n).toFixed(2);
                               vals['ma_example_'+n]=Math.min(3,Math.max(0.5,0.5*n));});

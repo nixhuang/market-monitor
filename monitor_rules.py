@@ -656,7 +656,8 @@ class RuleEngine:
         sigma = getattr(x, "vol_sigma", None)
         if band_pct > 0 and isinstance(sigma, (int, float)) and not isinstance(sigma, bool) \
                 and math.isfinite(sigma) and sigma > 0:
-            return band_pct / 100 * 4 * self._context._BOLL_SIGMA_FACTOR * sigma
+            adaptive = band_pct / 100 * 4 * self._context._BOLL_SIGMA_FACTOR * sigma
+            return min(3.0, max(1.0, adaptive))
         return float(self._context.S["boll_near_pct"])
 
 

@@ -133,7 +133,7 @@ GLOSSARY_BODY = r"""<div class="rules-body" id="glossaryRulesBody">
 <p>涨跌幅和均线偏离共用前${vol_lookback}个交易日的日波动，不含当天。日波动从0.8%升至2.8%时，门槛从基准的${vol_mult_low}倍线性升到${vol_mult_high}倍，超出范围取两端值。有效日收益不足${vol_min_returns}个时用基准。</p>
 ${chg_threshold_table}
 <h5 id="glossary-boll">布林逼近 · 自适应</h5>
-<p>布林为${boll_n}日、±${boll_k}倍标准差。逼近范围＝历史日波动×${boll_near_factor}（当前${boll_near_band_pct}%设置）；关闭自适应或波动无效时固定${boll_near_pct}%。</p>
+<p>布林为${boll_n}日、±${boll_k}倍标准差。逼近范围＝历史日波动×${boll_near_factor}（当前${boll_near_band_pct}%设置），自适应结果最低1%、最高3%；关闭自适应或波动无效时固定${boll_near_pct}%。</p>
 <table class="rule-table"><thead><tr><th scope="col">假设平时日波动</th><th scope="col">距上轨／下轨多近算逼近</th></tr></thead>
 <tbody><tr><th scope="row">1%</th><td>≤约${boll_example_1}%</td></tr><tr><th scope="row">2%</th><td>≤约${boll_example_2}%</td></tr><tr><th scope="row">3%</th><td>≤约${boll_example_3}%</td></tr></tbody></table>
 <p>日波动来自历史，不是今天涨跌幅，也不是当天带宽的${boll_near_band_pct}%。</p>
@@ -742,6 +742,7 @@ PAGE_PALETTE = """:root{
   --white:#fff;
   --button-border:#4c6591;
   --list-border:#465e87;
+  --click-underline:#58739e;
   /* 2026-11-26 用户：统计清单分组标题不再用「文字+右侧横线」，改成整条淡底横条、文字居中。
      底色取收起态标题蓝 --head-blue-on 的 12% 透明，深色卡上只比背景亮一点，不抢个股文字；
      与统计外框 --signal-border 同色系。所有清单（单选名单、多选交集、紫灯、到价）共用这一条。 */
@@ -947,7 +948,7 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-count-toggle[data-target$="-red"][aria-expanded="true"]{background:var(--count-red-bg)}
 #signalCounts .signal-count-toggle[data-target$="-yellow"][aria-expanded="true"]{background:var(--count-yellow-bg)}
 #signalCounts .signal-count-toggle[data-target^="signal-members-gray-"][aria-expanded="true"]{background:var(--count-gray-bg);border-color:var(--count-gray-border)}
-#signalCounts .signal-member-jump{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--list-border)}
+#signalCounts .signal-member-jump{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--click-underline)}
 #signalCounts .signal-member-jump:hover{color:var(--head-blue);border-bottom-color:var(--head-blue)}
 .signal-member-jump:focus-visible{color:var(--head-blue);border-bottom-color:var(--head-blue)}
 #signalCounts .text-only{margin:8px 0 0;border:1px solid var(--quiet-border);border-radius:8px;background:var(--quiet-bg);text-align:left}
@@ -2032,10 +2033,14 @@ TRACK_STYLE = r"""
 .track-switch{display:flex;gap:4px;margin-left:auto;white-space:nowrap}
 #signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
 #signalCounts .track-switch button[aria-pressed=true]{background:#162945;color:#f3f7ff;border-color:#83ade6}
-#signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:underline dotted var(--list-border);text-underline-offset:3px}
-#signalCounts .track-stamp.track-new,.stk td.sig .track-tag.track-new{cursor:default;text-decoration:none}
+#signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:none}
+/* 与股票代码使用相同的点线；贴着行框底部绘制，不增加行高。 */
+#signalCounts button.track-stamp,.stk td.sig button.track-tag{position:relative}
+#signalCounts button.track-stamp::after,.stk td.sig button.track-tag::after{content:"";position:absolute;inset:auto 0 0;border-bottom:1px dotted var(--click-underline);pointer-events:none}
+#signalCounts .track-stamp.track-new,.stk td.sig .track-tag.track-new{cursor:default}
 #signalCounts .track-stamp{float:right;clear:right;margin-left:6px;font-size:16px;line-height:22px;font-weight:400}
 .stk td.sig .release-main{margin-top:3px;color:var(--dim);font:inherit;white-space:normal;overflow-wrap:anywhere}
+.stk td.sig .release-minus{font-size:1.25em;font-weight:600;line-height:0;vertical-align:middle}
 .stk td.sig .track-compare{display:block;margin-top:5px;padding:5px 0 0;border-top:1px solid var(--line);font:inherit;color:var(--dim);white-space:pre-line;text-align:left;overflow-wrap:anywhere}
 #signalCounts .track-stamp,.stk td.sig .track-tag{color:var(--head-blue)}
 #signalCounts .track-stamp .track-duration{color:var(--dim)}
@@ -2102,7 +2107,8 @@ TRACK_JS = r"""
        if(!joint||kind==='boll')released[e[2]==='info'?'gray':e[2]].push([sym,joint?'boll_rsi':kind,e]);
        const cell=row.querySelector('td.sig');
        if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
-         const line=make('div','release-main','- '+names[kind]+' · ');
+         const line=make('div','release-main');
+         line.append(make('span','release-minus','-'),' '+names[kind]+' · ');
          line.append(releaseText(kind,e,true));cell.append(line);
        }
        continue;
@@ -2111,7 +2117,9 @@ TRACK_JS = r"""
      const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
      const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日贴近[上下]轨/.test(x.textContent));
      if(short&&e[0]==='持续')continue;
-     const tag=stamp(e,true,short);item.append(' ',tag);
+     const tag=stamp(e,true,short);
+     // 组合信号的灯条和文字缩进在内层，状态必须跟随同一段文字换行。
+     (item.querySelector('.sig-zone')||item).append(' ',tag);
      if(e[0]==='新增')continue;
      tag.addEventListener('click',ev=>{
        ev.stopPropagation();

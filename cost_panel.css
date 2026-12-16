@@ -312,7 +312,7 @@
 .dual-body > ul.cost-contrib[data-owner="day"] .cncn,
 .dual-body > ul.cost-contrib[data-owner="day"] .cv,
 .dual-body > ul.cost-contrib[data-owner="day"] .ca { font-size: 15px; }
-.dual-body > ul.cost-contrib[data-owner="day"] .signal-member-jump { display: inline-block; max-width: 100%; vertical-align: top; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--list-border); }
+.dual-body > ul.cost-contrib[data-owner="day"] .signal-member-jump { display: inline-block; max-width: 100%; vertical-align: top; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--click-underline); }
 .cost-contrib .cbar {
   order: 4;
   position: relative;
@@ -541,7 +541,7 @@
 .pi-pname .pi-pp:last-child { margin-right: -.5em; }
 .pi-pname a { color: inherit; text-decoration: none; }
 /* 2026-12-15 用户：盈亏明细可跳转的代码与当日清单一致，加 1px 点虚线，一眼看出能点。 */
-.pi-pname a.signal-member-jump { border-bottom: 1px dotted var(--list-border); }
+.pi-pname a.signal-member-jump { border-bottom: 1px dotted var(--click-underline); }
 .pi-pamt, .pi-ppct, .pi-pmv, .pi-pw { font-weight: 400; white-space: nowrap; }
 .pi-pname { grid-column: 1; max-width: var(--pi-name-w); }
 .pi-pamt { grid-column: 3; text-align: left; }

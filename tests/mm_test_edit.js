@@ -253,7 +253,7 @@ if(process.argv.includes('--layout-fixture')){
 }else{
 // 独立固定历史默认值，不能用生成器自身的值充当期望值而漏掉默认参数漂移。
 const expectedDefaults = {
-  boll_n:20,boll_k:2,boll_near_pct:0.5,boll_near_band_pct:15,chg_red:4,chg_yellow:2,
+  boll_n:20,boll_k:2,boll_near_pct:0.5,boll_near_band_pct:10,chg_red:4,chg_yellow:2,
   rsi_high:70,rsi_low1:30,rsi_low2:33,rsi_low:35,near_52w_low_pct:1,
   target_space_pct:40,target_high_space_pct:90,target_gap_pct:3,vol_ratio:1.5,vol_ratio_red:3,vol_ratio_z:2,vol_ratio_red_z:3.6,
   ma_short:50,ma_long:200,hy_green:350,hy_red:400,

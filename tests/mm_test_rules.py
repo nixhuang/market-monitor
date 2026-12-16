@@ -1365,7 +1365,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('overflow: hidden', name)
         link = re.search(r'\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.signal-member-jump\s*\{([^}]*)\}', css)[1]
         for declaration in ('display: inline-block', 'line-height: 20px', 'max-width: 100%',
-                            'border-bottom: 1px dotted var(--list-border)', 'color: var(--text)'):
+                            'border-bottom: 1px dotted var(--click-underline)', 'color: var(--text)'):
             self.assertIn(declaration, link)
         self.assertNotRegex(link, r'(?:^|;)\s*(?:height|max-height)\s*:')
         # 此为源契约，不代替真实边框box未被cn-name或祖先裁切的几何验收。
@@ -2265,8 +2265,10 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
     @unittest.skip("2026-12-15 新规则表口径：旧档位守门已由规则表一致性测试取代")
     def test_boll_adaptive_matches_actual_formula_and_off_switch(self):
         monitor.S.update(boll_near_band_pct=25, boll_near_pct=0.75, boll_n=30, boll_k=3)
-        self.assertAlmostEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=2)),
-                               0.25 * 4 * monitor._BOLL_SIGMA_FACTOR * 2)
+        self.assertEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=4)), 3.0)
+        self.assertAlmostEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=2)), 2.58)
+        self.assertEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=0.4)), 1.0)
+        self.assertAlmostEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=1)), 1.29)
         self.assertEqual(monitor._boll_near_pct(SimpleNamespace(vol_sigma=None)), 0.75)
         body = page_assets.glossary_body(monitor.S, monitor._rule_constants())
         text = plain_text(body)
@@ -2567,7 +2569,7 @@ assert.equal(scrolledBy,-650);     // 短持仓收起后下方内容同样原地
                 '#signalCounts .signal-members-panel.tone-red .signal-member-metric{color:var(--lamp-red)}',
                 '#signalCounts .signal-members-panel.tone-yellow .signal-member-metric{color:var(--lamp-yellow)}',
                 '#signalCounts .signal-members-panel.tone-gray .signal-member-metric{color:var(--text)}',
-                '#signalCounts .signal-member-jump{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--list-border)}',
+                '#signalCounts .signal-member-jump{color:var(--text);text-decoration:none;border-bottom:1px dotted var(--click-underline)}',
                 '#signalCounts .signal-members-panel p{margin:4px 0;color:var(--text)}'):
             self.assertIn(single, css, '单选文字原有颜色、字号与间距不随多选改动')
         self.assertIn('#signalCounts .signal-name-lamp{content:"";display:inline-block;'

@@ -394,7 +394,7 @@ class PageRenderer:
     量比按当天股价涨跌分上下；布林+RSI 按轨道 + RSI 条数分上下；
     方向算不出来时给「平盘 / 方向待下次更新」，不硬塞进 ▲ 或 ▼。"""
         if kind == 'ma_dev':
-            return ('▼','偏离长均线，在下方') if d['dev'].startswith('-') else ('▲','偏离长均线，在上方')
+            return ('▼','下偏离长均线') if d['dev'].startswith('-') else ('▲','上偏离长均线')
         if kind == "vol_ratio":
             # 名单里存的是已经算好的方向标记，不回查 chg（成员字典里没有行情字段）
             for marker in d.get("indicators") or []:
@@ -887,8 +887,10 @@ class PageRenderer:
         groups = [g for g in self._context._signal_description_groups(d)
                   if g['kind'] not in ('target','vol_ratio','ma_dev') and not any(t.startswith('均线偏离 ') for t in g['texts'])]
         if d.get('ma_near'):
-            text = '与长均线持平' if d['ma_gap']==0 else '贴近长均线 '+d['ma_dev_pct']
-            groups.append({'kind':'ma_near','level':'','texts':[text+f"（长均线价：{d['ma_reference']:,.2f}）"]})
+            line = f"长均线（{d['ma_reference']:,.2f}）"
+            side = '上' if d['ma_gap'] > 0 else '下'
+            text = f'与{line}持平' if d['ma_gap']==0 else f"贴近{line}{side} {d['ma_dev_pct']}"
+            groups.append({'kind':'ma_near','level':'','texts':[text]})
         columns, flowing = [[], []], []
         combo_level = ""
         for index, group in enumerate(groups):
@@ -1683,11 +1685,11 @@ class PageRenderer:
             lamp = d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "unknown"
             dist = str(d.get("dev") or d.get("ma_dev") or d.get("ma_distance") or "")
             arrow = self._context._grp_arrow("▼" if dist.startswith("-") else "▲") if dist else ""
-            metric_html = (f'<span class="signal-member-metric">{pct_html(esc("偏离" + dist))}</span>'
+            metric_html = (f'<span class="signal-member-metric">{pct_html(esc(dist if near else "偏离" + dist))}</span>'
                            if dist else "")
             row = self._extra_member_row(d, symbol, lamp, metric_html, arrow)
             (down if dist.startswith("-") else up).append(row)
-        # 2026-12-12 用户：按上偏移／下偏移分组，标题沿用统计面板既有 .signal-member-block h5
+        # 2026-12-12 用户：按上偏离长均线／下偏离长均线分组，标题沿用统计面板既有 .signal-member-block h5
         # 规格（三角走 _grp_arrow 的涨跌色），组内沿用原来的分组顺序与灯色。
         def group(shape, label, rows):
             if not rows:
@@ -1703,7 +1705,7 @@ class PageRenderer:
                 f'<button type="button" class="signal-filter-toggle" data-kind="ma_dev" '
                 f'aria-pressed="false" aria-label="选择均线偏离叠加条件">均线偏离</button>'
                 f'<details class="earnings-week ma-deviation"><summary>{len(up) + len(down)}</summary>'
-                f'{group("▲", "上偏移", up)}{group("▼", "下偏移", down)}</details></div>')
+                f'{group("▲", "上偏离长均线", up)}{group("▼", "下偏离长均线", down)}</details></div>')
 
 
     def _low52_panel(self, snapshot):
@@ -1956,7 +1958,7 @@ class PageRenderer:
             filters[kind] = rec
 
         if new_ma:
-            add_overlay_filter('ma','均线',dev_entries,len(dev_entries),lambda d:'贴近长均线 '+d['dev'])
+            add_overlay_filter('ma','均线',dev_entries,len(dev_entries),lambda d:d['dev'])
         elif dev_entries:
             add_overlay_filter("ma_dev", "均线偏离", dev_entries, len(dev_entries),
                                lambda d: (f"均线偏离 {d.get('dev')}" if d.get("dev")

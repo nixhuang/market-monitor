@@ -5994,7 +5994,7 @@ class TestCurrentMa(unittest.TestCase):
             self.assertEqual([x['gap'] for x in snap['ma_near']][:1],[0])
             self.assertEqual(snap['signal_counts']['ma_dev'],{'label':'均线偏离','red':2,'yellow':2,'purple':0})
             html=monitor._signal_counts_card(snap)
-            for label in ('贴近在上方','贴近在下方','偏离长均线，在上方','偏离长均线，在下方','data-kind="ma_dev"'):
+            for label in ('贴近在上方','贴近在下方','上偏离长均线','下偏离长均线','data-kind="ma_dev"'):
                 self.assertIn(label,html)
             x.data['dates']=['2026-12-14'];al=monitor._Alerts();monitor._rule_moving_averages(al,x)
             self.assertEqual(al.marks,[])
@@ -6512,9 +6512,9 @@ class TestMaMergedStatistics(unittest.TestCase):
         self.assertIn('data-kind="ma_dev"', out)
         extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
         self.assertIn('<summary>1</summary>', extra)
-        self.assertIn('上偏移 1 只', extra)       # 2026-12-12：按上/下偏移分组，用既有 h5 规格
+        self.assertIn('上偏离长均线 1 只', extra)       # 2026-12-12：按上/下偏离长均线分组，用既有 h5 规格
         self.assertIn('arrow-band-up', extra)
-        self.assertNotIn('下偏移', extra)
+        self.assertNotIn('下偏离长均线', extra)
         self.assertIn('>DEV<', extra)
         self.assertIn('arrow-band-up', extra)
         self.assertIn('偏离<span class="num-up">+12.5%</span>', extra)
@@ -6534,7 +6534,7 @@ class TestMaMergedStatistics(unittest.TestCase):
         self.assertIn('>BOTH<', panel('yellow', out2))
 
     def test_ma_deviation_extra_row_groups_up_and_down(self):
-        """2026-12-12 用户：均线偏离清单按上偏移／下偏移分组，各带数量，组内灯色与数值不变。"""
+        """2026-12-12 用户：均线偏离清单按上偏离长均线／下偏离长均线分组，各带数量，组内灯色与数值不变。"""
         def row(sym, dev):
             return {'symbol': sym, 'group': 'position', 'level': 'green', 'price': 100.0,
                     'note': '', 'hold': 'long', 'signal_marks': [('ma', 'red')],
@@ -6545,11 +6545,11 @@ class TestMaMergedStatistics(unittest.TestCase):
         out = monitor._signal_counts_card(snap)
         extra = out.split('ma-dev-extra', 1)[1].split('</details>', 1)[0]
         self.assertIn('<summary>4</summary>', extra)
-        self.assertIn('上偏移 2 只', extra)
-        self.assertIn('下偏移 2 只', extra)
+        self.assertIn('上偏离长均线 2 只', extra)
+        self.assertIn('下偏离长均线 2 只', extra)
         self.assertEqual(extra.count('class="signal-member-block"'), 2)
         self.assertEqual(extra.count('<h5>'), 2)
-        up, down = extra.split('上偏移 2 只', 1)[1].split('下偏移 2 只', 1)
+        up, down = extra.split('上偏离长均线 2 只', 1)[1].split('下偏离长均线 2 只', 1)
         self.assertIn('>U1<', up); self.assertIn('>U2<', up)
         self.assertNotIn('>D1<', up); self.assertNotIn('>D2<', up)
         self.assertIn('>D1<', down); self.assertIn('>D2<', down)

@@ -12,7 +12,7 @@ SETTING_SCHEMA = {
     "boll_n": _number(20, 2, 250, integer=True),
     "boll_k": _number(2.0, 0.1, 10),
     "boll_near_pct": _number(0.5, 0, 100),
-    "boll_near_band_pct": _number(15.0, 0, 100),
+    "boll_near_band_pct": _number(10.0, 0, 100),
     "chg_red": _number(4.0, 0, 100, order=("chg", 1)),
     "chg_yellow": _number(2.0, 0, 100, order=("chg", 0)),
     "rsi_high": _number(70, 0, 100, order=("rsi", 3)),

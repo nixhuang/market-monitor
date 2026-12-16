@@ -1012,7 +1012,7 @@ test('当日面板标题维持统一字号，仅面板内容文字各增加1px',
   assert.match(CSS,/#dayPnlCard > summary \.dp-amt,#dayPnlCard > summary \.dp-pct\s*\{[^}]*font-size:\s*16px;\s*font-weight:\s*400/);
   assert.match(CSS,/\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.cnsym\s*\{[^}]*font-size:\s*16px/);
   assert.match(CSS,/\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.cncn,[\s\S]*?\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.ca\s*\{[^}]*font-size:\s*15px/);
-  assert.match(CSS,/\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.signal-member-jump\s*\{[^}]*color:\s*var\(--text\)[^}]*text-decoration:\s*none[^}]*border-bottom:\s*1px dotted var\(--list-border\)/);
+  assert.match(CSS,/\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.signal-member-jump\s*\{[^}]*color:\s*var\(--text\)[^}]*text-decoration:\s*none[^}]*border-bottom:\s*1px dotted var\(--click-underline\)/);
   assert.doesNotMatch(CSS,/\.dual-body\s*>\s*ul\.cost-contrib\[data-owner="day"\]\s+\.signal-member-jump(?::hover|:focus-visible)/);
   assert.doesNotMatch(CSS,/\.dual-body > ul\.cost-contrib\[data-owner="day"\] \.cn-name(?::has\([^}]*\)|\s*>\s*\.signal-member-jump)/);
   // 不以固定15.75px名称盒裁切16px文字底边：链接用自然盒高，横向仍省略。
