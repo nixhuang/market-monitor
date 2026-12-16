@@ -105,7 +105,7 @@ STK_HEAD = ''
 # 只改这几栏——涨跌幅等栏目行内三角照旧，别把没要求的栏目一起改了。
 # 所有按方向分组的栏目都分框展示：三角只出现在框标题（也就是名单最前面），
 # 单独指标和组合条件同一套位置、同一套大小，不再一个在名称前一个在名称后。
-_BLOCK_PANEL_KINDS = ("vol_ratio", "boll_rsi", "ma", "ma_cross", "ma_band",
+_BLOCK_PANEL_KINDS = ("ma_dev", "vol_ratio", "boll_rsi", "ma", "ma_cross", "ma_band",
                       "rsi", "boll", "chg")
 
 
@@ -393,6 +393,8 @@ class PageRenderer:
 
     量比按当天股价涨跌分上下；布林+RSI 按轨道 + RSI 条数分上下；
     方向算不出来时给「平盘 / 方向待下次更新」，不硬塞进 ▲ 或 ▼。"""
+        if kind == 'ma_dev':
+            return ('▼','偏离长均线，在下方') if d['dev'].startswith('-') else ('▲','偏离长均线，在上方')
         if kind == "vol_ratio":
             # 名单里存的是已经算好的方向标记，不回查 chg（成员字典里没有行情字段）
             for marker in d.get("indicators") or []:
@@ -480,6 +482,8 @@ class PageRenderer:
         """成员行里跟在代码后面的数值；只带本轮已算出来的值，缺就留空不编。"""
         if kind in ("chg", "vol_ratio"):
             return d.get("metric") or "数值待下次更新"
+        if kind == 'ma_dev':
+            return d['dev']
         if kind == "rsi":
             return d.get("rsi_hits") or "条数待下次更新"
         if kind == "boll":
@@ -850,7 +854,10 @@ class PageRenderer:
         if kind == "low52" and text.startswith(("52周低位", "触及52周新低")) and "低点价：" not in text:
             value = d.get("low52")
             if valid_price(value):
-                text += f"（低点价：{value:,.2f}）"
+                gap = d.get('dist_low')
+                match = re.search(r'距低点\s*([+-]?\d+(?:\.\d+)?%)',text)
+                distance = f'{gap:+.1f}%' if isinstance(gap,(float,int)) and not isinstance(gap,bool) and math.isfinite(gap) else match[1] if match else ''
+                text = f'52周低位价：{value:,.2f}' + (' 距'+distance if distance else '')
         return text
 
 
@@ -878,7 +885,10 @@ class PageRenderer:
         # 投影层过滤：共识价与量比都不再写进个股描述（量比改由价格区数字灯级表达）。
         # 与仅改排版一样，统计仍消费原 signals/marks，判灯与统计名单一点不变。
         groups = [g for g in self._context._signal_description_groups(d)
-                  if g["kind"] not in ("target", "vol_ratio")]
+                  if g['kind'] not in ('target','vol_ratio','ma_dev') and not any(t.startswith('均线偏离 ') for t in g['texts'])]
+        if d.get('ma_near'):
+            text = '与长均线持平' if d['ma_gap']==0 else '贴近长均线 '+d['ma_dev_pct']
+            groups.append({'kind':'ma_near','level':'','texts':[text+f"（长均线价：{d['ma_reference']:,.2f}）"]})
         columns, flowing = [[], []], []
         combo_level = ""
         for index, group in enumerate(groups):
@@ -1029,6 +1039,8 @@ class PageRenderer:
         dev_cls = " ma-dev-hit" if dev_txt != "—" and d.get("ma_dev_hit") else ""
         # 2026-12-14 用户：价格区「均 ±N%」跟周涨跌幅一样用涨跌色（+绿/-红），达标只改下划线。
         dev_cls += " up" if dev_txt.startswith("+") else " down" if dev_txt.startswith("-") else ""
+        if d.get('ma_dev_level') in ('red','yellow'):
+            dev_cls += ' ma-dev-'+d['ma_dev_level']
         ratio = d.get("rt_vol_ratio") if snapshot.get("mode") != "closed" else d.get("vol_ratio")
         vol_txt = f"{ratio:.1f}×" if number(ratio) else "—"
         # 量比不再写进个股描述，改由这个数字自身表达灯级；等级只读规则层已写入的 marks，
@@ -1652,14 +1664,14 @@ class PageRenderer:
                 f'{arrow + " " if arrow else ""}{metric_html}</li>')
 
 
-    def _ma_deviation_panel(self, entries):
+    def _ma_deviation_panel(self, entries, near=False):
         """和紫灯／财报同款的额外行：按钮 + 展开清单，不写红黄白三格。"""
         if not entries:
             return ""
         esc = lambda v: html_lib.escape(str(v), quote=True)
         order = {g["item_group"]: i for i, g in enumerate(self._context._display_groups())}
         up, down = [], []
-        for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
+        for d in sorted(entries, key=lambda x: abs(x['gap']) if near else _member_sort_key(x, order)):
             symbol = self._context.normalize_symbol(d["symbol"])
             lamp = d.get("level") if d.get("level") in ("red", "yellow", "green", "gray") else "unknown"
             dist = str(d.get("dev") or d.get("ma_dev") or d.get("ma_distance") or "")
@@ -1676,6 +1688,10 @@ class PageRenderer:
             title = self._context._block_title_html("ma_dev", shape, label)
             return (f'<div class="signal-member-block"><h5>{title} {len(rows)} 只</h5>'
                     f'<ul>{"".join(rows)}</ul></div>')
+        if near:
+            return ('<div class="signal-extra-row ma-near-extra"><button type="button" class="signal-filter-toggle" data-kind="ma" aria-pressed="false">均线</button>'
+                    f'<details class="earnings-week ma-near"><summary>{len(entries)}</summary>'
+                    f'{group("▲", "贴近在上方", up)}{group("▼", "贴近在下方", down)}</details></div>')
         return (f'<div class="signal-extra-row ma-dev-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="ma_dev" '
                 f'aria-pressed="false" aria-label="选择均线偏离叠加条件">均线偏离</button>'
@@ -1699,7 +1715,8 @@ class PageRenderer:
         for d in sorted(entries, key=lambda x: _member_sort_key(x, order)):
             symbol = self._context.normalize_symbol(d["symbol"])
             low = d.get("low52_price")
-            metric = f'<span class="signal-member-metric">低点价 {esc(low)}</span>' if low else ""
+            distance = ' 距'+esc(d['low52_gap']) if d.get('low52_gap') else ''
+            metric = f'<span class="signal-member-metric">低点{esc(low)}{distance}</span>' if low else ''
             lines.append(self._extra_member_row(d, symbol, "red", metric))
         return (f'<div class="signal-extra-row low52-extra">'
                 f'<button type="button" class="signal-filter-toggle" data-kind="low52" '
@@ -1752,6 +1769,12 @@ class PageRenderer:
             or (v.get("pending") and kind == "ma")
             for kind, v in counts.items() if kind not in ("fund", "target")
         ) or any(gray_by_kind.get(g) for g in ("rsi", "boll", "boll_rsi")) or bool(dev_entries)
+        new_ma = 'ma_near' in snapshot
+        if new_ma:
+            dev_entries = snapshot['ma_near']
+            had_active = had_active or bool(dev_entries)
+            kinds_iter = [('ma_dev',counts.get('ma_dev',{'label':'均线偏离'})) if k=='ma' else (k,v)
+                          for k,v in kinds_iter if k!='ma_dev']
         for kind, v in kinds_iter:
             # 全 0 的类目照样占一行：三格写「—」，名单面板为空，行高／位置每天一致。
             if v.get("pending") and kind == "ma":
@@ -1807,6 +1830,8 @@ class PageRenderer:
                         direction = self._context._member_icons(d, kind, level).strip() if icon else ""
                         # 分框栏目的框标题已经写了方向，行尾不再重复同一句
                         metric = "" if kind in self._context._NO_ROW_METRIC_KINDS else self._context._member_metric_text(d, kind)
+                        if kind == 'boll' and not icon:
+                            metric = d.get('boll_distance','')
                         if kind == 'vol_ratio':
                             metric = _VOL_ET.sub('', metric)
                         value = f' <span class="signal-member-metric">{pct_html(self._context.arrow_html(esc(metric)))}</span>' if metric else ""
@@ -1885,7 +1910,7 @@ class PageRenderer:
                          f'<tr class="signal-members-row"><td colspan="4">{"".join(panels)}</td></tr>')
         earnings_panel = self._context._earnings_week_panel(snapshot)
         purple_panel = self._context._target_purple_panel(snapshot)
-        ma_dev_panel = self._ma_deviation_panel(dev_entries)
+        ma_dev_panel = self._ma_deviation_panel(dev_entries,near=new_ma)
         low52_panel = self._low52_panel(snapshot)
         if (not pnl_available and not had_active and not earnings_panel and not purple_panel
                 and not ma_dev_panel and not low52_panel and (
@@ -1923,8 +1948,9 @@ class PageRenderer:
                     }
             filters[kind] = rec
 
-        if dev_entries:
-            # 均线偏离只做「同时满足」里的独立条件，字色留白，不冒充红黄白灯。
+        if new_ma:
+            add_overlay_filter('ma','均线',dev_entries,len(dev_entries),lambda d:'贴近长均线 '+d['dev'])
+        elif dev_entries:
             add_overlay_filter("ma_dev", "均线偏离", dev_entries, len(dev_entries),
                                lambda d: (f"均线偏离 {d.get('dev')}" if d.get("dev")
                                           else self._context._filter_detail(d, "ma", "均线偏离")))
@@ -2073,9 +2099,11 @@ class PageRenderer:
                 lamp = r.get("level") if r.get("level") in ("red", "yellow", "green", "gray") else "unknown"
                 # 白灯名单同样按「三档分组 + 档内个股自身灯级」排；旧的只按 group_order 会
                 # 让 utilities / consumer_discretionary 这些末尾行业的红黄灯固定垫底。
+                gap = re.search(r'还差\s*\d+(?:\.\d+)?%', str(r.get('detail',''))) if kind=='boll' else None
+                distance = f' <span class="signal-member-metric">{esc(gap[0])}</span>' if gap else ''
                 blocks[key].append((_member_sort_key(r, group_order),
                                     f'<li class="lamp-{lamp}"><a class="signal-member-jump" href="#{self._context._stock_anchor_id(r["symbol"])}">'
-                                    f'<span class="signal-member-symbol{self._etf_cls(r["symbol"], bool(r.get("etf")), r.get("note"))}">{esc(r["symbol"])}</span>{note}</a>{belong}</li>'))
+                                    f'<span class="signal-member-symbol{self._etf_cls(r["symbol"], bool(r.get("etf")), r.get("note"))}">{esc(r["symbol"])}</span>{note}</a>{belong}{distance}</li>'))
                 rec = filter_members.setdefault(self._context.instrument_identity(r["symbol"]), {
                     "s": r["symbol"], "n": r.get("note") if isinstance(r.get("note"), str) else "",
                     "g": self._context._member_belong(r),

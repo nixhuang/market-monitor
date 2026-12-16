@@ -15,7 +15,9 @@ def _track_rows(snapshot, limits):
     rows = {}
     for kind, name in _TRACK_NAMES.items():
         levels = snapshot.get('signal_members', {}).get(kind, {})
-        if kind == 'ma_dev':
+        if kind == 'ma':
+            continue
+        if kind == 'ma_dev' and not levels:
             levels = {'info': (snapshot.get('ma_deviation') or {}).get('members', [])}
         elif kind in ('boll','rsi','boll_rsi'):
             # 白灯与个股总灯色独立，波动距离不参与条件变动判定。
@@ -85,9 +87,9 @@ def _track_transition(before, after):
         a, b = tech(before), tech(after)
         if a[0]*b[0] == -1 or a[1]*b[1] == -1:
             return '反转'
-        if old_kind != kind:
-            return '变动'
-        changed = a != b
+        if old_kind != kind and opposite and not (a[0]*b[0] or a[1]*b[1]):
+            return '反转'
+        changed = old_kind != kind or a != b
         if kind == 'boll':
             # 同轨突破后回到逼近不重复提醒；反向越轨才重置。
             crossed = lambda row: bool(re.search('突破|跌破', row[4]))
@@ -102,7 +104,45 @@ def _track_transition(before, after):
     return '变动' if changed else '持续'
 
 
-def track_signals(snapshot, previous, valid, limits=None):
+def _parts(row):
+    if not row:
+        return set()
+    return {'boll','rsi'} if row[0]=='boll_rsi' else {row[0]}
+
+
+def _reading(kind, signal, d):
+    down = signal[2] in ('▼','↓')
+    if kind == 'boll':
+        band = d.get('boll_dn' if down else 'boll_up')
+        price = d.get('track_touch',(None,None))[int(down)]
+        if band and price:
+            gap = (price-band)/band*100*(1 if down else -1)
+            return ('下轨▼ ' if down else '上轨▲ ')+(f'{gap:.2f}%' if gap>=0 else f'越轨 {-gap:.2f}%')
+    if kind == 'rsi' and d.get('rsi') and all(v is not None for v in d['rsi'].values()):
+        hits = d.get('track_hits',(None,None))[int(down)]
+        if hits is not None:
+            return ('超卖' if down else '超买')+str(hits)+'条'
+    if kind == 'chg' and d.get('chg') is not None:
+        return f"{d['chg']:+.2f}%"
+    if kind == 'vol_ratio':
+        ratio = d.get('rt_vol_ratio') or d.get('vol_ratio')
+        if ratio is not None:
+            return f'{ratio:.1f}×'
+    if kind == 'ma_dev':
+        return d.get('ma_dev_pct') or ''
+    return ''
+
+
+def _part_text(kind, row):
+    if row[0] == kind:
+        return row[4]
+    match = re.search(r'RSI\s*\d+条[^·]*',row[4])
+    if kind == 'rsi':
+        return match[0].strip() if match else 'RSI'
+    return row[4].split('·')[0].strip()
+
+
+def track_signals(snapshot, previous, valid, limits=None, details=None):
     """最近两次收盘分开保存；同日重算和盘中预览均从前交易日出发。"""
     from market_sessions import previous_session
     date = snapshot['target_trade_date']
@@ -111,7 +151,7 @@ def track_signals(snapshot, previous, valid, limits=None):
     if not history and previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and (previous.get('data_lag') or {}).get('fresh'):
         # 旧版无逐股覆盖记录，只比较确实有过信号的标的，不猜新增。
         history[prior] = {'rows':_track_rows(previous, {}), 'valid':[]}
-    if previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and prior in history:
+    if previous.get('mode') == 'closed' and previous.get('target_trade_date') == prior and prior in history and not history[prior].get('verified'):
         # 旧版收盘追踪漏存了白灯；只用同日原始名单补齐，不覆盖已有的连续天数。
         saved = dict(history[prior].get('rows', {}))
         for key, record in _track_rows(previous, {}).items():
@@ -140,29 +180,54 @@ def track_signals(snapshot, previous, valid, limits=None):
                 known = valid.copy()
                 history[prior] = {**base, 'valid': sorted(known), 'missing_white': True}
     now = _track_rows(snapshot, limits or {})
-    events = {}
+    events, components = {}, {}
     for key in sorted(old.keys() | now.keys()):
         sym = key.split('|')[0]
         before, after = old.get(key), now.get(key)
+        if key.endswith('|ma'):
+            continue
+        if key.endswith('|ma_dev') and before and before[1]=='info':
+            before = None
+        if key.endswith('|ma_dev') and details is not None and not (details.get(sym) or {}).get('ma_dev_pct'):
+            now.pop(key,None)
+            continue
         if sym not in valid:
             now.pop(key, None)
             continue
+        detail = (details or {}).get(sym,{})
+        if key.endswith('|tech'):
+            prior_parts = base.get('components',{}).get(sym,{})
+            for part in sorted(_parts(after)):
+                same = part in _parts(before) and before[2] == after[2]
+                age = prior_parts.get(part,[0])[0]+1 if same else 1
+                components.setdefault(sym,{})[part] = [age,_reading(part,after,detail) or _part_text(part,after)]
+            for part in sorted(_parts(before)-_parts(after)):
+                age,text = prior_parts.get(part,[1,_part_text(part,before)])
+                value = _reading(part,before,detail)
+                if details is not None and not value:
+                    continue
+                events.setdefault(sym,{})[part] = ['解除',age,before[1],'',text,value,before[0]]
+            if not after:
+                continue
         if not before and (sym not in known or (key.endswith('|tech') and history.get(prior, {}).get('missing_white'))):
             continue
         if not after:
+            if before[0] in ('chg','vol_ratio'):
+                continue
             state = '解除'
         elif not before:
             state = '新增'
         else:
             state = _track_transition(before, after)
-            if state != '反转':
+            if state not in ('反转','升级','降级'):
                 after[5] = before[5]+1
         item = after or before
-        events.setdefault(sym, {})[item[0]] = [state,item[5],before[1] if before else '',after[1] if after else '',before[4] if before else '未触发',after[4] if after else '未触发']
+        events.setdefault(sym, {})[item[0]] = [state,item[5],before[1] if before else '',after[1] if after else '',before[4] if before else '未触发',after[4] if after else _reading(item[0],before,detail)]
     if snapshot['mode'] == 'closed':
-        history[date] = {'rows':now,'valid':sorted(valid)}
+        history[date] = {'rows':now,'valid':sorted(valid),'components':components}
     snapshot['track_closes'] = {k:history[k] for k in (prior,date) if k in history}
     snapshot['tracking'] = events
+    snapshot['track_age_version'] = 3
 
 # 各类信号的统计名称（status.json 的 signal_counts 用）；顺序即展示顺序
 SIGNAL_KINDS = (
@@ -770,10 +835,24 @@ class SnapshotBuilder:
             if (isinstance(low, (int, float)) and not isinstance(low, bool)
                     and math.isfinite(low) and low > 0):
                 member["low52_price"] = f"{low:,.2f}"
+                gap = d.get('dist_low')
+                if isinstance(gap,(float,int)) and not isinstance(gap,bool) and math.isfinite(gap):
+                    member['low52_gap'] = f'{gap:+.1f}%'
         if kind == "rsi" and indicators:
             member["rsi_hits"] = " / ".join(str(marker["label"]) for marker in indicators)
         if kind == "boll" and indicators:
             member["boll_state"] = " / ".join(marker["label"] for marker in indicators)
+            state = member['boll_state']
+            if ('上轨' in state) != ('下轨' in state):
+                down = '下轨' in state
+                band = d.get('boll_dn' if down else 'boll_up')
+                touch = (d.get('track_touch') or (None,None))[int(down)]
+                if all(isinstance(v,(int,float)) and math.isfinite(v) and v>0 for v in (band,touch)):
+                    gap = (touch-band)/band*100*(1 if down else -1)
+                    action = '还差' if gap>0 else ('跌破' if down else '突破')
+                    member['boll_distance'] = f'{action}{abs(gap):.2f}%' if gap else ''
+                elif match := re.search(r'还差\s*\d+(?:\.\d+)?%',str(d.get('boll_alert_text') or '')):
+                    member['boll_distance'] = match[0]
         if kind in ("chg", "vol_ratio") and d.get("chg") == 0 and not isinstance(d.get("chg"), bool):
             member["flat"] = True
 
@@ -877,6 +956,24 @@ class SnapshotBuilder:
                             "timing": e.get("timing") or "", "kind": e.get("kind") or ""})
         return sorted(members, key=lambda m: (m["date"], priority.get(m["group"], len(self._context.GROUPS)), m["symbol"]))
 
+
+    def apply_ma_view(self,snapshot,items):
+        near, graded = [], {'red':[], 'yellow':[], 'purple':[]}
+        seen = set(self._context.RISK_IDENTITIES)
+        for d in items:
+            key = self._context.instrument_identity(d.get('symbol',''))
+            if key in seen or d.get('reference_only') or not self._valid_stat_price(d):
+                continue
+            seen.add(key)
+            record = {k:d.get(k) or '' for k in ('symbol','note','hold','group','level')}
+            record.update(dev=d.get('ma_dev_pct'),gap=d.get('ma_gap'),threshold=d.get('ma_dev_threshold'))
+            if d.get('ma_near'):
+                near.append(record)
+            if d.get('ma_dev_level') in ('red','yellow'):
+                graded[d['ma_dev_level']].append(record)
+        snapshot['ma_near'] = sorted(near,key=lambda r:abs(r['gap']))
+        snapshot['signal_members']['ma_dev']=graded
+        snapshot['signal_counts']['ma_dev']={'label':'均线偏离',**{k:len(v) for k,v in graded.items()}}
 
     def ma_deviation_members(self, items, asof):
         """2026-12-08 用户：均线偏离和财报一样只是信息名单，不产生报灯。
@@ -1146,6 +1243,8 @@ class SnapshotBuilder:
         }
         snapshot["signal_members"]["ma"] = ma_members
         snapshot["signal_counts"]["ma"] = {"label": "均线", **{level: len(entries) for level, entries in ma_members.items()}}
+        if any('ma_near' in d for d in items):
+            self.apply_ma_view(snapshot,items)
         snapshot["data_time_text"] = self._context.market_data_time(snapshot)
         snapshot["market_risk"] = self._context.market_risk_summary(macro)
         snapshot["risk_quotes"] = {key: {field: (macro.get(key) or {}).get(field) for field in

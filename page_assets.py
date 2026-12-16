@@ -113,9 +113,9 @@ LAMP_RULE_TABLE = (
     '<tr><td>52周低位</td>'
     '<td colspan="3">红灯；统计里另有名单</td></tr>'
     '<tr><td>均线偏离 · 自适应</td>'
-    '<td colspan="3">不报灯 · 价格区「均」加红下划线 · 进统计清单</td></tr>'
-    '<tr><td>均线（当日到过±${ma_long_band_pct}%带或收盘穿越）</td>'
-    '<td class="cell-yellow" colspan="3">黄灯</td></tr>'
+    '<td colspan="3">绝对偏离达自适应门槛报黄灯，达门槛1.5倍报红灯</td></tr>'
+    '<tr><td>均线（现价在±${ma_long_band_pct}%内）</td>'
+    '<td colspan="3">仅供参考，不报灯</td></tr>'
     '<tr><td>量比 · 收盘自适应／盘中分段固定</td>'
     '<td colspan="3">收盘：达自适应门槛报红／黄；'
     '盘中或分布无效：红≥${vol_ratio_red}×、黄≥${vol_ratio}×'
@@ -148,12 +148,11 @@ ${vol_example_table}
 <p>盘中量比＝（当日累计量÷已开盘分钟）÷（${vol_ratio_base}日均量÷全日分钟）。开盘按常规交易日等效分钟（已开盘分钟÷当日全日分钟×390）放宽门槛；半日市按当日实际交易时长折算，之后回到固定门槛（红≥${vol_ratio_red}×、黄≥${vol_ratio}×）。放宽的是门槛，显示仍是原始折算值。</p>
 <p>开盘不足${intraday_vol_quiet_min}分钟、非交易时段或盘中值无效时退回最近完整日；收盘分布无效或自适应关闭用固定门槛，完整日量比缺失则不判。</p>
 <h5 id="glossary-ma">均线 · 固定 200 日</h5>
-<p>只算一条 200 日均线，带＝均线价上下各${ma_long_band_pct}%。到过带看当天最高／最低，不看收盘；上穿／跌破比昨收对昨日均线、今收对今日均线。设置页不调整。</p>
-<p>黄灯八种：▲ 进带在上方／▼ 进带在下方／■ 与均线相等／■ 进带（方向缺失）／▲ 跳空上穿／▲ 上穿／▼ 跳空跌破／▼ 跌破。「跳空」＝换边但全天没到过带。</p>
+<p>仅看现价距长均线是否在 ±${ma_long_band_pct}% 内。分上方和下方，持平归入上方。日内触及、穿越不报灯，不追踪变化。</p>
 <p>统计面板 ▼ 进带／穿越放红格、▲ 放黄格；个股仍只报黄灯。</p>
 <h5 id="glossary-ma-dev">均线偏离 · 自适应</h5>
 <p>偏离＝（现价÷均线价−1）×100%。按绝对值判断，基准${ma_dev_base}%，随日波动连续调整至${ma_dev_low}%～${ma_dev_high}%。</p>
-<p>达标期间列入统计，价格区「均 ±x.x%」加红下划线；不报灯，不影响其他预警。</p>
+<p>绝对偏离达到门槛报黄灯，达到门槛的1.5倍报红灯。参与个股综合判灯，价格区「均」用对应灯色下划线标记。</p>
 <h5 id="glossary-target">目标／共识价</h5>
 <p>有效手填目标价优先；未手填才用自动平均共识价。空间＝（目标／共识价÷现价−1）×100%。</p>
 <p>达到按昨收与现价判断，不用日内高低曾触及代替。失败旧共识不参与，有效手填价不受影响。</p>
@@ -922,6 +921,7 @@ tr:first-child td{border-top:none}
 #signalCounts .signal-members-panel.tone-yellow .signal-member-metric{color:var(--lamp-yellow)}
 #signalCounts .signal-members-panel.tone-gray .signal-member-metric{color:var(--text)}
 /* 2026-12-12 用户：52 低位只让描述性数值跟这条指标自身的等级走；代码／备注／所属沿用统计名单原色。 */
+#signalCounts .low52-panel.tone-red>summary,
 #signalCounts .low52-panel.tone-red li{color:var(--lamp-red)}
 #signalCounts .low52-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
 #signalCounts .signal-member-block{margin:0 0 4px}
@@ -1525,6 +1525,8 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 /* 振幅同理只在数字上着色：显示值 >6% 黄、>10% 红；纯显示，不报灯、不进统计（2026-11-12）。 */
 /* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时，数字加红色下划线。
    只做可见标记，不改数字本身的涨跌色，也不点亮任何灯。 */
+.px-v.ma-dev-hit.ma-dev-red{text-decoration-color:var(--red)}
+.px-v.ma-dev-hit.ma-dev-yellow{text-decoration-color:var(--yellow)}
 .px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1px;text-underline-offset:2px}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
@@ -2019,6 +2021,7 @@ TRACK_STYLE = r"""
 #signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:underline dotted var(--list-border);text-underline-offset:3px}
 #signalCounts .track-stamp.track-new,.stk td.sig .track-tag.track-new{cursor:default;text-decoration:none}
 #signalCounts .track-stamp{float:right;clear:right;margin-left:6px;font-size:16px;line-height:22px;font-weight:400}
+.stk td.sig .release-main{margin-top:3px;color:var(--dim);font:inherit;white-space:normal;overflow-wrap:anywhere}
 .stk td.sig .track-compare{display:block;margin-top:5px;padding:5px 0 0;border-top:1px solid var(--line);font:inherit;color:var(--dim);white-space:pre-line;text-align:left;overflow-wrap:anywhere}
 #signalCounts .track-stamp,.stk td.sig .track-tag{color:var(--head-blue)}
 #signalCounts td .release-label{display:inline-flex;box-sizing:border-box;width:84px;max-width:100%;height:38px;align-items:center;justify-content:center;text-align:center;line-height:1.15}
@@ -2049,11 +2052,11 @@ TRACK_JS = r"""
  const released={red:[],yellow:[],gray:[]};let count=0;
  function stamp(e,main,short){
    const [state,days,from,to]=e,el=make('button',main?'track-tag':'track-stamp');
-   if(state==='新增')return make('span',el.className+' changed track-new','新增');
+   if(state==='新增')return make('span',el.className+' changed track-new','新');
    el.type='button';el.setAttribute('aria-expanded','false');
    if(state!=='持续')el.classList.add('changed');
    if(state==='升级'||state==='降级')el.append(make('span','track-'+from,colors[from]),'→',make('span','track-'+to,colors[to]));
-   else if(state!=='持续')el.append(state);
+   else if(state!=='持续')el.append(state==='变动'?'变':state==='反转'?'反':state);
    if(!short&&state!=='新增')el.append((state==='持续'?'':' · ')+days+'日');
    return el;
  }
@@ -2061,8 +2064,17 @@ TRACK_JS = r"""
    const row=rows.get(sym);if(!row)continue;
    for(const [kind,e] of Object.entries(byKind)){
      if(!Object.hasOwn(names,kind))continue;
+     if(e[0]==='解除'&&['chg','vol_ratio'].includes(kind))continue;
      if(e[0]!=='持续')count++;
-     if(e[0]==='解除'){released[e[2]==='info'?'gray':e[2]].push([sym,kind,e]);continue}
+     if(e[0]==='解除'){
+       released[e[2]==='info'?'gray':e[2]].push([sym,kind,e]);
+       const cell=row.querySelector('td.sig');
+       if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
+         const line=make('div','release-main',names[kind]+'已解除 · ');
+         line.append(releaseText(kind,e,true));cell.append(line);
+       }
+       continue;
+     }
      if(['ma_dev','vol_ratio'].includes(kind))continue;
      const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
      const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日贴近[上下]轨/.test(x.textContent));
@@ -2086,6 +2098,14 @@ TRACK_JS = r"""
    if(e[0]==='新增')return;
    const why=comparison(e,'track-why');why.hidden=true;li.append(why);
  }
+ function releaseText(kind,e,main){
+   const old=kind==='ma'?e[4].replace(/(^|[^0-9])200日均线/g,'$1长均线'):e[4];
+   const previous=make('span',main?'release-history':'release-detail',(e[1]>1?e[1]+'日':'昨')+'　'+old);
+   if(e[6]==='boll_rsi')previous.append(' · 组合');
+   appendLamp(previous,e[2]);
+   if(e[5]&&e[5]!=='未触发')previous.append(' → '+(main?(snap.mode==='closed'?'今日 ':'盘中 '):'')+e[5]);
+   return previous;
+ }
  function appendLamp(node,c){
    if(colors[c]&&c!=='info')node.append(' · ',make('span','track-'+c,colors[c]+'灯'));
  }
@@ -2097,7 +2117,7 @@ TRACK_JS = r"""
  for(const b of all('.signal-count-toggle[data-target],.ma-dev-extra summary,.low52-extra summary')){
    const panel=b.dataset.target?document.getElementById(b.dataset.target):b.parentElement;
    const kind=b.closest('tr,.signal-extra-row')?.querySelector('[data-kind]')?.dataset.kind;
-   if(!panel||!Object.hasOwn(names,kind))continue;
+   if(!panel||kind==='ma'||!Object.hasOwn(names,kind))continue;
    let n=0;
    for(const li of all('li',panel)){
      const sym=li.querySelector('.signal-member-symbol')?.textContent.trim();if(!sym)continue;
@@ -2119,9 +2139,7 @@ TRACK_JS = r"""
        const group=list.filter(x=>x[1]===kind);if(!group.length)continue;
        const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name+(kind==='ma_dev'?' · 提示解除':'')),ul);panel.append(block);
        for(const [sym,,e] of group){const row=rows.get(sym),current=['red','yellow','green','gray'].find(c=>row.querySelector('.sym-box')?.classList.contains(c))||'gray',li=make('li','lamp-'+current),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.classList.add('track-entry');
-         const previous=make('span','release-detail',(e[1]>1?e[1]+'日':'昨')+'　'+e[4]);
-         appendLamp(previous,e[2]);
-         li.append(a,previous);ul.append(li)}
+         li.append(a,releaseText(kind,e,false));ul.append(li)}
      }
    }
  }
@@ -2189,28 +2207,13 @@ PAGE_INTERACTION_JS = RULES_INTERACTION_JS + r"""
   }
   function closeOthers(keep) {
     if (isFree(keep)) return;
-    closeSubFolds();
     document.querySelectorAll("details.card[open]").forEach(function(other) {
       if (other === keep || isFree(other)) return;
       other.open = false;
     });
   }
-  // 2026-11-23：展开其他分组时，统计里展开的子板块（空间/财报/到价）也一并收起；统计、仓位两个大栏本身仍保持展开。
-  // （2026-11-24：仓位里的盈亏明细已改为常显、不折叠，不在这里处理。）
-  function closeSubFolds() {
-    document.querySelectorAll("#signalCounts details[open]").forEach(function(d) {
-      d.open = false;
-    });
-  }
-  window.__mmCloseOtherGroups = closeOthers;   // 统计名单跳转 / FIND 定位时显式调用
-  // 2026-11-26 用户：长/短持仓是 .zone-card，不命中下面 .card 的捕获；点它们的标题展开时，
-  // 也要像其它普通分组一样收起统计里已展开的紫灯／财报等子板块。仓位大栏不在此列。
-  document.addEventListener("click", function(event) {
-    const sm = event.target instanceof Element ? event.target.closest("details[id^='group_'] > summary") : null;
-    const card = sm && sm.parentElement;
-    if (!card || card.open || !/^group_positions_/.test(card.id)) return;
-    closeSubFolds();
-  }, true);
+  // 主表只管理自身分组，统计清单保留独立展开状态。
+  window.__mmCloseOtherGroups = closeOthers;
   // click 捕获阶段同步关：晚一帧再关会让页面高度在滚动定位之后才变，视口落到清单半中间。
   document.addEventListener("click", function(event) {
     const sm = event.target instanceof Element ? event.target.closest("details.card > summary") : null;

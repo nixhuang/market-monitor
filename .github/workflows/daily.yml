@@ -91,6 +91,7 @@ jobs:
       MM_EVENT: ${{ inputs.source == 'schedule-fallback' && 'schedule' || github.event_name }}
       MM_REQUEST_ID: ${{ inputs.request_id }}
       MM_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      MM_ARCHIVE_ENABLED: '1'
       MM_RETRY_ATTEMPT: ${{ inputs.retry_attempt }}
       MM_RETRY_DAY: ${{ inputs.retry_day }}
       GH_TOKEN: ${{ github.token }}
@@ -254,6 +255,20 @@ jobs:
       - name: 发布原站点
         if: steps.commit.outputs.result == 'committed'
         uses: actions/deploy-pages@v4
+
+      - name: 缺数时只保存有效收盘，不替换站点及发布状态
+        if: steps.gen.outcome == 'success' && steps.gen.outputs.publish == 'no'
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/close.json" || exit 0
+          git config user.name market-bot
+          git config user.email bot@users.noreply.github.com
+          git fetch origin main
+          expected=$(<"$RUNNER_TEMP/rolling-base")
+          test -n "$expected"
+          oid=$(python snapshot_store.py partial "$(git rev-parse origin/main)")
+          ref=refs/heads/mm-snapshots-v1
+          git push --force-with-lease="$ref:$expected" origin "$oid:$ref"
 
       - name: 判断是否允许延迟重试
         id: retry-plan

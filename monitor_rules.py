@@ -652,6 +652,7 @@ class RuleEngine:
         """布林上下轨命中情况 → [(还差百分之多少, 文字)]；<=0 表示已经穿过去了。
     另外标出「连续第几日贴近轨道」——远离一天就断，再贴近重新从第一日算。"""
         near = self._context._boll_near_pct(x)
+        x.actual_boll_near = near
         streak = self._context.boll_streak(x.closes, int(self._context.S["boll_n"]), float(self._context.S["boll_k"]), near,
                              highs=x.data.get("highs"), lows=x.data.get("lows"))
         hits = []
@@ -762,16 +763,40 @@ class RuleEngine:
             log_ratio = math.log(ratio)
             yellow = m / 2 + (s / 2) * self._context.S["vol_ratio_z"] + math.log(self._context.S["vol_ratio"]) / 2
             red = m / 2 + (s / 2) * self._context.S["vol_ratio_red_z"] + math.log(self._context.S["vol_ratio_red"]) / 2
+            x.volume_limits = ('log',yellow,red)
             level = "red" if log_ratio >= red else "yellow" if log_ratio >= yellow else ""
             if level:
                 al.add("vol_ratio", f"量比 {ratio:.1f}×", level)
             return   # 有效自适应未达标，不按固定倍数补灯
+        x.volume_limits = ('ratio',self._context.S['vol_ratio'],self._context.S['vol_ratio_red'])
         level = "red" if ratio >= self._context.S["vol_ratio_red"] else "yellow" if ratio >= self._context.S["vol_ratio"] else ""
         if level:
             al.add("vol_ratio", f"量比 {ratio:.1f}×", level)
 
 
     def _rule_moving_averages(self, al, x):
+        """长均线只看当前价；偏离独立分级，指标数值使用未舍入值。"""
+        period = int(self._context.S['ma_long'])
+        dates = getattr(x,'data',{}).get('dates') or []
+        if not period or (self._context.TARGET_DATE and (not dates or dates[-1]!=self._context.TARGET_DATE)):
+            return
+        ma = dict(x.moving_averages).get(period)
+        if not ma or not math.isfinite(ma) or ma<=0 or not x.price or not math.isfinite(x.price):
+            return
+        gap = (x.price / ma - 1)*100
+        limit = self._context.MA_DEV_BASE_PCT*self._vol_scale(getattr(x,'vol_sigma',None))
+        x.ma_dev_threshold = limit
+        x.ma_dev_pct = f'{gap:+.1f}%'
+        x.ma_gap = gap
+        x.ma_reference = ma
+        x.ma_near = abs(gap)<=self._context.MA_LONG_BAND_PCT+1e-10
+        x.ma_band_direction = ('up' if gap>=0 else 'down') if x.ma_near else ''
+        x.ma_dev_hit = abs(gap)+1e-10>=limit
+        if x.ma_dev_hit:
+            x.ma_dev_level = 'red' if abs(gap)+1e-10>=1.5*limit else 'yellow'
+            al.add('ma_dev',f'均线偏离 {x.ma_dev_pct}',x.ma_dev_level)
+
+    def _legacy_moving_averages(self, al, x):
         """第一条确认穿越，第二条日内范围触及加简单穿越；0独立关闭。
     第二条以昨日收盘/昨日SMA和现价/本轮SMA比较，不要求带宽确认。
     两条启用且同周期时，保留原先去重后的简单穿越规则。"""
@@ -862,6 +887,10 @@ class RuleEngine:
             "hold": getattr(x, "hold", ""),
             "boll_up": x.boll_up,
             "boll_dn": x.boll_dn,
+            'track_limits': {'boll':getattr(x,'actual_boll_near',None), 'volume':getattr(x,'volume_limits',None),
+                             'chg':[getattr(x,'chg_yellow',None),getattr(x,'chg_red',None)]},
+            'track_touch': (getattr(x,'touch_up',None),getattr(x,'touch_dn',None)),
+            'track_hits': (getattr(x,'high_hits',None),getattr(x,'low_hits',None)),
             "boll_rsi_direction": getattr(x, "boll_rsi_direction", ""),
             "boll_rsi_hits": getattr(x, "boll_rsi_hits", None),
             "boll_alert_text": getattr(x, "boll_alert_text", ""),
@@ -870,6 +899,9 @@ class RuleEngine:
             # 展示均线价必须使用本轮已算出的SMA，不从现价/偏离百分比反推。
             "ma_values": {str(period): value for period, value in x.moving_averages},
             # 价格区「均 ±x.x%」：每只股票都显示，达到自适应门槛的加红色下划线。
+            'ma_reference':getattr(x,'ma_reference',None), 'ma_near':getattr(x,'ma_near',False),
+            'ma_gap':getattr(x,'ma_gap',None), 'ma_dev_threshold':getattr(x,'ma_dev_threshold',None),
+            'ma_dev_level':getattr(x,'ma_dev_level',''),
             "ma_dev_pct": getattr(x, "ma_dev_pct", ""),
             "ma_dev_hit": bool(getattr(x, "ma_dev_hit", False)),
             # ETF 标签：静态表命中，或行情源明确给出 assetclass=etf

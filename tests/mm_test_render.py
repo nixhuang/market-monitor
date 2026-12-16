@@ -1752,7 +1752,7 @@ _, _projection_stock = rendered_stock_row(_projection_page, _projection_row, Fal
 _projection_sig = re.search(r'<td class="sig">(.*?)</td>', _projection_stock, re.S)[1]
 check(_signal_text(_projection_sig) ==
       '跌破布林下轨▼，下轨外，第4日贴近下轨（2日穿越） · RSI 3条 ↓超卖 / '
-      '触及52周新低（距低点 +2.6%）（低点价：1,230.13） / '
+      '52周低位价：1,230.13 距+2.6% / '
       '进120均线带，在上方（均线价：1,234.57）',
       '完整主表仅投影阈值、触及价、下轨状态、真实均线价与52周低点')
 check(_signal_pairs(_projection_sig) ==
@@ -1763,7 +1763,7 @@ check(_signal_pairs(_projection_sig) ==
       '新投影仍使用原指标红黄级别及独立轨道/RSI箭头class')
 check(_projection_card in _projection_page
       and _projection_filters == _json.loads(_unescape(re.search(r'data-filter="([^"]*)"', _projection_page)[1]))
-      and '低点价 1,230.13' in _projection_card
+      and '低点1,230.13' in _projection_card
       and _projection_snapshot['signal_members']['low52']['red'][0]['low52_price'] == '1,230.13'
       and _projection_snapshot['signal_members']['ma']['yellow'][0]['ma_facts'][0]['text'] ==
       _projection_row['signals'][3],

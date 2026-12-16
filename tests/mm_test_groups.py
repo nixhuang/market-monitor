@@ -1999,12 +1999,12 @@ class TestGroups(unittest.TestCase):
         settings = dict(monitor.S, ma_short=20, ma_long=250)
         with patch.dict(monitor.S, settings):
             _, signals, _ = monitor.analyze_symbol('AAPL', {}, data)
-            self.assertIn('上穿20日均线', signals)
-            self.assertTrue(any('250日均线' in x for x in signals), signals)   # 现价在 250 日线 ±1% 内
+            self.assertNotIn('上穿20日均线', signals)
+            self.assertFalse(any('250日均线' in x for x in signals), signals)
             self.assertNotIn('上穿200日均线', signals)
         with patch.dict(monitor.S, dict(settings, ma_short=250)):
             _, signals, _ = monitor.analyze_symbol('AAPL', {}, data)
-            self.assertEqual(signals.count('上穿250日均线'), 1)
+            self.assertNotIn('上穿250日均线', signals)
         data['closes'] = closes[-30:]
         data['highs'] = data['lows'] = data['closes'][:]
         data['volumes'] = [0]*30
@@ -5977,10 +5977,35 @@ class TestVolTier(unittest.TestCase):
         self.assertEqual(snap['signal_members']['chg']['red'][0]['symbol'], 'OTHER')
 
 
-class TestMaConfirm(unittest.TestCase):
-    """第一条确认穿越，第二条日内±1%触及与简单穿越独立；0分别关闭。"""
+class TestCurrentMa(unittest.TestCase):
+    def test_near_and_grades(self):
+        from types import SimpleNamespace
+        rows=[]
+        with patch.dict(monitor.S,{'ma_long':200,'ma_short':0}),patch.object(monitor,'TARGET_DATE','2026-12-15'):
+            for n,(price,near,level) in enumerate([(99,True,'green'),(101,True,'green'),(100,True,'green'),(101.01,False,'green'),(120,False,'yellow'),(70,False,'red'),(129.99,False,'yellow'),(130,False,'red')]):
+                x=SimpleNamespace(price=price,moving_averages=[(200,100)],vol_sigma=None,data={'dates':['2026-12-15'],'lows':[50],'highs':[150]})
+                al=monitor._Alerts();monitor._rule_moving_averages(al,x)
+                self.assertEqual((x.ma_near,al.level),(near,level))
+                row=dict(vars(x),symbol='TEST'+str(n),group='position',note='test',level=level,signals=al.signals,signal_marks=al.marks)
+                rows.append(row)
+                self.assertEqual('长均线' in monitor._signals_html(row),near)
+            snap={'signal_members':{},'signal_counts':{}}
+            monitor._snapshot_builder.apply_ma_view(snap,rows)
+            self.assertEqual([x['gap'] for x in snap['ma_near']][:1],[0])
+            self.assertEqual(snap['signal_counts']['ma_dev'],{'label':'均线偏离','red':2,'yellow':2,'purple':0})
+            html=monitor._signal_counts_card(snap)
+            for label in ('贴近在上方','贴近在下方','偏离长均线，在上方','偏离长均线，在下方','data-kind="ma_dev"'):
+                self.assertIn(label,html)
+            x.data['dates']=['2026-12-14'];al=monitor._Alerts();monitor._rule_moving_averages(al,x)
+            self.assertEqual(al.marks,[])
+
+
+class TestLegacyMaConfirm(unittest.TestCase):
+    """历史快照生成样本；现行规则由 TestCurrentMa 独立覆盖。"""
 
     def setUp(self):
+        old = patch.object(monitor,'_rule_moving_averages',monitor._rule_engine._legacy_moving_averages)
+        old.start();self.addCleanup(old.stop)
         target = patch.object(monitor, 'TARGET_DATE', '')
         target.start()
         self.addCleanup(target.stop)
@@ -6268,11 +6293,12 @@ class TestMaConfirm(unittest.TestCase):
 
 
 class TestMaMergedStatistics(unittest.TestCase):
-    """调用真实规则、快照、渲染和前端函数，证明仅合并统计、不改事实。"""
+    """旧格式均线历史回放的合并、去重与展示。"""
 
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.object(monitor,'_rule_moving_averages',monitor._rule_engine._legacy_moving_averages))
         self.stack.enter_context(patch.object(monitor.requests, 'get', side_effect=AssertionError('专项禁止联网')))
         self.stack.enter_context(patch.object(monitor.requests, 'post', side_effect=AssertionError('专项禁止联网')))
         self.stack.enter_context(patch.object(monitor, 'TARGET_DATE', ''))
@@ -6669,7 +6695,7 @@ class TestMaMergedStatistics(unittest.TestCase):
         with patch.dict(monitor.S, {'ma_short': 60, 'ma_long': 120}):
             self.assertEqual(monitor._ma_display_text('上穿60日均线'), '上穿60均线')
             self.assertEqual(monitor._ma_display_text('跌破120日均线'), '跌破120均线')
-        _, _, same = TestMaConfirm.run_sym(TestMaConfirm.flat(last=(99.9, 100.05)), shorts=50, longs=50)
+        _, _, same = TestLegacyMaConfirm.run_sym(TestLegacyMaConfirm.flat(last=(99.9, 100.05)), shorts=50, longs=50)
         same['ma_settings'] = {'ma_short': 50, 'ma_long': 50}
         snapshot = monitor.build_snapshot({}, [same], {}, group_counts={})
         self.assertEqual(same['signal_marks'], [('ma_cross', 'yellow')])
@@ -8357,7 +8383,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         card = monitor._signal_counts_card(
             {'signal_counts': monitor.signal_counts(rows), 'signal_members': members})
         self.assertIn('<summary>1</summary>', card)
-        self.assertIn('低点价 12.35', card.split('low52-extra', 1)[1])
+        self.assertIn('低点12.35', card.split('low52-extra', 1)[1])
         # 旧快照没有低点价就不硬写
         old = [self.member_row('OLD', 'position', 'red', ('low52', 'red'))]
         old_card = monitor._signal_counts_card(
@@ -8592,7 +8618,9 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
                                   'boll', 'yellow')
                 arrow_class = 'arrow-band-up' if shape == '▲' else 'arrow-band-down'
                 self.assertIn(f'<h5><span class="grp-arrow {arrow_class}">{shape}</span> {name}</h5>', page)
-                self.assertIn(f'<span class="signal-member-metric">{name}</span>', page)
+                self.assertEqual(page.count(name), 1)
+                if '逼近' in name:
+                    self.assertIn('还差0.4%', plain_text(page))
                 self.assertNotIn('tone-red', page)
         row = self.member_row('INFO', 'technology', 'green', ('boll', 'yellow'))
         row.update(boll_alert_text='', signals=['盘中突破布林上轨▲ 100'])
@@ -10026,8 +10054,9 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
             output = monitor._signals_html(row)
             self.assertEqual(row['signals'], signals)
             if long:
-                self.assertTrue(any(text.startswith(f'日内触及{long}日均线') for text in signals), signals)
-                self.assertIn(f'进{long}均线带，在上方（均线价：{expected[str(long)]:,.2f}）', plain_text(output))
+                self.assertFalse(any(text.startswith(f'日内触及{long}日均线') for text in signals), signals)
+                self.assertFalse(row['ma_near'])
+                self.assertNotIn('均线价：', plain_text(output))
                 self.assertNotIn('现价偏离', output)
             else:
                 self.assertNotIn('均线价：', output)
@@ -10038,15 +10067,15 @@ class TestMainOnlyDescriptionProjection(unittest.TestCase):
                 raw = '触及52周新低（距低点 +2.6%）'
                 row = {'symbol': 'PROJLOW', 'group': 'position', 'level': 'red', 'price': 9999.99,
                        'dist_low': 2.6, 'low52': low, 'signals': [raw], 'signal_marks': [('low52', 'red')]}
-                self.assert_main_only(row, raw + f'（低点价：{low:,.2f}）')
+                self.assert_main_only(row, f'52周低位价：{low:,.2f} 距+2.6%')
                 member, = monitor.signal_count_members([row])['low52']['red']
                 self.assertEqual(member['low52_price'], f'{low:,.2f}')
                 card = monitor._signal_counts_card(monitor.build_snapshot({}, [row], {}, group_counts={}))
-                self.assertIn(f'低点价 {low:,.2f}', card)
+                self.assertIn(f'低点{low:,.2f} 距+2.6%', card)
                 self.assertEqual(monitor._signal_description_groups(row)[0]['texts'], [raw])
         _, _, actual = Test52wLow.run_sym([100.] * 150 + [80.] * 20 + [90.] * 29 + [82.])
         self.assertAlmostEqual(actual['low52'], 79.92)
-        self.assertIn('（低点价：79.92）', unpunct(monitor._signals_html(actual)))
+        self.assertIn('52周低位价：79.92 距+2.6%', plain_text(monitor._signals_html(actual)))
         self.assertEqual(monitor.signal_count_members([actual])['low52']['red'][0]['low52_price'], '79.92')
 
     def test_low52_missing_or_invalid_does_not_use_current_price_or_distance(self):

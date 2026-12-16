@@ -85,12 +85,96 @@ def bootstrap(head='HEAD'):
     return latest,archive
 
 
-def rotate(archive, snap):
+def collect_close(snap, details, expected):
+    """仅归档有效收盘的指标事实，不混入盘中价格或前日缓存。"""
+    day = snap['target_trade_date']
+    base = snap['track_closes'][day]
+    valid = set(base['valid'])
+    if snap['mode'] != 'closed' or not valid or not valid <= expected:
+        raise ValueError('收盘覆盖不匹配')
+    facts = {}
+    for symbol in sorted(valid):
+        d = details[symbol]
+        if d.get('data_date') != day or d.get('reference_only') or not d.get('price'):
+            raise ValueError('无效标的混入收盘库')
+        fact = {k:d.get(k) for k in ('price','chg','vol_ratio','track_limits','ma_gap','ma_dev_threshold',
+                 'ma_dev_level','track_hits','rsi','boll_up','boll_dn','track_touch','signal_marks')}
+        for i,side in enumerate(('boll_up','boll_dn')):
+            band = d.get(side)
+            touch = d.get('track_touch',(None,None))[i]
+            if band and band>0 and touch:
+                fact[side+'_gap'] = (band-touch)/band*100*(1 if i==0 else -1)
+        facts[symbol] = fact
+    return {'format':'per-symbol-v1','mode':'closed','target_trade_date':day,
+            'build_id':snap.get('build_id'),'expected':sorted(expected),'missing':sorted(expected-valid),
+            'base':dict(base,verified=True),'facts':facts}
+
+
+def checked_base(record):
+    if record.get('format')!='per-symbol-v1' or record.get('mode')!='closed':
+        raise ValueError('无效的逐股归档')
+    base = record['base']
+    valid = set(base['valid'])
+    expected = set(record['expected'])
+    if (not valid or not valid<=expected or set(record['missing'])!=expected-valid
+            or set(record['facts'])!=valid or not set(base.get('components',{}))<=valid
+            or any(k.split('|')[0] not in valid for k in base['rows'])):
+        raise ValueError('归档与有效股票名单不一致')
+    return base
+
+
+def archive_rows(snap):
+    from monitor_snapshot import _track_rows
+    if snap.get('format')=='per-symbol-v1':
+        return checked_base(snap)['rows']
+    return _track_rows(snap,{})
+
+
+def merge_close(old, new):
+    base = checked_base(new)
+    day = new['target_trade_date']
+    if not old:
+        return new
+    if old['target_trade_date'] != day:
+        raise ValueError('不能跨交易日合并')
+    if old.get('format')=='per-symbol-v1':
+        prev = checked_base(old)
+        facts = old['facts']
+    else:
+        prev = old.get('track_closes',{}).get(day)
+        if not prev or not prev.get('valid'):
+            if complete(old) and new['missing']:
+                return old
+            return new
+        facts = {s:{'legacy':True} for s in prev['valid']}
+    keep = set(prev['valid'])-set(base['valid'])
+    if not keep:
+        return new
+    merged = dict(base,valid=sorted(keep|set(base['valid'])))
+    for field in ('rows','components'):
+        merged[field] = {**{k:v for k,v in prev.get(field,{}).items() if k.split('|')[0] in keep},
+                         **base.get(field,{})}
+    result = dict(new,base=merged,expected=sorted(set(new['expected'])|keep),
+                  missing=sorted(set(new['missing'])-keep),
+                  facts={**{k:facts[k] for k in keep},**new['facts']})
+    checked_base(result)
+    return result
+
+
+def rotate(archive, snap, close=None):
     out = archive.copy()
     date = snap['target_trade_date']
     if out and date < max(out):
         raise ValueError('拒绝以更早交易日覆盖最新快照')
-    if complete(snap):
+    if close is not None:
+        if snap.get('mode')!='closed' or close['target_trade_date']!=date or not session_bounds(date):
+            raise ValueError('归档日期或模式异常')
+        old = json.loads(gzip.decompress(out[date])) if date in out else None
+        merged = merge_close(old,close)
+        if merged is not old:
+            combined = dict(snap,**merged) if complete(snap) else merged
+            out[date] = pack(combined)
+    elif complete(snap):
         out[date] = pack(snap)
     return {k:out[k] for k in sorted(out)[-60:]}
 
@@ -108,7 +192,9 @@ def load(ref):
             raise ValueError('未知归档文件')
         blob = git('show',ref+':'+path)
         s = json.loads(gzip.decompress(blob))
-        if s.get('target_trade_date') != path[6:16] or not complete(s):
+        if s.get('format')=='per-symbol-v1':
+            checked_base(s)
+        if s.get('target_trade_date') != path[6:16] or (not complete(s) and s.get('format')!='per-symbol-v1'):
             raise ValueError('收盘归档校验失败')
         archive[path[6:16]] = blob
     latest = json.loads(git('show',ref+':status.json'))
@@ -131,6 +217,89 @@ def save_root(raw, archive):
         return git('commit-tree',tree,'-m','Rolling market snapshot',env=env).decode().strip()
 
 
+def migrate_ages(latest, archive):
+    """旧计数仅作回溯上限，不跨越缺失的收盘记录。"""
+    if latest.get('track_age_version') == 3:
+        return
+    from monitor_snapshot import _track_rows, _track_transition
+    from market_sessions import previous_session
+    cache = {}
+    for day, base in latest['track_closes'].items():
+        for key, row in base['rows'].items():
+            cursor, current, age = day, row, 1
+            while age < row[5]:
+                cursor = previous_session(cursor)
+                if cursor not in archive:
+                    break
+                if cursor not in cache:
+                    snap = json.loads(gzip.decompress(archive[cursor]))
+                    cache[cursor] = archive_rows(snap)
+                prior = cache[cursor].get(key)
+                if not prior or prior[1] != current[1] or _track_transition(prior,current) == '反转':
+                    break
+                current = prior
+                age += 1
+            row[5] = age
+            if key.endswith('|tech'):
+                from monitor_snapshot import _parts, _part_text
+                parts = base.setdefault('components',{}).setdefault(key.split('|')[0],{})
+                for part in _parts(row):
+                    if part in parts:
+                        continue
+                    cursor, duration = day, 1
+                    while True:
+                        cursor = previous_session(cursor)
+                        if cursor not in archive:
+                            break
+                        if cursor not in cache:
+                            cache[cursor] = archive_rows(json.loads(gzip.decompress(archive[cursor])))
+                        prior = cache[cursor].get(key)
+                        if part not in _parts(prior) or prior[2]!=row[2]:
+                            break
+                        duration += 1
+                    parts[part] = [duration,_part_text(part,row)]
+    latest['track_age_version'] = 3
+
+
+def backfill(ref):
+    """仅本地生成待迁移的滚动库，不将旧 Git 历史带回源码。"""
+    latest,archive = load(ref)
+    for day,sha,missing in [('2026-11-05','775ab6601d04d6edfd913a2c4c23c462e0e9bace','SOXX'),
+                            ('2026-11-30','43a4d347d88ab0457bb5e7c65544f46f727f9a24','SNDK')]:
+        if day in archive or (len(archive)>=60 and day<min(archive)):
+            continue
+        snap = json.loads(git('show',sha+':status.json'))
+        q = snap['summary']
+        symbols = set(re.findall(r'<tr [^>]*data-symbol="([^"]+)"',git('show',sha+':index.html').decode()))
+        valid = symbols-{missing}
+        if (snap['target_trade_date']!=day or snap['mode']!='closed' or q['stale_symbols']!=[missing]
+                or q.get('missing_symbols') or q.get('unsupported_symbols') or missing not in symbols
+                or len(valid)!=q['today_prices'] or len(symbols)!=q['total']):
+            raise ValueError('历史覆盖不一致')
+        rows = {k:v for k,v in archive_rows(snap).items() if k.split('|')[0] in valid}
+        record = {'format':'per-symbol-v1','mode':'closed','target_trade_date':day,'source':sha,
+                  'expected':sorted(symbols),'missing':[missing],'facts':{s:{'legacy':True} for s in sorted(valid)},
+                  'base':{'verified':True,'valid':sorted(valid),'rows':rows,'components':{}}}
+        checked_base(record)
+        archive[day]=pack(record)
+        print(day,len(valid),missing,len(archive[day]))
+    archive={k:archive[k] for k in sorted(archive)[-60:]}
+    oid=save_root(git('show',ref+':status.json'),archive)
+    if load(oid)!=(latest,archive):
+        raise ValueError('补回校验失败')
+    return oid
+
+
+def recover(latest,archive):
+    migrate_ages(latest,archive)
+    history = latest['track_closes']
+    for day in sorted(archive)[-2:]:
+        record=json.loads(gzip.decompress(archive[day]))
+        if record.get('format')=='per-symbol-v1' and not record.get('source'):
+            history[day]=checked_base(record)
+    latest['track_closes']={d:history[d] for d in sorted(history)[-2:]}
+
+
 def restore(work):
     found = git('ls-remote','--heads','origin',REF).decode().split()
     ref = found[0] if found else ''
@@ -149,12 +318,35 @@ def restore(work):
         if git('rev-parse','--is-shallow-repository').strip()==b'true':
             git('fetch','--unshallow','--no-tags','origin','main')
         latest,archive = bootstrap()
+    recover(latest,archive)
     (work/'rolling-base').write_text(ref)
     folder = work/'mm-close'
     folder.mkdir()
     for date,blob in archive.items():
         (folder/date).write_bytes(blob)
     Path('status.json').write_bytes(json.dumps(latest,ensure_ascii=False).encode())
+
+
+def read_close(work,frozen):
+    close=json.loads((work/'close.json').read_bytes())
+    checked_base(close)
+    if not close.get('build_id') or close['build_id']!=frozen['build_id']:
+        raise ValueError('拒绝复用其他轮次归档')
+    return close
+
+
+def partial_stage(work,target):
+    from build_support import verify_inputs
+    frozen=json.loads((work/'build-inputs.json').read_bytes())
+    verify_inputs('.',frozen,target)
+    close=read_close(work,frozen)
+    ref=(work/'rolling-base').read_text().strip()
+    latest,archive=load(ref)
+    archive=rotate(archive,close,close)
+    oid=save_root(git('show',ref+':status.json'),archive)
+    if load(oid)!=(latest,archive):
+        raise ValueError('仅归档回读失败')
+    return oid
 
 
 def stage(work, target):
@@ -166,7 +358,10 @@ def stage(work, target):
     snap = json.loads(pair['status.json'])
     if not snap.get('track_closes'):
         raise ValueError('缺少收盘基线')
-    archive = rotate(archive,snap)
+    close = read_close(work,frozen) if (work/'close.json').exists() else None
+    if close and close['base']['rows']!=snap['track_closes'][snap['target_trade_date']]['rows']:
+        raise ValueError('归档信号与发布快照不一致')
+    archive = rotate(archive,snap,close)
     site = work/'mm-site'
     site.mkdir(exist_ok=True)
     icons = git('ls-tree','-r','--name-only',target,'--','icons').decode().splitlines()
@@ -191,6 +386,8 @@ if __name__ == '__main__':
             print(date,len(base['valid']),len(days),sum(n>1 for n in days),max(days,default=0))
     elif sys.argv[1:] == ['restore']:
         restore(Path(os.environ['RUNNER_TEMP']))
+    elif sys.argv[1] == 'partial':
+        print(partial_stage(Path(os.environ['RUNNER_TEMP']),sys.argv[2]))
     elif sys.argv[1] == 'stage':
         print(stage(Path(os.environ['RUNNER_TEMP']),sys.argv[2]))
     else:

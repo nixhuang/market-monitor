@@ -4614,16 +4614,23 @@ def _main(argv, runtime, snapshots=None):
     snapshot = build_snapshot(macro, items, cfg, group_counts=group_counts)
     if (TARGET_DATE and snapshot.get('target_trade_date') == TARGET_DATE
             and snapshot.get('mode') and market_sessions.session_bounds(TARGET_DATE)):
-        valid, limits = set(), {}
+        valid, limits, details = set(), {}, {}
         for row in items:
-            if row.get('data_date') != TARGET_DATE or not row.get('price') or 'signal_marks' not in row:
+            if (row.get('reference_only') or row.get('data_date') != TARGET_DATE or
+                    _pos_num(row.get('price')) is None or 'signal_marks' not in row or row['symbol'] in valid):
                 continue
             sym = row['symbol']
             valid.add(sym)
             scale = _rule_engine._vol_scale(row.get('vol_sigma'))
             limits[sym] = {'chg': f"黄线 {S['chg_yellow']*scale:.2f}% / 红线 {S['chg_red']*scale:.2f}%",
                            'ma_dev': f'门槛 {MA_DEV_BASE_PCT*scale:.2f}%'}
-        monitor_snapshot.track_signals(snapshot, prev_status, valid, limits)
+            details[sym] = row
+        monitor_snapshot.track_signals(snapshot, prev_status, valid, limits, details)
+        if snapshot['mode']=='closed' and valid and os.environ.get('MM_ARCHIVE_ENABLED')=='1':
+            from snapshot_store import collect_close
+            close = collect_close(snapshot, details, {d['symbol'] for d in items if not d.get('reference_only')})
+            with open(os.path.join(os.environ['RUNNER_TEMP'],'close.json'),'w',encoding='utf8') as stream:
+                json.dump(close,stream,ensure_ascii=False,allow_nan=False)
     snapshot["nfci_cache"] = nfci_state
     snapshot["consensus"] = consensus_state
     snapshot["earnings"] = earn_stat

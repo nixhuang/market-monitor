@@ -829,6 +829,37 @@ function python() {
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_partial_days_merge_and_restore(self):
+        import snapshot_store as st
+        from monitor_snapshot import track_signals
+        day='2026-12-15'
+        def part(symbol,active):
+            snap={'mode':'closed','target_trade_date':day,'signal_members':{'rsi':{'red':[{'symbol':symbol,'rsi_hits':'RSI 3条 ↓超卖'}]}} if active else {}}
+            track_signals(snap,{},[symbol])
+            details={symbol:{'data_date':day,'price':103,'boll_dn':100,'track_touch':[105,102],'ma_gap':23.0,'ma_dev_threshold':20.0}}
+            return st.collect_close(snap,details,{'AAA','BBB','CCC'})
+        first=part('AAA',True)
+        archive=st.rotate({},first,first)
+        for symbol in ['BBB','BBB']:
+            close=part(symbol,True)
+            archive=st.rotate(archive,close,close)
+        latest={'track_closes':{},'track_age_version':3}
+        st.recover(latest,archive)
+        base=latest['track_closes'][day]
+        self.assertEqual(base['valid'],['AAA','BBB'])
+        self.assertEqual(base['rows']['AAA|tech'][5],1)
+        self.assertEqual(first['facts']['AAA']['boll_dn_gap'],2)
+        amended=part('AAA',False)
+        archive=st.rotate(archive,amended,amended)
+        st.recover(latest,archive)
+        self.assertEqual(set(latest['track_closes'][day]['rows']),{'BBB|tech'})
+        nextday={'mode':'closed','target_trade_date':'2026-12-16','signal_members':{}}
+        track_signals(nextday,latest,{'AAA','BBB','CCC'})
+        self.assertEqual(set(nextday['tracking']),{'BBB'})
+        self.assertEqual(len(archive),1)
+        with self.assertRaises(ValueError):
+            st.rotate(archive,dict(first,mode='intraday'),first)
+
     def test_archive_rotation_and_parentless_roundtrip(self):
         import snapshot_store as store
         from market_sessions import preceding_sessions
@@ -1059,7 +1090,7 @@ class RulesTemplateTests(unittest.TestCase):
                      'RSI 2条 ↓超卖黄灯',
                      '布林上轨▲ + RSI 1条 ↑超买黄灯仅文字无提示',
                       '布林上轨▲ + RSI 1条 ↓超卖（反）白灯仅文字无提示',
-                      '均线偏离', '均线（当日到过±1%带或收盘穿越）'):
+                      '均线偏离', '均线（现价在±1%内）'):
             self.assertIn(term, text)
         for deleted in ('加仓价', '减仓价', '点亮橙色', '点亮青色', '已读', '可点红灯', '浮亏≥20%', '进入下轨报警区（逼近自适应）', '排除指数、期货', '行灯取最严重',
                         '单独RSI 3条向上超买 → 文字。', '基本面黄灯'):
@@ -1099,7 +1130,7 @@ class RulesTemplateTests(unittest.TestCase):
                 self.assertIn(threshold, table)
             self.assertIn('1.8% ×1.1', table)
         combined = self.plain(rules + glossary)
-        for dynamic in ('均线 · 固定 200 日', '黄灯八种', '不报灯', '设置页不调整',
+        for dynamic in ('均线 · 固定 200 日', '日内触及、穿越不报灯', '不报灯', '持平归入上方',
                         '布林为30日、±2.7倍', '×0.6（当前10%设置）',
                         '≥82超买', '1条线≤18', '2条线都≤21', '3条线都≤24',
                         '红k＝4.2', '黄k＝2.1', '红F＝4.4×', '黄F＝2.2×',
@@ -1332,15 +1363,15 @@ class RulesTemplateTests(unittest.TestCase):
                 markup = assets.rules_template({'ma_short': short, 'ma_long': long,
                     'boll_near_band_pct': 0, 'vol_ratio_z': 0, 'vol_ratio_red_z': 0}, {})
                 text = self.plain(markup)
-                self.assertIn('均线（当日到过±1%带或收盘穿越）', text)
+                self.assertIn('均线（现价在±1%内）', text)
                 self.assertIn('均线偏离', text)
                 self.assertNotRegex(text, r'(?:短|长)均线（(?:启用|关闭)）')
                 self.assertNotRegex(text, r'当前\d+日|\d+日均线|第一条|第二条|2～250')
-                self.assertIn('设置页不调整', text)
+                self.assertIn('持平归入上方', text)
                 self.assertIn('关闭自适应或波动无效时固定0.5%', text)
                 self.assertIn('两条自适应参数启用', text)
                 self.assertIn('收盘分布无效或自适应关闭用固定门槛', text)
-                self.assertIn('均线（当日到过±1%带或收盘穿越）', text)
+                self.assertIn('均线（现价在±1%内）', text)
                 self.assertNotIn('${', markup)
 
     def test_unique_tables_and_dual_track_sentence_remain(self):

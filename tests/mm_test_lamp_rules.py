@@ -62,6 +62,54 @@ class LampRuleConsistency(unittest.TestCase):
         track_signals(snap, prev, {'TEST'})
         self.assertFalse(snap['tracking'])
 
+    def test_price_volume_stop_without_release(self):
+        from monitor_snapshot import track_signals
+        prev = {}
+        for day,active in [('07',False),('08',True),('09',True),('10',False),('11',True)]:
+            signals = {k:{'yellow':[{'symbol':'TEST'}]} for k in ('chg','vol_ratio')} if active else {}
+            snap = {'mode':'closed','target_trade_date':'2026-12-'+day,'signal_members':signals}
+            track_signals(snap,prev,{'TEST'})
+            if active:
+                for kind in ('chg','vol_ratio'):
+                    self.assertEqual(snap['tracking']['TEST'][kind][:2],['持续',2] if day=='09' else ['新增',1])
+            else:
+                self.assertEqual(snap['tracking'],{})
+            prev = snap
+
+    def test_partial_release_keeps_other_signal(self):
+        from monitor_snapshot import track_signals
+        prev = {}
+        member={'symbol':'TEST','direction':'下轨（超卖）','boll_rsi_hits':3,'rsi_hits':'RSI 3条 ↓超卖'}
+        detail={'boll_dn':100,'rsi':{6:45},'track_hits':(0,0)}
+        for day,kind,low in [('07','boll_rsi',101),('08','boll_rsi',101.5),('09','rsi',104),('10',None,105)]:
+            snap={'mode':'closed','target_trade_date':'2026-12-'+day,'signal_members':{kind:{'red':[member]}} if kind else {}}
+            detail.update(track_touch=(110,low),track_hits=(0,3 if kind else 0))
+            track_signals(snap,prev,{'TEST'},details={'TEST':detail})
+            if day=='09':
+                self.assertEqual(snap['tracking']['TEST']['boll'],['解除',2,'red','','下轨▼ 1.50%','下轨▼ 4.00%','boll_rsi'])
+                self.assertEqual(snap['tracking']['TEST']['rsi'][:2],['变动',3])
+            prev=snap
+        self.assertEqual(snap['tracking']['TEST'],{'rsi':['解除',3,'red','','超卖3条','超卖0条','rsi']})
+
+    def test_combined_streak(self):
+        from monitor_snapshot import track_signals
+        from snapshot_store import migrate_ages, pack
+        prev, archive = {}, {}
+        for day, kind, level, expected in [('07','rsi','red',None), ('08','boll_rsi','red',['变动',2]),
+                ('09','rsi','yellow',['降级',1]), ('10','rsi','yellow',['持续',2]), ('11','boll_rsi','red',['升级',1])]:
+            member = {'symbol':'TEST','rsi_hits':'RSI 2条 ↓超卖','direction':'下轨（超卖）','boll_rsi_hits':3}
+            snap = {'mode':'closed','target_trade_date':'2026-12-'+day,'signal_members':{kind:{level:[member]}}}
+            track_signals(snap,prev,{'TEST'})
+            if expected:
+                self.assertEqual(snap['tracking']['TEST'][kind][:2],expected)
+            archive[snap['target_trade_date']] = pack(snap)
+            prev = snap
+        prev.pop('track_age_version')
+        for base in prev['track_closes'].values():
+            base['rows']['TEST|tech'][5] = 5
+        migrate_ages(prev,archive)
+        self.assertEqual([b['rows']['TEST|tech'][5] for b in prev['track_closes'].values()],[2,1])
+
     def test_tracking_conditions(self):
         from monitor_snapshot import _track_transition
         def row(k, shape, fact):
@@ -80,7 +128,7 @@ class LampRuleConsistency(unittest.TestCase):
             ('rsi','RSI 2条超买','RSI 2条超卖','反转'),('vol_ratio','','','持续'),
             ('chg','','','反转'),('ma_dev','','','反转'),('low52','','','持续')]:
             self.assertEqual(_track_transition(row(k,'▲',left),row(k,'▼',right)),expected)
-        self.assertEqual(_track_transition(row('boll','▲','上轨'),row('rsi','▼','RSI 2条超卖')),'变动')
+        self.assertEqual(_track_transition(row('boll','▲','上轨'),row('rsi','▼','RSI 2条超卖')),'反转')
 
     def test_white_tracking_uses_signal_not_stock_level(self):
         from monitor_snapshot import track_signals
@@ -96,7 +144,7 @@ class LampRuleConsistency(unittest.TestCase):
                     'signal_members':yellow if level=='yellow' else {}}
             track_signals(snap, prev, {'TEST'})
             if expected:
-                self.assertEqual(snap['tracking']['TEST']['rsi'][0], expected)
+                self.assertEqual(snap['tracking']['TEST']['rsi'][:2], [expected, 5 if day=='14' else 2 if day=='09' else 1])
             prev = snap
 
     def test_rules_table_matches_judgement_data(self):

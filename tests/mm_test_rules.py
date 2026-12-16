@@ -1485,9 +1485,8 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         js = page_assets.PAGE_INTERACTION_JS
         self.assertIn('window.MM_SETTINGS.group_single_open === 1', js)
         self.assertNotIn('groupSummaryClickAt', js)   # 不再用 toggle 监听（会干扰统计面板的筛选归一化时序）
-        # 2026-11-26 用户：长/短持仓展开时也要收起统计的紫灯／财报子板块，不许再跳过 closeSubFolds
-        self.assertNotIn('if (!(keep && /^group_positions_/.test(keep.id))) closeSubFolds();', js)
-        self.assertIn("if (!card || card.open || !/^group_positions_/.test(card.id)) return;", js)
+        # 主表展开不干预统计清单。
+        self.assertNotIn('closeSubFolds()', js)
         # 当日/风险/统计不是 group_ 前缀，不参与；2026-11-26 修订：只有仓位大栏不参与，长/短持仓恢复参与互斥。
         self.assertIn("details[id^='group_'][open]", js)
         self.assertNotIn('data-open-locked', js)
@@ -1531,10 +1530,10 @@ assert.equal(cards[1].open,false);assert.equal(cards[4].open,false);
 cards[4].open=true;focus.open=false;click(focus);flush();assert.equal(cards[4].open,true);
 // 开关关闭：不动
 focus.open=true;ctx.window.MM_SETTINGS.group_single_open=0;click(focus);flush();assert.equal(cards[4].open,true);
-// 2026-11-26 用户：点长/短持仓标题展开，统计里已展开的紫灯／财报子板块与其它分组一样被收起
+// 展开主表分组不会收起统计内部清单
 ctx.window.MM_SETTINGS.group_single_open=1;
 sub[0].open=true;sub[1].open=true;cards[1].open=false;click(cards[1]);
-assert.equal(sub[0].open,false);assert.equal(sub[1].open,false);
+assert.equal(sub[0].open,true);assert.equal(sub[1].open,true);
 // 点「仓位」大栏标题：统计子板块不受影响
 sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,true);
 '''
@@ -2172,14 +2171,14 @@ sub[0].open=true;cards[0].open=false;click(cards[0]);assert.equal(sub[0].open,tr
                 body = page_assets.rules_body(monitor.S, monitor._rule_constants())
                 rules_text = plain_text(body)
                 glossary = plain_text(page_assets.glossary_body(monitor.S, monitor._rule_constants()))
-                self.assertIn("均线（当日到过±1%带或收盘穿越）", rules_text)
-                self.assertRegex(rules_text, r"均线（当日到过±1%带或收盘穿越）\s*黄灯")
-                self.assertRegex(rules_text, r"均线偏离 · 自适应\s*不报灯 · 价格区「均」加红下划线 · 进统计清单")
-                self.assertIn("设置页不调整", glossary)
+                self.assertIn("均线（现价在±1%内）", rules_text)
+                self.assertRegex(rules_text, r"均线（现价在±1%内）\s*仅供参考，不报灯")
+                self.assertRegex(rules_text, r"均线偏离 · 自适应\s*绝对偏离达自适应门槛报黄灯，达门槛1\.5倍报红灯")
+                self.assertIn("持平归入上方", glossary)
                 self.assertNotIn("均线已关闭", rules_text)
                 self.assertNotIn("当前0日", rules_text)
                 self.assertIn('均线 · 固定 200 日', glossary)
-                self.assertIn('黄灯八种', glossary)
+                self.assertIn('日内触及、穿越不报灯', glossary)
                 self.assertIn('不报灯', glossary)
                 self.assertIn('均线偏离', glossary)
                 self.assertNotIn('红灯两种', glossary)
@@ -3253,7 +3252,7 @@ class SignalFilterBucketRegression(unittest.TestCase):
         self.assertNotIn('pi-zone-money', src)
         self.assertNotIn('class="pi-block pi-records"', src)
         js = monitor.PAGE_INTERACTION_JS
-        self.assertIn('document.querySelectorAll("#signalCounts details[open]")', js)
+        self.assertNotIn('document.querySelectorAll("#signalCounts details[open]")', js)
         self.assertNotIn('.pi-fold', js)
         self.assertNotIn('card.id !== "group_positions"', js)               # 不折叠就不需要强制重排防护
         self.assertIn('#group_positions>.group-bottom{display:block;margin:0 4px 0}', monitor.PAGE_CSS)   # 与其它分组底部 ▲ 同款左右留边、同高 26px
