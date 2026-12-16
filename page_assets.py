@@ -1723,7 +1723,12 @@ table.stk tr.range52-row>td:first-child{position:relative;padding:0 10px 2px 10p
 #signalCounts .extra-detail .signal-member-block ul{padding-bottom:0}
 /* 分组名底色框上下间距与统计表名单一致：标题不留外边距，条目不留上下内距。 */
 #signalCounts .extra-detail .signal-member-block h5{margin:0}
-#signalCounts .extra-detail .signal-member-block li{padding:0;margin:8px 0}   /* 与统计表名单行距一致：分组名上下各留 8px */
+/* 统计清单只在相邻的可见记录之间画一条线，展开详情和换行不另分隔。 */
+#signalCounts ul>li:not(.signal-member-split):not([hidden]){margin:0;padding-block:4px;line-height:22px;display:flow-root;border-top:0}
+#signalCounts ul>li.signal-member-split{display:none}
+#signalCounts:not(.changes) ul>li:not(.signal-member-split):not([hidden])~li:not(.signal-member-split):not([hidden]),
+#signalCounts.changes ul>li:not(.signal-member-split,.track-quiet,[hidden])~li:not(.signal-member-split,.track-quiet,[hidden]){border-top:1px solid var(--line)}
+#signalCounts.changes ul>li.track-quiet:not([hidden]){display:none}
 /* 共识价名单自带 .signal-name-lamp 竖条，不再吃共享区 earnings-week 的灰色 li::before。 */
 #signalCounts .extra-detail .signal-member-list li::before{display:none}
 /* 共识价内容克隆到共享区后丢了 .target-purple 父级，补回描述文字的紫/涨跌色与高空间下划线。 */
@@ -2097,7 +2102,7 @@ TRACK_JS = r"""
        if(!joint||kind==='boll')released[e[2]==='info'?'gray':e[2]].push([sym,joint?'boll_rsi':kind,e]);
        const cell=row.querySelector('td.sig');
        if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
-         const line=make('div','release-main',names[kind]+'已解除 · ');
+         const line=make('div','release-main','- '+names[kind]+' · ');
          line.append(releaseText(kind,e,true));cell.append(line);
        }
        continue;
@@ -2135,16 +2140,15 @@ TRACK_JS = r"""
    if(kind==='boll'){
      const side=old.match(/上轨|下轨/)?.[0]||current.match(/上轨|下轨/)?.[0];
      if(side){
-       const label=side+(side==='下轨'?'▼':'▲');
-       const gap=old.match(/还差\s*(\d+(?:\.\d+)?%)/);
-       if(combo)old=label;
-       else if(gap)old=label+' '+gap[1];
+       old=side+(side==='下轨'?'▼':'▲');
        current=current.replace(/^(上轨|下轨)[▲▼]?\s*(\d+(?:\.\d+)?%)$/, '距$1$2');
      }
    }
    const previous=make('span',main?'release-history':'release-detail');
-   const age=e[1]>1?e[1]+'日':'昨';
-   previous.append(!main&&e[1]>1?make('span','track-duration',age):age,'　'+old);
+   const technical=kind==='boll'||kind==='rsi';
+   if(kind==='rsi')old=old.replace(/^RSI\s*(\d+)条\s*[↑↓]?\s*(超买|超卖)$/, '$2$1条');
+   const age=technical||e[1]>1?e[1]+'日':'昨';
+   previous.append(!main?make('span','track-duration',age):age,(technical?' · ':'　')+old);
    if(colors[e[2]]&&e[2]!=='info'){
      const lamp=make('span','track-'+e[2],colors[e[2]]+'灯');
      if(combo){
@@ -2153,7 +2157,7 @@ TRACK_JS = r"""
      }
      previous.append(' · ',lamp);
    }
-   if(current&&current!=='未触发')previous.append(' → '+(main?(snap.mode==='closed'?'今日 ':'盘中 '):'')+current);
+   if(current&&current!=='未触发')previous.append(' → '+(main&&!technical?(snap.mode==='closed'?'今日 ':'盘中 '):'')+current);
    return previous;
  }
  function appendLamp(node,c){
@@ -2179,7 +2183,7 @@ TRACK_JS = r"""
    buttons.push([b,b.textContent,n,panel]);
  }
  if(Object.values(released).some(a=>a.length)){
-   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().append(make('span','release-label','已解除'));
+   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().append(make('span','release-label','今解除'));
    for(const [tone,list] of Object.entries(released)){
      const cell=head.insertCell();cell.className='num';if(!list.length){cell.textContent='—';continue}
      const panel=make('div','signal-members-panel tone-'+tone);panel.hidden=true;panel.id='released-'+tone;host.append(panel);
@@ -2191,7 +2195,7 @@ TRACK_JS = r"""
          li.append(a);
          if(kind==='boll_rsi'&&jointRelease(events[sym])){
            for(const part of ['boll','rsi']){
-             const line=make('div','release-part',part==='rsi'?'RSI':'布林');
+             const line=make('div','release-part',names[part]+' · ');
              line.append(releaseText(part,events[sym][part],false));li.append(line);
            }
          }else li.append(releaseText(kind,e,false));
@@ -2251,7 +2255,7 @@ TRACK_JS = r"""
  root.classList.add('tracked');const bar=make('span','track-switch');root.querySelector('summary').append(bar);
  for(const [i,text] of ['全部','仅变化'].entries()){
    const opt=make('button','',text);opt.type='button';opt.setAttribute('aria-pressed',String(!i));bar.append(opt);
-   opt.title=i?'仅显示变化，含已解除、共识价新增与改价':'显示全部';
+   opt.title=i?'仅显示变化，含今解除、共识价新增与改价':'显示全部';
    opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();closeTracking();root.open=true;root.classList.toggle('changes',!!i);
      for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
      for(const [b,original,n,p] of buttons){const empty=i?!n:original==='—';b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
