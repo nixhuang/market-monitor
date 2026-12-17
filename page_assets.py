@@ -2147,11 +2147,16 @@ TRACK_JS = r"""
      if(e[0]==='新增')continue;
      tag.addEventListener('click',ev=>{
        ev.stopPropagation();
+       const cell=item.closest('td.sig');
        const open=tag.getAttribute('aria-expanded')==='true';
+       // 同时只允许一个变化展开；关闭分组时由 closeTracking 一次性收起。
        closeTracking();
        if(open)return;
        tag.setAttribute('aria-expanded','true');
-       item.closest('td.sig').append(comparison(e,'track-compare'));
+       const cmp=comparison(e,'track-compare');
+       // 变化描述整行排在灯描述之后、解除描述之前；解除描述永远最下。
+       const release=all('.release-main',cell)[0];
+       if(release)cell.insertBefore(cmp,release);else cell.append(cmp);
      });
    }
  }
@@ -2183,7 +2188,12 @@ TRACK_JS = r"""
      if(full)old=(full[2]||(full[3]==='超卖'?'↓':'↑'))+' '+full[3]+full[1]+'条';
      else if(short)old=(short[1]==='超卖'?'↓':'↑')+' '+short[1]+short[2]+'条';
    }
-   previous.append(old);
+   // 箭头/三角按正文同一套涨跌色：↑▲绿、↓▼红；其余文字保持原色。
+   const arrowClasses={'▲':'arrow-band-up','▼':'arrow-band-down','↑':'arrow-rsi-up','↓':'arrow-rsi-down'};
+   for(const part of old.split(/([\u25b2\u25bc\u2191\u2193])/)){
+     if(arrowClasses[part])previous.append(make('span',arrowClasses[part],part));
+     else if(part)previous.append(part);
+   }
    // 1日／「昨」都不写，天数从2日起，排在描述之后、灯级之前。
    if(e[1]>1){
      const days=e[1]+'日';
@@ -2319,11 +2329,8 @@ TRACK_JS = r"""
      if(target.hidden)closeTracking(target);
      if(target.tagName==='DETAILS'&&!target.open){
        closeTracking(target.closest('.extra-dual,.dual-row')||target);
-       if(target.matches('.zone-card,.group-card')){
-         for(const panel of document.querySelectorAll('.zone-panel,.group-panel')){
-           if(target.id==='group_positions_'+panel.dataset.owner||target.id==='group_'+panel.dataset.owner)closeTracking(panel);
-         }
-       }
+       // 关闭当前分组时，所有已展开的变化描述一起收起。
+       if(target.matches('.zone-card,.group-card'))closeTracking();
        if(target===root){
          all('.signal-members-panel').forEach(p=>p.hidden=true);
          all('.signal-count-toggle').forEach(b=>b.setAttribute('aria-expanded','false'));
@@ -2332,6 +2339,11 @@ TRACK_JS = r"""
      }
    }
  }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','hidden']});
+ // 分组折叠时立即收起全部变化描述（toggle 不冒泡，用捕获阶段监听）。
+ document.addEventListener('toggle',ev=>{
+   const t=ev.target;
+   if(t&&t.tagName==='DETAILS'&&!t.open&&t.matches('.zone-card,.group-card'))closeTracking();
+ },true);
 })();
 """
 
