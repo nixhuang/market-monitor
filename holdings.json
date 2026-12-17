@@ -158,10 +158,6 @@
       "note": "医疗机器人",
       "sector": "healthcare"
     },
-    "NXPI": {
-      "note": "恩智浦半导体",
-      "sector": "technology"
-    },
     "GEHC": {
       "note": "医疗影像",
       "sector": "healthcare"
@@ -247,6 +243,9 @@
     },
     "NTNX": {
       "note": "混合云"
+    },
+    "NXPI": {
+      "note": "恩智浦半导体"
     }
   },
   "healthcare": {
