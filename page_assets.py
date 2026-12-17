@@ -1304,6 +1304,16 @@ tr.gray td{color:var(--dim)}
     var(--signal-border) calc(50% + 4px),
     transparent calc(50% + 4px))}
 .dual-body > [data-owner][hidden]{display:none}
+/* 2026-12-17 用户定稿：当日板块的框还原成线上版（折叠不染色，只有展开是紫连通框）；
+   风险板块只看表头总评级（#macroCard 的 data-risk-level，不是表内个别黄／红行）：
+   绿灯折叠保持线上版的 1px 灰框（.card 的 --line）、展开仍紫；黄灯固定黄框、展开也黄；
+   红灯固定红框、展开也红。黄／红只覆盖 border-color，框宽与灰框同为 1px，两态高度不跳。
+   展开态把连通框共用的 --signal-border 覆盖在 #dualRow 上，上半框／下半框／8px 连接条／
+   中间渐变短线一起跟色；其它分组仍用 :root 的紫，不受影响。 */
+#dualRow > #macroCard:not([open])[data-risk-level="yellow"]{border-color:var(--yellow)}
+#dualRow > #macroCard:not([open])[data-risk-level="red"]{border-color:var(--red)}
+#dualRow:has(> #macroCard[open][data-risk-level="yellow"]){--signal-border:var(--yellow)}
+#dualRow:has(> #macroCard[open][data-risk-level="red"]){--signal-border:var(--red)}
 
 /* ===== 2026-11-20 长短持仓：与「当日／风险」一模一样的并排双卡 =====
    两枚标题只留 summary，清单放进跨两列的 .dual-body；哪枚展开就显示哪块清单，
@@ -1540,14 +1550,16 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 /* 文字框与左侧代码两行同用 21px 行高：现价顶部原本比代码高 3.6px（桌面），统一后近乎齐平。 */
 .px-price,.px-chg,.px-amt,.px-v,.px-k{line-height:var(--px-row-h)}
 /* 量比只在数字上表达灯级（描述里不再重复这条事实）：红/黄沿用描述字色，未触发保持主文本色。 */
-.px-v.vol-red{color:var(--lamp-red);text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:2px}
-.px-v.vol-yellow{color:var(--lamp-yellow);text-decoration:underline;text-decoration-color:var(--yellow);text-decoration-thickness:1.5px;text-underline-offset:2px}
+.px-v.vol-red{color:var(--lamp-red)}
+.px-v.vol-yellow{color:var(--lamp-yellow)}
 /* 振幅同理只在数字上着色：显示值 >6% 黄、>10% 红；纯显示，不报灯、不进统计（2026-11-12）。 */
-/* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时，数字加红色下划线。
-   只做可见标记，不改数字本身的涨跌色，也不点亮任何灯。 */
-.px-v.ma-dev-hit.ma-dev-red{text-decoration-color:var(--red)}
-.px-v.ma-dev-hit.ma-dev-yellow{text-decoration-color:var(--yellow)}
-.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
+/* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时加红色下划线；
+   2026-12-17 用户：下划线由「只有数字」扩到整组「均 ±x.x%」「量 1.6×」，标签与数字同色同粗。
+   .px-metric 是 inline-flex，父级 text-decoration 不会画进 flex item，所以标签与数字分别挂线。
+   线色沿用灯色：均线偏离默认 --down，红/黄等级与量比红/黄分别覆盖。只做可见标记，不点亮任何灯。 */
+.px-metric:is(:has(> .px-v.vol-red),:has(> .px-v.vol-yellow),:has(> .px-v.ma-dev-hit)) :is(.px-k,.px-v){text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
+.px-metric:has(> .px-v.vol-red) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-red) :is(.px-k,.px-v){text-decoration-color:var(--red)}
+.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v){text-decoration-color:var(--yellow)}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
    组内 2px 与「周」的灰色都不动；振／量共用 .px-metric 类，但只在 .px-week 上生效。 */
@@ -2063,7 +2075,10 @@ TRACK_STYLE = r"""
 #signalCounts .track-stamp.track-new,.stk td.sig .track-tag.track-new{cursor:default}
 #signalCounts .track-stamp{float:right;clear:right;margin-left:6px;font-size:16px;line-height:22px;font-weight:400}
 .stk td.sig .release-main{margin-top:3px;color:var(--dim);font:inherit;white-space:normal;overflow-wrap:anywhere}
-.stk td.sig .release-minus{font-size:1.25em;font-weight:600;line-height:0;vertical-align:middle}
+/* 2026-12-17 用户：解除符号不再用「—」字符。em dash 的墨迹天生贴着基线，加上 line-height:0
+   的「中线对齐」对齐的是零高度盒子，横线看着落在文字下边缘；改由 CSS 画一条 1.15em×2px 的横线，
+   位置按基线固定上抬 0.4em（≈汉字视觉中心），不随字体的破折号位置漂移。 */
+.stk td.sig .release-minus{display:inline-block;width:1.15em;height:2px;background:var(--dim);border-radius:1px;vertical-align:baseline;position:relative;top:-0.4em}
 .stk td.sig .track-compare{display:block;margin-top:5px;padding:5px 0 0;border-top:1px solid var(--line);font:inherit;color:var(--dim);white-space:pre-line;text-align:left;overflow-wrap:anywhere}
 #signalCounts .track-stamp,.stk td.sig .track-tag{color:var(--head-blue)}
 #signalCounts .track-stamp .track-duration{color:var(--dim)}
@@ -2132,7 +2147,7 @@ TRACK_JS = r"""
        const cell=row.querySelector('td.sig');
        if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
          const line=make('div','release-main');
-         line.append(make('span','release-minus','—'),' '+names[kind]+' · ');
+         line.append(make('span','release-minus'),' '+names[kind]+' · ');
          line.append(releaseText(kind,e,true));cell.append(line);
        }
        continue;

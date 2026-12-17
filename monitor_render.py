@@ -2602,7 +2602,7 @@ class PageRenderer:
 <details class="card group-card day-pnl-card cost-manage" id="dayPnlCard">
 <summary class="grp dp-head"><span class="grp-name">当日</span><span class="dp-nums"><b class="dp-amt">—</b><b class="dp-pct">—</b></span></summary>
 </details>
-<details class="card group-card macro-card" id="macroCard">
+<details class="card group-card macro-card" id="macroCard" data-risk-level="{risk['level']}">
 <summary class="grp"><span class="grp-name">风险</span><span class="group-stats">{macro_stats}</span></summary>
 </details>
 <div class="dual-body macro-scope" data-owner="" hidden>

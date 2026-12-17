@@ -645,10 +645,19 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         for dead in ('px-open', 'px-high', 'px-low'):
             self.assertNotIn(dead, css)
         self.assertNotIn('grid-template-columns:repeat(3,minmax(0,1fr))', css)
-        self.assertIn('.px-v.vol-red{color:var(--lamp-red);text-decoration:underline;'
-                      'text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
-        self.assertIn('.px-v.vol-yellow{color:var(--lamp-yellow);text-decoration:underline;'
-                      'text-decoration-color:var(--yellow);text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
+        self.assertIn('.px-v.vol-red{color:var(--lamp-red)}', css)
+        self.assertIn('.px-v.vol-yellow{color:var(--lamp-yellow)}', css)
+        # 2026-12-17：达标下划线扩到整组「量 1.6×」，标签 .px-k 与数字 .px-v 同色同粗。
+        self.assertIn('.px-metric:is(:has(> .px-v.vol-red),:has(> .px-v.vol-yellow),'
+                      ':has(> .px-v.ma-dev-hit)) :is(.px-k,.px-v){text-decoration:underline;'
+                      'text-decoration-color:var(--down);text-decoration-thickness:1.5px;'
+                      'text-underline-offset:2px}', css)
+        self.assertIn('.px-metric:has(> .px-v.vol-red) :is(.px-k,.px-v),'
+                      '.px-metric:has(> .px-v.ma-dev-hit.ma-dev-red) :is(.px-k,.px-v)'
+                      '{text-decoration-color:var(--red)}', css)
+        self.assertIn('.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),'
+                      '.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v)'
+                      '{text-decoration-color:var(--yellow)}', css)
         # 2026-11-13 19:35：四列成组不变，分隔符独立成 .target-sep 真元素且左右等距（· 在两数中点）；
         # 20:51「· N月」整块定值 13px 灰（--tgs-month-font + var(--dim)），不再随 --tgs-font 联动。
         # 分隔符 .target-sep 的 color:inherit 保持不动，跟着月份一起成为次要灰标注。
@@ -867,7 +876,9 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         """2026-12-08 用户：价格区「振」换成「均 ±x.x%」，每只都显示；
         达到该股自适应门槛的数字加红色下划线；不报灯、不写描述、不进统计三格。"""
         css = page_assets.PAGE_CSS
-        self.assertIn('.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);', css)
+        self.assertIn('.px-metric:is(:has(> .px-v.vol-red),:has(> .px-v.vol-yellow),'
+                      ':has(> .px-v.ma-dev-hit)) :is(.px-k,.px-v){text-decoration:underline;'
+                      'text-decoration-color:var(--down);', css)
         self.assertNotIn('.px-v.amp-yellow', css)
         self.assertNotIn('.px-v.amp-red', css)
         cases = (('+12.5%', True, True), ('-25.0%', True, True),
@@ -890,6 +901,33 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
                 self.assertEqual(d['level'], 'gray')
                 self.assertEqual(d['signal_marks'], [])
         self.assertNotIn(('amp', '振幅'), monitor.SIGNAL_KINDS)
+
+    def test_release_minus_drawn_line_and_folded_dual_card_tone_2026_12_17(self):
+        """2026-12-17：解除符号改 CSS 横线（不再用贴基线的 em dash）；
+        当日/风险折叠态外框按涨跌色/评级色常驻，全绿无框、黄灯黄框、红灯红框。"""
+        css = page_assets.PAGE_CSS
+        track_css = page_assets.TRACK_STYLE
+        self.assertIn('.stk td.sig .release-minus{display:inline-block;width:1.15em;height:2px;'
+                      'background:var(--dim);border-radius:1px;vertical-align:baseline;'
+                      'position:relative;top:-0.4em}', track_css)
+        self.assertNotIn('.release-minus{font-size:1.25em', track_css)
+        self.assertIn("line.append(make('span','release-minus'),' '+names[kind]+' · ');",
+                      page_assets.TRACK_JS)
+        self.assertNotIn("make('span','release-minus','—')", page_assets.TRACK_JS)
+        for rule in ('#dualRow > #macroCard:not([open])[data-risk-level="yellow"]{border-color:var(--yellow)}',
+                     '#dualRow > #macroCard:not([open])[data-risk-level="red"]{border-color:var(--red)}',
+                     '#dualRow:has(> #macroCard[open][data-risk-level="yellow"]){--signal-border:var(--yellow)}',
+                     '#dualRow:has(> #macroCard[open][data-risk-level="red"]){--signal-border:var(--red)}'):
+            self.assertIn(rule, css)
+        # 当日板块还原线上版：折叠不按盈亏染色，展开仍是紫连通框。
+        self.assertNotIn('#dayPnlCard:not([open]):has(.dp-amt', css)
+        # 绿灯没有任何着色规则：折叠沿用线上版 .card 的 1px 灰框，展开用 :root 的紫；
+        # 只看表头总评级，不看表内逐行灯。
+        self.assertNotIn('data-risk-level="green"]', css)
+        self.assertNotIn('#dualRow > #macroCard:not([open]){', css)
+        self.assertNotIn('#dualRow:has(.stat-badge', css)
+        html_src = (ROOT / 'monitor_render.py').read_text(encoding='utf-8')
+        self.assertIn('id="macroCard" data-risk-level="{risk[\'level\']}"', html_src)
 
     def test_header_relayout_2026_11_20(self):
         """抬头重排：站名 32px 锁 39px 行盒；定投贴站名；规则/仓位同步上下两排紧贴编辑按钮。"""
