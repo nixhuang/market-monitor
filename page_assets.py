@@ -931,6 +931,8 @@ tr:first-child td{border-top:none}
 #signalCounts .low52-panel.tone-red li{color:var(--lamp-red)}
 #signalCounts .low52-panel.tone-red .signal-member-metric{color:var(--lamp-red)}
 #signalCounts .low52-panel.tone-red .high52-group li,#signalCounts .low52-panel.tone-red .high52-group .signal-member-metric{color:var(--up)}
+/* 「撤」只是指标名，白色；后面的回撤比例数字才用红色，避免误读成报了红灯。 */
+#signalCounts .dd-word{color:var(--text)}
 #signalCounts .signal-member-block{margin:0 0 4px}
 #signalCounts .signal-member-block[hidden]{display:none}
 #signalCounts .signal-member-block:last-child{margin-bottom:0}
@@ -2064,7 +2066,7 @@ TRACK_STYLE = r"""
 #signalCounts .signal-member-jump .note{font-size:var(--track-note-size,13px)}
 #signalCounts li .release-detail,#signalCounts li .track-why{font-size:var(--track-note-size,13px)}
 #signalCounts .release-detail .track-duration{color:var(--dim)}
-@media(max-width:600px){#signalCounts{--track-note-size:14px}#signalCounts .release-label{font-size:16px}}
+@media(max-width:600px){#signalCounts{--track-note-size:15px}#signalCounts .release-label{font-size:16px}}
 #signalCounts li.track-entry{display:flow-root;white-space:normal;overflow-wrap:anywhere;min-height:24px;text-align:left}
 #signalCounts .release-detail{display:inline-block;vertical-align:baseline;box-sizing:border-box;max-width:100%;padding-left:8px;white-space:normal;overflow-wrap:anywhere;font-size:var(--track-note-size,13px);line-height:20px;color:var(--dim)}
 #signalCounts .track-why{display:block;clear:both;white-space:pre-line;font-size:var(--track-note-size,13px);line-height:20px;color:var(--dim);padding:4px 0 3px 8px}
@@ -2107,7 +2109,7 @@ TRACK_JS = r"""
    if(state!=='持续')el.classList.add('changed');
    if(state==='升级'||state==='降级')el.append(make('span','track-'+from,colors[from]),'→',make('span','track-'+to,colors[to]));
    else if(state!=='持续')el.append(state==='变动'?'变':state==='反转'?'反':state);
-   if(!short&&state!=='新增'){
+   if(!short&&state!=='新增'&&days>1){
      const duration=(state==='持续'?'':' · ')+days+'日';
      el.append(main?duration:make('span','track-duration',duration));
    }
@@ -2168,10 +2170,14 @@ TRACK_JS = r"""
      }
    }
    const previous=make('span',main?'release-history':'release-detail');
-   const technical=kind==='boll'||kind==='rsi';
-   if(kind==='rsi')old=old.replace(/^RSI\s*(\d+)条\s*[↑↓]?\s*(超买|超卖)$/, '$2$1条');
-   const age=technical||e[1]>1?e[1]+'日':'昨';
-   previous.append(!main?make('span','track-duration',age):age,(technical?' · ':'　')+old);
+   if(kind==='rsi')old=old.replace(/^RSI\s*(\d+)条\s*([↑↓])?\s*(超买|超卖)$/,
+     (m,n,arrow,tag)=>(arrow||(tag==='超卖'?'↓':'↑'))+' '+tag+n+'条');
+   previous.append(old);
+   // 1日／「昨」都不写，天数从2日起，排在描述之后、灯级之前。
+   if(e[1]>1){
+     const days=e[1]+'日';
+     previous.append(' · ',!main?make('span','track-duration',days):days);
+   }
    if(colors[e[2]]&&e[2]!=='info'){
      const lamp=make('span','track-'+e[2],colors[e[2]]+'灯');
      if(combo){
@@ -2213,7 +2219,7 @@ TRACK_JS = r"""
      const b=make('button','signal-count-toggle',String(list.length));b.type='button';b.dataset.target=panel.id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',panel.id);cell.append(b);
      for(const [kind,name] of Object.entries(names)){
        const group=list.filter(x=>x[1]===kind);if(!group.length)continue;
-       const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name+(kind==='ma_dev'?' · 提示解除':'')),ul);panel.append(block);
+       const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name),ul);panel.append(block);
        for(const [sym,,e] of group){const row=rows.get(sym),current=['red','yellow','green','gray'].find(c=>row.querySelector('.sym-box')?.classList.contains(c))||'gray',li=make('li','lamp-'+current),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.classList.add('track-entry');
          li.append(a);
          if(kind==='boll_rsi'&&jointRelease(events[sym])){
@@ -3062,6 +3068,16 @@ function renderSignalFilter() {
           bj.textContent = "·" + part.e.b;
           condition.append(bj);
         }
+      } else if (part.k === "low52" && part.t.includes("撤 ")) {
+        // 「撤」是白字指标名，只有后面的比例数字跟着条件灯色，别整段染红像报了红灯。
+        part.t.split(/(撤 )/).forEach(function(piece) {
+          if (piece === "撤 ") {
+            const word = document.createElement("span");
+            word.className = "dd-word";
+            word.textContent = piece;
+            condition.appendChild(word);
+          } else if (piece) appendRsiArrows(condition, piece);
+        });
       } else {
         appendRsiArrows(condition, part.t);
       }

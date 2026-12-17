@@ -1742,10 +1742,11 @@ class PageRenderer:
                 # 低位与回撤同时命中只进低位组，回撤数值挂在同一行描述里。
                 metric = f'<span class="signal-member-metric">低位 {esc(lo)}</span>'
                 if dd:
-                    metric += f'<span class="signal-member-metric">／撤 {esc(dd)}</span>'
+                    metric += (f'<span class="signal-member-metric">／'
+                               f'<span class="dd-word">撤 </span>{esc(dd)}</span>')
                 key = "低位"
             elif dd and not hi:
-                metric = f'<span class="signal-member-metric">撤 {esc(dd)}</span>'
+                metric = f'<span class="signal-member-metric"><span class="dd-word">撤 </span>{esc(dd)}</span>'
                 key = "回撤"
             if metric:
                 buckets[key].append(self._extra_member_row(d, symbol, "red", metric))

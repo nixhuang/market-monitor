@@ -276,7 +276,7 @@ class LampRuleConsistency(unittest.TestCase):
             self.assertIsNotNone(block)
             self.assertEqual(re.findall(r'signal-member-symbol[^>]*>([^<]+)', block[1]), syms)
         self.assertIn('低位 -2.6%', panel)
-        self.assertIn('／撤 -31.2%', panel)
+        self.assertIn('／<span class="dd-word">撤 </span>-31.2%', panel)
         data = json.loads(_unescape(re.search(r'data-filter="([^"]*)"', card)[1]))
         details = {x['s']: x['d'][0]['t'] for x in data['low52']['members']}
         self.assertEqual(details, {'HI': '高位 +0.7%', 'LOWDD': '低位 -2.6%／撤 -31.2%',
