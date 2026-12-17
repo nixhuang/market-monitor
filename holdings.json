@@ -86,12 +86,6 @@
       "cost": 49.6575,
       "sector": "technology"
     },
-    "SPYM": {
-      "note": "标普ETF",
-      "hold": "long",
-      "cost": 88.77836555758391,
-      "sector": "index_funds"
-    },
     "SCHD": {
       "note": "嘉信红利ETF",
       "hold": "long",
@@ -127,6 +121,12 @@
       "cost": 80,
       "hold": "long",
       "sector": "technology"
+    },
+    "SPYM": {
+      "note": "标普ETF",
+      "hold": "short",
+      "cost": 88.77836555758391,
+      "sector": "index_funds"
     }
   },
   "focus": {
