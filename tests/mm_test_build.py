@@ -841,9 +841,14 @@ const moved={...old,technology:{},focus:{T:{note:'a',target:50,sector:'technolog
 assert(deferListPublish(old,moved));assert(deferListPublish(moved,old));
 assert(deferListPublish(old,{...old,technology:{},energy:old.technology}));
 assert(deferListPublish(old,{...old,technology:{T:{note:'b',target:50}}}));
+// 2026-12-17 用户：持仓内长持↔短持与改备注一样延迟发布，下次运行才生效。
+assert(deferListPublish(old,{...old,positions:{P:{hold:'short'}}}));
+assert(deferListPublish({...old,positions:{P:{hold:'short'}}},old));
+assert(deferListPublish(moved,{...moved,positions:{P:{hold:'short'}}}));
 for(const edit of [old,{...moved,positions:{}},{...moved,focus:{}},{...moved,energy:{Z:{}}},
  {...moved,focus:{T:{note:'a',target:51,sector:'technology'}}},{...moved,group_monitoring:{focus:false}},
- {...old,positions:{P:{hold:'short'}}},{...old,positions:{...old.positions,T:{}},technology:{}}])assert(!deferListPublish(old,edit));
+ {...old,positions:{P:{hold:'bogus'}}},{...old,positions:{P:{hold:'long',cost:10}}},
+ {...old,positions:{},focus:{P:{hold:'short'}}},{...old,positions:{...old.positions,T:{}},technology:{}}])assert(!deferListPublish(old,edit));
 """
         subprocess.run(['node'],input=js.encode(),check=True)
 
@@ -975,7 +980,7 @@ for(const edit of [old,{...moved,positions:{}},{...moved,focus:{}},{...moved,ene
         daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
         self.assertRegex(ensure, r"concurrency:\s+group: market-monitor-ensure\s+cancel-in-progress: false")
         self.assertRegex(daily, r"concurrency:\s+#[^\n]+\s+group: .*'monitor-deferred' \|\| 'market-monitor' \}\}\s+cancel-in-progress: false")
-        self.assertIn("if: github.event_name != 'push' || github.event.head_commit.message != '更新非持仓分组或备注 [defer-monitor]'", daily)
+        self.assertIn("if: github.event_name != 'push' || github.event.head_commit.message != '更新分组/备注/长短持 [defer-monitor]'", daily)
         self.assertLess(ensure.index("concurrency:"), ensure.index("jobs:"))
         self.assertIn("python monitor.py --ensure-schedule-run", ensure)
         self.assertNotRegex(ensure, r"(?m)^\s+schedule:")

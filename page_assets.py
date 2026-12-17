@@ -1556,10 +1556,12 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 /* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时加红色下划线；
    2026-12-17 用户：下划线由「只有数字」扩到整组「均 ±x.x%」「量 1.6×」，标签与数字同色同粗。
    .px-metric 是 inline-flex，父级 text-decoration 不会画进 flex item，所以标签与数字分别挂线。
-   线色沿用灯色：均线偏离默认 --down，红/黄等级与量比红/黄分别覆盖。只做可见标记，不点亮任何灯。 */
+   线色沿用灯色：均线偏离默认 --down，红等级与量比红覆盖 --red；
+   2026-12-17 用户：黄下划线统一用亮黄 --lamp-yellow #f0c674（与描述文字／描述前小竖条同色），
+   不再用标记类的暗黄 --yellow。只做可见标记，不点亮任何灯。 */
 .px-metric:is(:has(> .px-v.vol-red),:has(> .px-v.vol-yellow),:has(> .px-v.ma-dev-hit)) :is(.px-k,.px-v){text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
 .px-metric:has(> .px-v.vol-red) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-red) :is(.px-k,.px-v){text-decoration-color:var(--red)}
-.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v){text-decoration-color:var(--yellow)}
+.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v){text-decoration-color:var(--lamp-yellow)}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
    组内 2px 与「周」的灰色都不动；振／量共用 .px-metric 类，但只在 .px-week 上生效。 */

@@ -657,7 +657,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
                       '{text-decoration-color:var(--red)}', css)
         self.assertIn('.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),'
                       '.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v)'
-                      '{text-decoration-color:var(--yellow)}', css)
+                      '{text-decoration-color:var(--lamp-yellow)}', css)
         # 2026-11-13 19:35：四列成组不变，分隔符独立成 .target-sep 真元素且左右等距（· 在两数中点）；
         # 20:51「· N月」整块定值 13px 灰（--tgs-month-font + var(--dim)），不再随 --tgs-font 联动。
         # 分隔符 .target-sep 的 color:inherit 保持不动，跟着月份一起成为次要灰标注。

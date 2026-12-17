@@ -426,6 +426,8 @@ details.fold.edit-group{padding:0 8px}
 /* 「有未保存的改动」提示跟在分类清单标题栏、紧挨「保存清单」按钮 */
 /* 「有未保存的改动」提示紧跟在「分类清单」标题后面，字号加大；过长时省略号截断，不挤按钮 */
 .dirty-text{flex:0 1 auto;min-width:0;max-width:60%;font-size:15px;color:var(--yellow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 2026-12-17 用户：保存成功不是警告，别再用黄色；成功后半句状态也只在这一处写，不与 #msg 重复。 */
+.dirty-text.saved{color:var(--green)}
 .dirty-text:empty{display:none}
 .hide{display:none}
 .note{color:var(--dim);font-size:12.5px;line-height:1.75;margin:6px 0 0}
@@ -937,7 +939,7 @@ details.set[open]>summary{margin-bottom:2px}
 </div>
 </div>
 
-<script src="./run-status.js?v=28a0234dc88098d3"></script>
+<script src="./run-status.js?v=77ade289b48a4c46"></script>
 <script>
 const OWNER='nixhuang', REPO='market-monitor', BRANCH='main';
 const API='https://api.github.com/repos/'+OWNER+'/'+REPO;
@@ -968,13 +970,13 @@ function parseTarget(v){
 /* 2026-11-20 用户定：设置页「新增股票」下拉只列重点与各行业分组，不再出现长/短持仓
    ——新的持仓股一律在首页「编辑」里加（那里要填数量、成本、分类标签）。
    已有记录的行内「分组」下拉仍带长/短持仓，保证原来就能在两区之间移动。 */
-function moveOptions(sel,withPositions){
+function moveOptions(sel,withPositions,emptyOption){
   const zones=withPositions?POS_ZONES.map(z=>{const v='positions:'+z.v;
       return '<option value="'+v+'"'+(v===sel?' selected':'')+'>'+z.label+'</option>';}).join(''):'';
   const groups=GROUPS.filter(g=>g.key!=='positions').map(g=>
       '<option value="'+esc(g.key)+'"'+(g.key===sel?' selected':'')+'>'+esc(g.label)+'</option>').join('');
   // 新增入口默认停在空选项，必须自己选分组，免得手滑把代码塞进第一个分组
-  return (withPositions?'':'<option value=""'+(sel?'':' selected')+'>选择分组</option>')+zones+groups;
+  return (emptyOption?'<option value=""'+(sel?'':' selected')+'>选择分组</option>':'')+zones+groups;
 }
 function zoneOf(kind,c){return kind==='positions'?(isLongHeld(c)?'long':'short'):null;}
 function targetLabel(t){
@@ -1098,7 +1100,7 @@ async function gh(method,path,body,getToken=()=>TOKEN){
     return {ok:false,status:0,data:{message:'GitHub 请求未确认：'+e.message}};
   }finally{clearTimeout(timeout);}
 }
-function trackReceipt(file,response){
+function trackReceipt(file,response,silent){
   const blobSHA=response.content&&response.content.sha;
   const commitSHA=response.commit&&response.commit.sha;
   if(!/^[a-f0-9]{40,64}$/i.test(blobSHA||'')||!/^[a-f0-9]{40,64}$/i.test(commitSHA||'')){
@@ -1106,7 +1108,8 @@ function trackReceipt(file,response){
     return false;
   }
   void Promise.resolve().then(()=>window.MMRunStatus.watchConfig({file,blobSHA,commitSHA})).catch(swallowAbort);
-  setMsg('保存成功，正在重新发布……','ok');
+  // 清单保存的成功提示只写在标题栏状态位；规则保存仍沿用 #msg，避免两处重复。
+  if(!silent)setMsg('保存成功，正在重新发布……','ok');
   return true;
 }
 window.MMRunStatus.init({owner:OWNER,repo:REPO,branch:BRANCH,getToken:()=>{
@@ -1285,7 +1288,7 @@ function initGroups(groups){
     +'<div class="pane">'
     +'<div id="list_'+esc(g.key)+'"></div><div class="pager" id="pager_'+esc(g.key)+'"></div>'
     +'</div></details>').join('');
-  $('newMove').innerHTML=moveOptions('');
+  $('newMove').innerHTML=moveOptions('',false,true);
   $('btnAddSym').onclick=addSymbol;
   groups.forEach(g=>{
     data[g.key] ||= {}; pageState[g.key]=0;
@@ -1359,6 +1362,9 @@ function moveSymbol(from,to,symbol){
   }
   const t=parseTarget(to);
   if(!KIND_LABEL[t.group])return;
+  // 2026-12-17 用户：只有原本在持仓里的个股才能在长/短持仓之间切换；
+  // 要把非持仓个股变成持仓一律走首页「编辑」，设置页下拉不再给这两个选项，逻辑也不接受。
+  if(t.group==='positions'&&from!=='positions')return;
   const curZone=zoneOf(from,data[from][symbol]);
   const sameGroup=t.group===from;
   if(sameGroup&&(t.group!=='positions'||t.hold===curZone))return;   // 原地不动（同区改选也不算移动）
@@ -1431,7 +1437,7 @@ function render(){
         +(hasTarget(K.k)?'<input class="t g" value="'+esc(gv)+'" aria-label="'+esc(s)+' 目标价" data-f="target" inputmode="decimal">':'')
         +(COST_IN_LIST&&hasCost(K.k)?'<input class="t" value="'+esc(cv2)+'" aria-label="'+esc(s)+' 成本价" data-f="cost" inputmode="decimal">':'')
         +'</div><select class="move" aria-label="移动 '+esc(s)+' 到分区或分组">'
-        +moveOptions(K.k==='positions'?('positions:'+zoneOf(K.k,c)):K.k,true)+'</select>'
+        +moveOptions(K.k==='positions'?('positions:'+zoneOf(K.k,c)):K.k,K.k==='positions')+'</select>'
         +'<button class="del" aria-label="删除">×</button></div>';
     });
     box.innerHTML=h;
@@ -1514,13 +1520,12 @@ async function syncCostRenames(list){
 }
 
 /* ---------- 保存 ---------- */
-// 只允许非持仓移组和备注变更延迟发布；其他字段不明确时走正常发布。
+// 只允许非持仓移组、备注、持仓内长短持标记变更延迟发布；其他字段不明确时走正常发布。
 function deferListPublish(before,after){
   if(!before||!after)return false;
   function split(config){
     const rest={...config},records=new Map();
     for(const {key} of GROUPS){
-      if(key==='positions')continue;
       for(const [sym,rec] of Object.entries(config[key]||{})){
         if(records.has(sym)||!rec||typeof rec!=='object'||Array.isArray(rec))return null;
         records.set(sym,{key,rec});
@@ -1538,6 +1543,14 @@ function deferListPublish(before,after){
     const left={...from.rec},right={...to.rec};
     if(left.note!==right.note)changed=true;
     delete left.note;delete right.note;
+    // 长持↔短持只改持仓记录的 hold，和改备注一样允许延迟发布；移出/移入持仓分组仍照旧立即重跑。
+    if(from.key==='positions'&&to.key==='positions'){
+      if(left.hold!==right.hold){
+        if(['long','short'].indexOf(left.hold)<0||['long','short'].indexOf(right.hold)<0)return false;
+        changed=true;
+      }
+      delete left.hold;delete right.hold;
+    }
     if(from.key!==to.key){
       carrySector(left,from.key,to.key);
       changed=true;
@@ -1552,8 +1565,15 @@ $('btnSave').onclick=async e=>{
   if(!validateListDraft())return;
   if(holdingsConflict)return recoverHoldings();
   const text=configText();
+  // 2026-12-17 用户：内容与已保存清单完全相同时不再提交。否则会生成一个没有文件改动的空提交，
+  // 不触发运行却让本页以为「正在重新发布」，状态面板还会把上一次按计划跳过的运行误报成失败。
+  if(holdingsBaseline && text===JSON.stringify(holdingsBaseline,null,2)+'\n'){
+    setMsg('没有改动，未提交','ok');
+    setTimeout(()=>{if(msg.textContent==='没有改动，未提交')setMsg('');},3500);
+    return;
+  }
   if(LOCAL_PREVIEW){
-    try{localStorage.setItem(DRAFT_KEY,text);changed=false;$('dirty').textContent='本机草稿已保存';
+    try{localStorage.setItem(DRAFT_KEY,text);changed=false;$('dirty').textContent='本机草稿已保存';$('dirty').className='dirty-text saved';
       setMsg('仅保存到本机浏览器，未提交 GitHub；刷新后可继续编辑','ok');
     }catch(e){setMsg('本机草稿保存失败：'+e.message,'err');}
     return;
@@ -1571,7 +1591,7 @@ $('btnSave').onclick=async e=>{
   }
   holdingsSaving=true;e.target.disabled=true;setMsg('正在写入 GitHub…','busy');
   const deferred=!!SHA&&!pendingRenames.length&&deferListPublish(holdingsBaseline,JSON.parse(text));
-  const body={message:deferred?'更新非持仓分组或备注 [defer-monitor]':'更新自选清单',content:b64enc(text),branch:BRANCH};
+  const body={message:deferred?'更新分组/备注/长短持 [defer-monitor]':'更新自选清单',content:b64enc(text),branch:BRANCH};
   if(SHA)body.sha=SHA;
   const r=await gh('PUT','/contents/holdings.json',body);
   if(r.ok){
@@ -1579,9 +1599,12 @@ $('btnSave').onclick=async e=>{
     const currentText=configText();
     holdingsBaseline=JSON.parse(text);
     changed=currentText!==text||listDraftErrors.size>0;
-    $('dirty').textContent=changed?'有未保存的改动（提交期间又修改了清单）':'清单已保存';
-    if(deferred)setMsg('保存成功，暂不发布，下次运行生效。','ok');
-    else trackReceipt('holdings.json',r.data);
+    // 成功提示统一写在「清单已保存」那个位置（绿色成功态），#msg 不再重复同一句话。
+    const savedText=deferred?'清单保存成功，暂不发布，下次运行生效':'清单保存成功，正在重新发布……';
+    $('dirty').textContent=changed?'有未保存的改动（提交期间又修改了清单）':savedText;
+    $('dirty').className=changed?'dirty-text':'dirty-text saved';
+    setMsg('');
+    if(!deferred)trackReceipt('holdings.json',r.data,true);
     if(pendingRenames.length)await syncCostRenames(pendingRenames);
   }else{
     if(r.status===409)holdingsConflict=true;

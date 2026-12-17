@@ -144,6 +144,18 @@ async function runDraftRecovery(){
   const edit=(kind,symbol,field,value)=>{const el=input(kind,symbol,field);el.value=value;el.oninput();return el;};
   const saveList=()=>els.btnSave.onclick({target:els.btnSave});
   const saveSettings=()=>els.btnSaveRules.onclick({target:els.btnSaveRules});
+  {
+    const realTimeout=global.setTimeout,timers=[];
+    global.setTimeout=(fn,ms)=>{timers.push({fn,ms});return timers.length;};
+    const before=requests.length,beforeText=T.configText();
+    await saveList();
+    global.setTimeout=realTimeout;
+    check(requests.length===before&&T.configText()===beforeText&&els.msg.textContent==='没有改动，未提交',
+      '2026-12-17 无改动保存不提交、不写回执、不触发运行');
+    check(timers.some(t=>t.ms>=2000&&t.ms<=6000),'无改动提示几秒后自动消失的定时器已设置');
+    timers.forEach(t=>t.fn());
+    check(els.msg.textContent==='','无改动提示几秒后自动消失');
+  }
   const editSetting=(key,value)=>{els['set_'+key].value=value;els['set_'+key].oninput();};
   const bodyValue=()=>JSON.parse(Buffer.from(requests.at(-1).body.content,'base64').toString('utf8'));
 
@@ -197,6 +209,8 @@ async function runDraftRecovery(){
   check(prompts.some(text=>text.includes('本地备注')&&text.includes('远端备注')),'清单同字段冲突明确展示双方值再确认');
   putStatus=200;await saveList();
   check(requests.at(-1).method==='PUT'&&requests.at(-1).body.sha==='f'.repeat(40)&&bodyValue().positions.AAPL.trigger===123,'明确再次保存使用新版SHA而不是旧SHA或强推');
+  check(/^清单保存成功，/.test(els.dirty.textContent)&&els.dirty.className==='dirty-text saved'
+    &&!els.msg.textContent.includes('保存成功'),'2026-12-17 清单保存成功只在状态位显示且为绿色成功态，#msg 不重复');
 
   // 规则409：dirty不阻断显式恢复，未修改字段与未知字段保留远端值。
   editSetting('vol_ratio','1.8');putStatus=409;await saveSettings();
@@ -330,6 +344,8 @@ check(src.includes('<a class="back-board" href="./index.html">← 回看板</a>'
     && /\.row\{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:5px\}/.test(src)
     && !/details\.fold>summary\{font-size:15px;line-height:20px\}/.test(src),
     '间距收窄：卡片外距 14→8、内距 12→10、网格间隙 7→5、行距 7→5；手机 15px 覆盖行已删');
+  check(src.includes('.dirty-text.saved{color:var(--green)}'),
+    '2026-12-17 清单保存成功状态位用绿色成功色，不再是黄色警告色');
   // 2026-10-30 二次调整：同卡并列的两行开关、回看板下方的空隙、三块说明卡标题。
   check(/details\.set summary\{font-size:15px;color:#6ba3f0;font-weight:600;cursor:pointer;/.test(src)
     && /details\.set>summary\{box-sizing:border-box;height:46px;display:flex;/.test(src),
@@ -426,6 +442,7 @@ check(pos2.indexOf('— 长持仓 —') >= 0 && pos2.indexOf('— 长持仓 —'
 check(/<option value="positions:long"[^>]*>长持仓<\/option>/.test(pos2) &&
       /<option value="positions:long" selected>/.test(pos2),
       '长持仓区的标的，下拉里回显为「长持仓」');
+check(/<option value="positions:short"[^>]*>短持仓<\/option>/.test(pos2), '持仓行下拉保留长/短持仓两个区供切换');
 check(T.configText().includes('"hold": "long"'), '长持仓写回 holdings.json 的 hold 字段');
 T.moveSymbol('positions', 'positions:short', 'BRK-B');
 check(T.data.positions['BRK-B'].hold === 'short', '下拉改选「短持仓」后写回 hold=short');
@@ -433,24 +450,24 @@ T.moveSymbol('positions', 'focus', 'BRK-B');
 check(!('hold' in (T.data.focus['BRK-B'] || {})), '移出持仓时清掉 hold');
 check(els.fold_focus.open===false&&els.fold_positions.open===false, '移动标的不会强制展开源组或目标组');
 T.moveSymbol('focus', 'positions:long', 'BRK-B');
-check(T.data.positions['BRK-B'].hold === 'long', '从其它分组也能直接挪进长持仓区');
-check(els.list_technology._html.includes('>长持仓<'), '其它分组的行同样提供长/短持仓两个区可选');
+check(!T.data.positions['BRK-B']&&T.data.focus['BRK-B'], '2026-12-17 非持仓个股不能从设置页挪进长持仓');
+check(!els.list_focus._html.includes('positions:long')&&!els.list_focus._html.includes('>长持仓<')
+      &&els.list_focus._html.includes('>重点<'),
+    '非持仓行的分组下拉不再有长/短持仓，仍可选其它分组');
 // ---- 行业标签规则（2026-11-19）：行业分组本身就是标签；持仓/重点之间移动不动标签；行业→重点把原行业带成标签 ----
 T.data.technology.SOXXT={note:'半导体'};
 T.moveSymbol('technology','focus','SOXXT');
 check(T.data.focus.SOXXT.sector==='technology'&&!T.data.technology.SOXXT,'从行业分组进重点：行业带成标签（SOXX 仍是 IT，只是换了归属）');
 T.moveSymbol('focus','positions:long','SOXXT');
-check(T.data.positions.SOXXT.sector==='technology','重点→持仓：标签不动');
-T.moveSymbol('positions','focus','SOXXT');
-check(T.data.focus.SOXXT.sector==='technology','持仓→重点：标签不动');
+check(!T.data.positions.SOXXT&&T.data.focus.SOXXT.sector==='technology','重点→持仓被拒绝，行业标签仍留在重点');
 T.moveSymbol('focus','healthcare','SOXXT');
 check(T.data.healthcare.SOXXT&&!('sector' in T.data.healthcare.SOXXT),'进行业分组：分组就是标签，不另存 sector（改分组＝改标签）');
 T.moveSymbol('healthcare','positions:short','SOXXT');
-check(T.data.positions.SOXXT.sector==='healthcare','行业分组→持仓：原行业带成标签');
-T.moveSymbol('positions','energy','SOXXT');
-check(!('sector' in T.data.energy.SOXXT),'持仓→另一个行业分组：标签随新分组，旧标签作废');
+check(!T.data.positions.SOXXT&&T.data.healthcare.SOXXT,'行业分组→持仓被拒绝');
+T.moveSymbol('healthcare','energy','SOXXT');
+check(!('sector' in T.data.energy.SOXXT),'行业分组→另一个行业分组：标签随新分组，旧标签作废');
 delete T.data.energy.SOXXT;T.render();
-delete T.data.positions['BRK-B'].hold;
+if(T.data.positions['BRK-B'])delete T.data.positions['BRK-B'].hold;
 T.render();
 
 const focus = els.list_focus._html;
@@ -641,7 +658,7 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
         &&!newOpts.includes('>长持仓<')&&!newOpts.includes('>短持仓<')
         &&newOpts.includes('>重点<')&&newOpts.includes('>选择分组<'),
     '新增股票下拉删掉长/短持仓，只留「选择分组」、重点与各行业分组');
-  check(src.includes("K.k,true)+'</select>'"), '已有记录的行内下拉仍带长/短持仓，两区之间照样能移动');
+  check(src.includes("K.k,K.k==='positions')+'</select>'"), '2026-12-17 只有持仓行的行内下拉带长/短持仓，非持仓行不再提供');
   doc.getElementById('newSym').value='NVDA';doc.getElementById('newNote').value='英伟达';doc.getElementById('newMove').value='positions:long';
   T.addSymbol();
   cfg2=JSON.parse(T.configText());
@@ -680,13 +697,17 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
   check(cfg2.focus.NVDA&&!('target' in cfg2.focus.NVDA)&&!('target_at' in cfg2.focus.NVDA), '统一入口添加到重点：不预置目标价');
   check(els.fold_focus.open===true&&els.msg.textContent.includes('已添加 NVDA'), '添加后自动展开目标分组并提示在行内填价位');
   T.data.focus.NVDA.target=1000;T.data.focus.NVDA.target_at='2026-11';
-  cfg2=JSON.parse(T.configText());
+  T.data.positions.TGT={note:'目标价',target:1000,target_at:'2026-11',hold:'long'};T.render();
   T.moveSymbol('focus','positions','NVDA');
   cfg2=JSON.parse(T.configText());
-  check(cfg2.positions.NVDA&&cfg2.positions.NVDA.target===1000, '持仓和重点关注之间移动，目标价保留');
-  T.moveSymbol('positions','technology','NVDA');
+  check(!cfg2.positions.NVDA&&cfg2.focus.NVDA.target===1000, '2026-12-17 重点→持仓被拒绝，目标价仍留在重点');
+  T.moveSymbol('positions','focus','TGT');
   cfg2=JSON.parse(T.configText());
-  check(cfg2.technology.NVDA&&!('target' in cfg2.technology.NVDA)&&!('target_at' in cfg2.technology.NVDA), '移到其他分组时清掉目标价和月份');
+  check(cfg2.focus.TGT&&cfg2.focus.TGT.target===1000, '持仓→重点之间移动，目标价保留');
+  T.moveSymbol('focus','technology','TGT');
+  cfg2=JSON.parse(T.configText());
+  check(cfg2.technology.TGT&&!('target' in cfg2.technology.TGT)&&!('target_at' in cfg2.technology.TGT), '移到其他分组时清掉目标价和月份');
+  delete T.data.technology.TGT;
   check(src.includes('id="set_target_gap_pct"')&&!src.includes('id="set_target_space_pct"')&&
     !src.includes('id="set_target_high_space_pct"'), '仅目标价 ±x% 可编辑，固定40／90不造输入框');
   T.SET.target_gap_pct=3;T.SET.target_space_pct=40;T.SET.target_high_space_pct=90;T.renderSettings();
@@ -725,8 +746,8 @@ delete T.data[unsafeKey];T.initGroups(baseGroups);
     '从持仓转到重点：整份记录带着已有信息转移，不是复制');
   T.moveSymbol('focus','positions:short','AAPL');
   uq=JSON.parse(T.configText());
-  check(uq.positions.AAPL&&uq.positions.AAPL.hold==='short'&&uq.positions.AAPL.target===400&&!uq.focus.AAPL,
-    '从重点转回持仓（短持仓）：目标价等随之带回，重点里不留副本');
+  check(!uq.positions.AAPL&&uq.focus.AAPL&&uq.focus.AAPL.target===400,
+    '2026-12-17 非持仓个股不能从设置页转回持仓，改持仓须走首页编辑');
 
   // 默认值灰字：每个设置框左侧标出默认数值，开关项标开/关
   {

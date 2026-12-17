@@ -64,7 +64,7 @@ on:
 
 concurrency:
   # 延迟保存不占用正式发布队列，避免替换等待中的手动或定时运行。
-  group: ${{ github.event_name == 'push' && github.event.head_commit.message == '更新非持仓分组或备注 [defer-monitor]' && 'monitor-deferred' || 'market-monitor' }}
+  group: ${{ github.event_name == 'push' && github.event.head_commit.message == '更新分组/备注/长短持 [defer-monitor]' && 'monitor-deferred' || 'market-monitor' }}
   cancel-in-progress: false
 
 permissions:
@@ -76,7 +76,7 @@ permissions:
 jobs:
   # 复用离线矩阵；测试不过，不生成或发布。
   test:
-    if: github.event_name != 'push' || github.event.head_commit.message != '更新非持仓分组或备注 [defer-monitor]'
+    if: github.event_name != 'push' || github.event.head_commit.message != '更新分组/备注/长短持 [defer-monitor]'
     uses: ./.github/workflows/tests.yml
     with:
       called_by_daily: true

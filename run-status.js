@@ -471,6 +471,11 @@
   let reloadStarted = false;
   function expectedConfig() {
     if (!latestRules) return null;
+    // 延迟保存期间以「当前已发布看板」为准，页面保持规则已生效，不出现等待／失败的提示。
+    if (latestRules.deferred) {
+      const base = pageSnapshot() || verifiedSnapshot;
+      if (schema(base)) return Object.fromEntries(FILES.map(file => [file, base.config_files[file]]));
+    }
     return Object.fromEntries(FILES.map(file => {
       const receipt = targets[file];
       const remote = latestRules.files[file];
@@ -542,7 +547,8 @@
     }
     const associated = tracked && (configRun && configRun.head_sha === latestRules.commitSHA ||
       Object.values(targets).some(receipt => receipt.savedAt >= latestRules.checkedAt));
-    const runState = associated ? configState : latestRules.run ? phaseForRun(latestRules.run) : null;
+    const runState = associated ? configState
+      : (latestRules && latestRules.run && !latestRules.deferred) ? phaseForRun(latestRules.run) : null;
     if (runState && runState.phase === 'failed') return runState.cancelled
       ? {phase: 'busy', text: '等待更新'} : {phase: 'bad', text: '更新失败'};
     if (sameConfig(latestStatus, expected) && (!tracked || configMatches(latestStatus, targets))) {
@@ -815,6 +821,8 @@
     const id = String(run.id);
     if (run.status === 'completed') {
       if (run.conclusion === 'success') return {phase: 'generated', message: 'run ' + id + ' 生成完成，等待发布'};
+      // 2026-12-17：延迟保存的提交让整轮任务按计划跳过，不是失败，也不该占用「最新任务」。
+      if (run.conclusion === 'skipped') return {phase: 'deferred', message: 'run ' + id + ' 按计划跳过'};
       if (run.conclusion === 'cancelled') {
         // 取消可能来自队列替换或手动取消，不能归为抓取失败。
         return {phase: 'failed', cancelled: true, message: 'run ' + id + ' 已取消'};
@@ -986,6 +994,9 @@
           nextRules.commitSHA = commit.sha;
           nextRules.run = nextConfigRun && nextConfigRun.head_sha === commit.sha ? nextConfigRun :
             await findRun('&event=push', run => run.event === 'push' && run.head_sha === commit.sha, signal);
+          // 最新清单来自「暂不发布」的提交：整轮任务按计划跳过，规则核验继续沿用已发布看板，
+          // 不把这次改动当成「等待更新／更新失败」，直到下一次真正运行出新版。
+          if (nextRules.run && nextRules.run.conclusion === 'skipped') nextRules.deferred = true;
           if (nextRules.run) break;
         }
       } catch (error) { nextRules.runError = networkMessage(error); }
@@ -1269,8 +1280,9 @@
       if ((!manual || manual.rejected) && !Object.keys(targets).length) {
         try {
           const data = await request(bust(apiURL('/actions/workflows/daily.yml/runs?branch=' +
-            encodeURIComponent(options.branch) + '&per_page=1')), {github: true, signal: check.signal});
-          recentRun = data && data.workflow_runs && data.workflow_runs[0] || null;
+            encodeURIComponent(options.branch) + '&per_page=10')), {github: true, signal: check.signal});
+          // 整轮按计划跳过（延迟保存）不算一次任务，状态里不出现任何关于它的提示。
+          recentRun = (data && data.workflow_runs || []).find(run => run.conclusion !== 'skipped') || null;
           cloudRun = recentRun;
           render();
         } catch (error) { recentError = networkMessage(error); }
@@ -1279,6 +1291,12 @@
       const published = publication.phase === 'published' && verifiedSnapshot;
       let nextCheckPhase = published ? 'ok' : 'busy';
       const lines = [];
+      // 2026-12-17 用户：清单已调整但按计划不发布时，在状态里明说等下次发布；
+      // 看板跟上这份清单后条件自然不成立，提示自动消失。
+      if (latestRules && latestRules.deferred &&
+          !sameConfig(pageSnapshot() || verifiedSnapshot, latestRules.files)) {
+        lines.push('分组清单有调整，下次发布生效');
+      }
       let task = null, action = '', reason = '';
       if (manual && manual.rejected) {
         lines.push('最新任务：未启动（手动）');

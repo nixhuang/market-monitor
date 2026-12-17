@@ -1019,7 +1019,7 @@ async function check(name, fn) {
   await check('状态机审计：并发核对旧结果和finally不能覆盖新结果或提前恢复按钮', async () => {
     const f = fixture(); await f.win.MMRunStatus.refresh();
     const oldRun = deferred();
-    f.data.intercept = url => url.includes('&per_page=1') ? oldRun.promise : undefined;
+    f.data.intercept = url => /[?&]per_page=10(?:&|$)/.test(url) ? oldRun.promise : undefined;
     const old = f.els.btnCheckStatus.onclick(); await flush();
     const rules = deferred(); f.data.delay = rules.promise; f.data.intercept = null;
     const next = f.els.btnCheckStatus.onclick(); await flush();
@@ -1125,7 +1125,7 @@ async function check(name, fn) {
       if (mode === 'rules') f.data.sha = C;
       else f.data.failPublic = true;
       f.data.run = {id: 2, status: 'completed', conclusion: 'success'};
-      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url)
+      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url)
         : url.includes('/jobs')) ? gate.promise : undefined;
       let finished = false;
       const pending = f.els.btnCheckStatus.onclick().then(() => { finished = true; });
@@ -1158,7 +1158,7 @@ async function check(name, fn) {
       const f = fixture(); await f.win.MMRunStatus.refresh();
       const gate = deferred(); f.data.sha = C;
       f.data.run = {id: 2, status: 'completed', conclusion: 'success'};
-      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url)
+      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url)
         : url.includes('/jobs')) ? gate.promise : undefined;
       const pending = f.els.btnCheckStatus.onclick(); await flush();
       const active = f.timers.filter(t => t.active);
@@ -1183,7 +1183,7 @@ async function check(name, fn) {
       const f = fixture(); await f.win.MMRunStatus.refresh();
       const gate = deferred(), rules = deferred();
       f.data.run = {id: 2, status: 'completed', conclusion: 'success'};
-      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url)
+      f.data.intercept = url => (stage === 'run' ? url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url)
         : url.includes('/jobs')) ? gate.promise : undefined;
       const old = f.els.btnCheckStatus.onclick(); await flush();
       const oldSignal = f.calls.at(-1).options.signal;
@@ -1211,9 +1211,9 @@ async function check(name, fn) {
   await check('集成复核：新核对取代旧核对时旧finally不提前启动后台轮询', async () => {
     const f = fixture(); await f.win.MMRunStatus.refresh(); f.data.sha = C;
     const first = deferred(), second = deferred();
-    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url) ? first.promise : undefined;
+    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url) ? first.promise : undefined;
     const old = f.els.btnCheckStatus.onclick(); await flush();
-    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url) ? second.promise : undefined;
+    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url) ? second.promise : undefined;
     const next = f.els.btnCheckStatus.onclick(); await old; await flush();
     assert.equal(f.els.btnCheckStatus.disabled, true);
     assert.equal(f.timers.filter(t => t.active && t.ms !== 15000 && t.ms !== 4500 && t.ms !== 1200).length, 0);
@@ -1228,7 +1228,7 @@ async function check(name, fn) {
   await check('集成复核：前后台切换不覆盖手动核对，隐藏完成后不启动后台请求', async () => {
     const f = fixture(); await f.win.MMRunStatus.refresh();
     const gate = deferred();
-    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=1(?:&|$)/.test(url) ? gate.promise : undefined;
+    f.data.intercept = url => url.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(url) ? gate.promise : undefined;
     const pending = f.els.btnCheckStatus.onclick(); await flush();
     const count = f.urls.length, signal = f.calls.at(-1).options.signal;
     for (const hidden of [true, false, true]) {
@@ -1276,12 +1276,35 @@ async function check(name, fn) {
       created_at: '2026-10-08T02:01:00Z'};
     await f.win.MMRunStatus.refresh();
     assert.notEqual(f.els.runLightTxt.textContent, '等待发布');
-    const calls = f.urls.filter(u => u.includes('/daily.yml/runs?') && u.includes('per_page=1')).length;
+    const calls = f.urls.filter(u => u.includes('/daily.yml/runs?') && /[?&]per_page=10(?:&|$)/.test(u)).length;
     assert.equal(calls, 0, '后台轮询不再查云端运行态');
     await f.els.btnCheckStatus.onclick();
     assert.equal(f.els.runLightTxt.textContent, '等待发布');
     assert.equal(f.els.runLight.dataset.phase, 'idle');
     assert.doesNotMatch(f.els.runLightTxt.textContent, /正在|成功|抓取/);
+  });
+  // 2026-12-17 用户：延迟保存产生的整轮跳过不算失败，状态里不出现任何关于它的提示。
+  await check('延迟保存的整轮跳过运行不进状态提示，规则灯保持已生效', async () => {
+    const f = fixture(snapshot(), false,
+      {run: {id: 9, event: 'push', head_sha: D, status: 'completed', conclusion: 'skipped',
+        created_at: '2026-10-08T01:00:00Z'}});
+    await f.win.MMRunStatus.refresh();
+    await f.els.btnCheckStatus.onclick();
+    assert.doesNotMatch(f.els.checkResult.textContent, /失败（skipped）|本轮未发布|更新失败|等待更新/);
+    assert.equal(f.els.ruleLightTxt.textContent, '规则已生效');
+  });
+  // 2026-12-17 用户：清单有调整等下次发布时，状态里给出一条正向提示，发布后自动消失。
+  await check('分组清单调整未发布时状态提示，发布后消失', async () => {
+    const f = fixture(snapshot(), false,
+      {sha: C, run: {id: 9, event: 'push', head_sha: D, status: 'completed', conclusion: 'skipped',
+        created_at: '2026-10-08T01:00:00Z'}});
+    await f.win.MMRunStatus.refresh();
+    await f.els.btnCheckStatus.onclick();
+    assert.match(f.els.checkResult.textContent, /分组清单有调整，下次发布生效/);
+    f.data.sha = B;
+    await f.win.MMRunStatus.refresh();
+    await f.els.btnCheckStatus.onclick();
+    assert.doesNotMatch(f.els.checkResult.textContent, /分组清单有调整/);
   });
   await check('新结果已发布但本页旧版：状态灯报需刷新', async () => {
     const f = fixture();
