@@ -211,6 +211,13 @@ async function runDraftRecovery(){
   check(requests.at(-1).method==='PUT'&&requests.at(-1).body.sha==='f'.repeat(40)&&bodyValue().positions.AAPL.trigger===123,'明确再次保存使用新版SHA而不是旧SHA或强推');
   check(/^清单保存成功，/.test(els.dirty.textContent)&&els.dirty.className==='dirty-text saved'
     &&!els.msg.textContent.includes('保存成功'),'2026-12-17 清单保存成功只在状态位显示且为绿色成功态，#msg 不重复');
+  {
+    const oldNote=T.data.positions.AAPL.note;
+    edit('positions','AAPL','note',String(oldNote||'')+'x');T.render();
+    check(els.dirty.textContent.includes('未保存')&&els.dirty.className==='dirty-text',
+      '2026-12-17 保存成功后再改动，状态位恢复黄色警告态');
+    edit('positions','AAPL','note',oldNote||'');T.render();
+  }
 
   // 规则409：dirty不阻断显式恢复，未修改字段与未知字段保留远端值。
   editSetting('vol_ratio','1.8');putStatus=409;await saveSettings();

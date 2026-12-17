@@ -1258,9 +1258,9 @@ async function load(){
     if(LOCAL_PREVIEW){try{const saved=localStorage.getItem(DRAFT_KEY);if(saved)config=JSON.parse(saved);}catch(e){}}
     applyHoldings(config);
     SHA=r.data.sha||'';holdingsBaseline=JSON.parse(configText());holdingsConflict=false;
-    listDraftErrors.clear();changed=false;$('dirty').textContent='';
+    listDraftErrors.clear();changed=false;setDirty('');
     render();
-    if(dedupedCount){changed=true;$('dirty').textContent='有未保存的改动';}
+    if(dedupedCount){changed=true;setDirty('有未保存的改动');}
     setMsg(LOCAL_PREVIEW?'本地预览：保存仅存本机草稿，不提交 GitHub':TOKEN?'':'手动模式：改完点保存，复制 JSON 到 GitHub',TOKEN?'':'ok');
     loaded=true;loadingControls(false);
     void Promise.resolve().then(loadRun).catch(swallowAbort);
@@ -1488,7 +1488,11 @@ function render(){
   });
   $('groupTotal').textContent=GROUPS.length+' 个分组 · '+Object.values(data).reduce((n,g)=>n+Object.keys(g).length,0)+' 条记录';
 }
-function touch(){changed=true;$('dirty').textContent='有未保存的改动';}
+/* 清单状态位：文字与配色一起设，避免「保存成功」的绿色态残留到下一次「有未保存的改动」。 */
+function setDirty(text,saved){
+  const el=$('dirty');el.textContent=text||'';el.className='dirty-text'+(saved?' saved':'');
+}
+function touch(){changed=true;setDirty('有未保存的改动');}
 
 /* 改名后把 data 分支成本快照里的旧代码搬到新代码，避免首页成本对不上。 */
 async function syncCostRenames(list){
@@ -1573,7 +1577,7 @@ $('btnSave').onclick=async e=>{
     return;
   }
   if(LOCAL_PREVIEW){
-    try{localStorage.setItem(DRAFT_KEY,text);changed=false;$('dirty').textContent='本机草稿已保存';$('dirty').className='dirty-text saved';
+    try{localStorage.setItem(DRAFT_KEY,text);changed=false;setDirty('本机草稿已保存',true);
       setMsg('仅保存到本机浏览器，未提交 GitHub；刷新后可继续编辑','ok');
     }catch(e){setMsg('本机草稿保存失败：'+e.message,'err');}
     return;
@@ -1601,8 +1605,7 @@ $('btnSave').onclick=async e=>{
     changed=currentText!==text||listDraftErrors.size>0;
     // 成功提示统一写在「清单已保存」那个位置（绿色成功态），#msg 不再重复同一句话。
     const savedText=deferred?'清单保存成功，暂不发布，下次运行生效':'清单保存成功，正在重新发布……';
-    $('dirty').textContent=changed?'有未保存的改动（提交期间又修改了清单）':savedText;
-    $('dirty').className=changed?'dirty-text':'dirty-text saved';
+    setDirty(changed?'有未保存的改动（提交期间又修改了清单）':savedText,!changed);
     setMsg('');
     if(!deferred)trackReceipt('holdings.json',r.data,true);
     if(pendingRenames.length)await syncCostRenames(pendingRenames);

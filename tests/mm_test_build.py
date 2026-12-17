@@ -1533,12 +1533,15 @@ assert.equal(htmlWrites,0);assert(parent.children.some(n=>n.textContent.includes
         for removed in ('revealRuleAnchor', 'initRuleAnchors', 'ruleHighlightTimer', 'nav-hit'):
             self.assertNotIn(removed, assets.PAGE_INTERACTION_JS)
         self.assertIn('function revealSignalPanel(', assets.PAGE_INTERACTION_JS)
+        # 2026-12-17 用户：共识价「变」展开的昨日／今日／调整幅度同排显示，不再强制拆三排。
+        self.assertIn("' · '+(snap.mode==='closed'?'今日':'盘中')", assets.TRACK_JS)
+        self.assertNotIn("+before+'\\n'", assets.TRACK_JS)
         for source in ('page_assets.py', 'tests/mm_test_build.py'):
             ast.parse((ROOT / source).read_text(encoding='utf-8'), feature_version=(3, 11))
         if not shutil.which('node'):
             self.skipTest('Node 未安装，跳过 JS 语法检查')
         code = 'const vm=require("vm"),fs=require("fs");new vm.Script(fs.readFileSync(0,"utf8"));'
-        for script in (assets.RULES_INTERACTION_JS, assets.PAGE_INTERACTION_JS):
+        for script in (assets.RULES_INTERACTION_JS, assets.PAGE_INTERACTION_JS, assets.TRACK_JS):
             result = subprocess.run(['node', '-e', code], input=script, text=True,
                                     encoding='utf-8', capture_output=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)

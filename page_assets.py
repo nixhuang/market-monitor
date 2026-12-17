@@ -2300,7 +2300,8 @@ TRACK_JS = r"""
        if(before==null)return;
        status.type='button';status.setAttribute('aria-expanded','false');
        const delta=(Number(after)/Number(before)-1)*100;
-       const why=make('span','track-why','昨日　'+label(priorSource||source)+' '+before+'\n'+(snap.mode==='closed'?'今日':'盘中')+'　'+label(source)+' '+after+'\n'+(priorSource&&priorSource!==source?'来源切换':'调整')+'　'+(delta>=0?'+':'')+delta.toFixed(2)+'%');
+       // 2026-12-17 用户：昨日／今日／调整幅度一排放得下，不强制拆三排；用「 · 」分隔，窄屏放不下时才自然折行。
+       const why=make('span','track-why','昨日　'+label(priorSource||source)+' '+before+' · '+(snap.mode==='closed'?'今日':'盘中')+'　'+label(source)+' '+after+' · '+(priorSource&&priorSource!==source?'来源切换':'调整')+' '+(delta>=0?'+':'')+delta.toFixed(2)+'%');
        why.hidden=true;entry.append(status,why);
      }
      mark(li);
