@@ -645,8 +645,10 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         for dead in ('px-open', 'px-high', 'px-low'):
             self.assertNotIn(dead, css)
         self.assertNotIn('grid-template-columns:repeat(3,minmax(0,1fr))', css)
-        self.assertIn('.px-v.vol-red{color:var(--lamp-red)}', css)
-        self.assertIn('.px-v.vol-yellow{color:var(--lamp-yellow)}', css)
+        self.assertIn('.px-v.vol-red{color:var(--lamp-red);text-decoration:underline;'
+                      'text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
+        self.assertIn('.px-v.vol-yellow{color:var(--lamp-yellow);text-decoration:underline;'
+                      'text-decoration-color:var(--yellow);text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
         # 2026-11-13 19:35：四列成组不变，分隔符独立成 .target-sep 真元素且左右等距（· 在两数中点）；
         # 20:51「· N月」整块定值 13px 灰（--tgs-month-font + var(--dim)），不再随 --tgs-font 联动。
         # 分隔符 .target-sep 的 color:inherit 保持不动，跟着月份一起成为次要灰标注。
@@ -1428,6 +1430,7 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertNotIn('#signalCounts .signal-member-metric{font-size:16px', css)
         self.assertNotIn('#signalCounts .signal-member-symbol{font-size:15px', css)
         self.assertIn('#signalCounts .signal-member-jump .note{font-size:14px;line-height:18px}', mobile)
+        # 2026-12-17 用户：行业分类维持 14px；备注名与描述在手机档 15px（备注由上层变量覆盖）。
         self.assertIn('#signalCounts .signal-member-belong{font-size:14px;line-height:18px}', mobile)
         # 指标名称按钮：文字 15→16px，外框 +10px，高度 38px / 表格行 51px / summary 50px 全不动。
         self.assertIn('#signalCounts td .signal-filter-toggle{padding:0 4px;font-size:16px;line-height:15.95px}', mobile)

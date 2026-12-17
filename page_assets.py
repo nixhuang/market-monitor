@@ -933,6 +933,9 @@ tr:first-child td{border-top:none}
 #signalCounts .low52-panel.tone-red .high52-group li,#signalCounts .low52-panel.tone-red .high52-group .signal-member-metric{color:var(--up)}
 /* 「撤」只是指标名，白色；后面的回撤比例数字才用红色，避免误读成报了红灯。 */
 #signalCounts .dd-word{color:var(--text)}
+/* 回撤数字自己指定红色，不靠父级继承，避免清单与多选结果出现色差。 */
+#signalCounts .dd-value,#signalCounts .low52-value{color:var(--lamp-red)}
+#signalCounts .high52-value{color:var(--up)}
 #signalCounts .signal-member-block{margin:0 0 4px}
 #signalCounts .signal-member-block[hidden]{display:none}
 #signalCounts .signal-member-block:last-child{margin-bottom:0}
@@ -1036,10 +1039,10 @@ tr[id^="s-"]{scroll-margin-top:64px}
 .range52-dd .dd-alert{color:var(--lamp-red)}
 /* 52周低位：左端两排数字改红，左侧竖线与两排等高（桌面 gap 偏移 2px、手机 4px）。 */
 .range52-lo.low52-hit,.range52-lo.low52-hit .range52-gap{color:var(--lamp-red)}
-.range52-lo.low52-hit::after{content:"";position:absolute;left:-5px;top:0;width:1px;height:calc(100% + 13px);background:var(--lamp-red)}
+.range52-lo.low52-hit::after{content:"";position:absolute;left:-5px;top:0;width:1.5px;height:calc(100% + 13px);background:var(--red)}
 /* 持仓股贴近52周高点：右端两排绿字，右侧竖线与两排等高。 */
 .range52-hi.high52-hit,.range52-hi.high52-hit .range52-gap{color:var(--up)}
-.range52-hi.high52-hit::after{content:"";position:absolute;right:-5px;top:0;width:1px;height:calc(100% + 13px);background:var(--up)}
+.range52-hi.high52-hit::after{content:"";position:absolute;right:-5px;top:0;width:1.5px;height:calc(100% + 13px);background:var(--up)}
 .range52-dd{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;line-height:11px;color:var(--range52-label)}
 .range52-gap{position:absolute;top:calc(100% + 2px);left:0;line-height:11px;font-size:12px;color:var(--range52-label)}
 .range52-hi .range52-gap{left:auto;right:0}
@@ -1537,14 +1540,14 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 /* 文字框与左侧代码两行同用 21px 行高：现价顶部原本比代码高 3.6px（桌面），统一后近乎齐平。 */
 .px-price,.px-chg,.px-amt,.px-v,.px-k{line-height:var(--px-row-h)}
 /* 量比只在数字上表达灯级（描述里不再重复这条事实）：红/黄沿用描述字色，未触发保持主文本色。 */
-.px-v.vol-red{color:var(--lamp-red)}
-.px-v.vol-yellow{color:var(--lamp-yellow)}
+.px-v.vol-red{color:var(--lamp-red);text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:2px}
+.px-v.vol-yellow{color:var(--lamp-yellow);text-decoration:underline;text-decoration-color:var(--yellow);text-decoration-thickness:1.5px;text-underline-offset:2px}
 /* 振幅同理只在数字上着色：显示值 >6% 黄、>10% 红；纯显示，不报灯、不进统计（2026-11-12）。 */
 /* 2026-12-08 用户：价格区「均 ±x.x%」达到该股自适应门槛时，数字加红色下划线。
    只做可见标记，不改数字本身的涨跌色，也不点亮任何灯。 */
 .px-v.ma-dev-hit.ma-dev-red{text-decoration-color:var(--red)}
 .px-v.ma-dev-hit.ma-dev-yellow{text-decoration-color:var(--yellow)}
-.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1px;text-underline-offset:2px}
+.px-v.ma-dev-hit{text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
    组内 2px 与「周」的灰色都不动；振／量共用 .px-metric 类，但只在 .px-week 上生效。 */
@@ -1881,6 +1884,8 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
    代码 .signal-member-symbol 保持 16px；指标名称 .signal-filter-toggle 15→16px（加大 1px）。 */
 #signalCounts .signal-member-symbol{font-size:16px;line-height:19.5px}
 #signalCounts .signal-member-jump .note{font-size:14px;line-height:18px}
+/* 2026-12-17 用户：手机档备注名 14px；解除描述仍由 --track-note-size 保持 15px。 */
+#signalCounts li .signal-member-jump .note{font-size:14px}
 #signalCounts .signal-member-list .signal-member-symbol{line-height:16.25px}
 #signalCounts .signal-member-list .note{line-height:15px}
 #signalCounts .signal-member-belong{font-size:14px;line-height:18px}
@@ -2046,7 +2051,8 @@ TRACK_STYLE = r"""
 #signalCounts .extra-dual .purple-extra{grid-column:1;grid-row:1}
 #signalCounts .extra-dual details>summary.track-empty::after{display:inline-block;visibility:hidden}
 #signalCounts .extra-dual details>summary.track-empty{color:var(--dim);cursor:default}
-#signalCounts .release-part{display:block;padding-left:9px;color:var(--dim)}
+/* 布林+RSI 联合解除：两段描述并排写，不再各占一行。 */
+#signalCounts .release-part{display:inline-block;margin-right:6px;padding-left:9px;color:var(--dim);font-size:var(--track-note-size,13px)}
 .track-switch{display:grid;grid-template-columns:repeat(2,1fr);width:max-content;gap:4px;margin-left:auto;white-space:nowrap}
 #signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
 #signalCounts .track-switch button[aria-pressed=true]{background:var(--button-bg);color:var(--cost-edit-hover);border-color:var(--frame-purple)}
@@ -2170,8 +2176,13 @@ TRACK_JS = r"""
      }
    }
    const previous=make('span',main?'release-history':'release-detail');
-   if(kind==='rsi')old=old.replace(/^RSI\s*(\d+)条\s*([↑↓])?\s*(超买|超卖)$/,
-     (m,n,arrow,tag)=>(arrow||(tag==='超卖'?'↓':'↑'))+' '+tag+n+'条');
+   if(kind==='rsi'){
+     // 归档里的昨日描述有两种格式：原始「RSI 2条 ↓超卖」与简化后的「超卖2条」，都要补箭头。
+     const full=old.match(/^RSI\s*(\d+)条\s*([↑↓])?\s*(超买|超卖)$/);
+     const short=old.match(/^(超买|超卖)(\d+)条$/);
+     if(full)old=(full[2]||(full[3]==='超卖'?'↓':'↑'))+' '+full[3]+full[1]+'条';
+     else if(short)old=(short[1]==='超卖'?'↓':'↑')+' '+short[1]+short[2]+'条';
+   }
    previous.append(old);
    // 1日／「昨」都不写，天数从2日起，排在描述之后、灯级之前。
    if(e[1]>1){
@@ -3068,15 +3079,25 @@ function renderSignalFilter() {
           bj.textContent = "·" + part.e.b;
           condition.append(bj);
         }
-      } else if (part.k === "low52" && part.t.includes("撤 ")) {
-        // 「撤」是白字指标名，只有后面的比例数字跟着条件灯色，别整段染红像报了红灯。
-        part.t.split(/(撤 )/).forEach(function(piece) {
-          if (piece === "撤 ") {
+      } else if (part.k === "low52") {
+        // 低位红、高位绿、「撤」白字＋红数字：与高低撤清单用同一套显式配色。
+        part.t.split("／").forEach(function(piece, i) {
+          if (i) condition.appendChild(document.createTextNode("／"));
+          const dd = piece.match(/^(撤 )(-?\d+(?:\.\d+)?%)$/);
+          const low = piece.match(/^低位 -?\d+(?:\.\d+)?%$/);
+          const high = piece.match(/^高位 [+-]?\d+(?:\.\d+)?%$/);
+          if (dd) {
             const word = document.createElement("span");
-            word.className = "dd-word";
-            word.textContent = piece;
-            condition.appendChild(word);
-          } else if (piece) appendRsiArrows(condition, piece);
+            word.className = "dd-word"; word.textContent = dd[1];
+            const value = document.createElement("span");
+            value.className = "dd-value"; value.textContent = dd[2];
+            condition.append(word, value);
+          } else if (low || high) {
+            const span = document.createElement("span");
+            span.className = low ? "low52-value" : "high52-value";
+            span.textContent = piece;
+            condition.appendChild(span);
+          } else appendRsiArrows(condition, piece);
         });
       } else {
         appendRsiArrows(condition, part.t);

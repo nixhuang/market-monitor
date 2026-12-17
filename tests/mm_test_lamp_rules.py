@@ -272,11 +272,11 @@ class LampRuleConsistency(unittest.TestCase):
         card = monitor._signal_counts_card(snap)
         panel = card.split('low52-extra', 1)[1].split('</details>', 1)[0]
         for label, syms in (('高位', ['HI']), ('低位', ['LOWDD']), ('回撤', ['DD'])):
-            block = re.search(r'<h5>' + label + r' 1 只</h5><ul>(.*?)</ul>', panel, re.S)
+            block = re.search(r'<h5>.*?' + label + r' 1 只</h5><ul>(.*?)</ul>', panel, re.S)
             self.assertIsNotNone(block)
             self.assertEqual(re.findall(r'signal-member-symbol[^>]*>([^<]+)', block[1]), syms)
         self.assertIn('低位 -2.6%', panel)
-        self.assertIn('／<span class="dd-word">撤 </span>-31.2%', panel)
+        self.assertIn('／<span class="dd-word">撤 </span><span class="dd-value">-31.2%</span>', panel)
         data = json.loads(_unescape(re.search(r'data-filter="([^"]*)"', card)[1]))
         details = {x['s']: x['d'][0]['t'] for x in data['low52']['members']}
         self.assertEqual(details, {'HI': '高位 +0.7%', 'LOWDD': '低位 -2.6%／撤 -31.2%',

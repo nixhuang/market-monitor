@@ -1507,6 +1507,11 @@ class PageRenderer:
         """同时满足筛选里每个条件的简短数值，与计数明细口径一致；缺值时只写信号名。"""
         if kind in ("chg", "vol_ratio") and isinstance(d.get("metric"), str) and d["metric"]:
             return d["metric"]
+        if kind == "ma_dev":
+            # 统计表成员写 ma_dev，独立偏离信息栏成员写 dev，两种都要带上数值。
+            value = d.get("dev") or d.get("ma_dev")
+            if isinstance(value, str) and value:
+                return f"均线偏离 {value}"
         if kind == "rsi" and isinstance(d.get("rsi_hits"), str) and d["rsi_hits"]:
             return d["rsi_hits"]   # 已经是「RSI 2条 ↑超买」完整写法，不再补一次前缀
         if kind == "boll" and isinstance(d.get("boll_state"), str) and d["boll_state"]:
@@ -1736,24 +1741,27 @@ class PageRenderer:
             lo, hi, dd = d.get('low52_gap'), d.get('high52_gap'), d.get('dd60')
             metric, key = "", ""
             if hi:
-                metric = f'<span class="signal-member-metric">高位 {esc(hi)}</span>'
+                metric = f'<span class="signal-member-metric high52-value">高位 {esc(hi)}</span>'
                 key = "高位"
             if lo:
                 # 低位与回撤同时命中只进低位组，回撤数值挂在同一行描述里。
-                metric = f'<span class="signal-member-metric">低位 {esc(lo)}</span>'
+                metric = f'<span class="signal-member-metric low52-value">低位 {esc(lo)}</span>'
                 if dd:
                     metric += (f'<span class="signal-member-metric">／'
-                               f'<span class="dd-word">撤 </span>{esc(dd)}</span>')
+                               f'<span class="dd-word">撤 </span><span class="dd-value">{esc(dd)}</span></span>')
                 key = "低位"
             elif dd and not hi:
-                metric = f'<span class="signal-member-metric"><span class="dd-word">撤 </span>{esc(dd)}</span>'
+                metric = (f'<span class="signal-member-metric"><span class="dd-word">撤 </span>'
+                          f'<span class="dd-value">{esc(dd)}</span></span>')
                 key = "回撤"
             if metric:
                 buckets[key].append(self._extra_member_row(d, symbol, "red", metric))
         blocks = []
-        for label, cls in (("高位", "high52-group"), ("低位", "low52-group"), ("回撤", "dd-group")):
+        for label, cls, shape in (("高位", "high52-group", "▲"),
+                                  ("低位", "low52-group", "▼"), ("回撤", "dd-group", "▼")):
             if buckets[label]:
-                blocks.append(f'<div class="signal-member-block {cls}"><h5>{label} {len(buckets[label])} 只</h5>'
+                title = self._context._grp_arrow(shape) + ' ' + esc(label)
+                blocks.append(f'<div class="signal-member-block {cls}"><h5>{title} {len(buckets[label])} 只</h5>'
                               f'<ul>{"".join(buckets[label])}</ul></div>')
         total = sum(len(v) for v in buckets.values())
         return (f'<div class="signal-extra-row low52-extra">'
@@ -1996,11 +2004,11 @@ class PageRenderer:
                                    '撤 ' + d['dd60'] if d.get('dd60') else ''])), lambda d: 'red')
 
         if new_ma:
-            add_overlay_filter('ma','均线',dev_entries,len(dev_entries),lambda d:d['dev'])
+            add_overlay_filter('ma','均线',dev_entries,len(dev_entries),
+                               lambda d: f"均线 {d['dev']}" if d.get('dev') else '均线')
         elif dev_entries:
             add_overlay_filter("ma_dev", "均线偏离", dev_entries, len(dev_entries),
-                               lambda d: (f"均线偏离 {d.get('dev')}" if d.get("dev")
-                                          else self._context._filter_detail(d, "ma", "均线偏离")))
+                               lambda d: f"均线偏离 {d['dev']}" if d.get('dev') else '均线偏离')
 
         overlays = snapshot.get("target_overlays")
         if isinstance(overlays, dict):
