@@ -124,7 +124,7 @@
     },
     "SPYM": {
       "note": "标普ETF",
-      "hold": "short",
+      "hold": "long",
       "cost": 88.77836555758391,
       "sector": "index_funds"
     }
