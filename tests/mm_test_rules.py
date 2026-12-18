@@ -658,6 +658,15 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
         self.assertIn('.px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),'
                       '.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v)'
                       '{text-decoration-color:var(--lamp-yellow)}', css)
+        # 2026-12-18 用户：报了涨跌幅灯的主表个股，涨跌幅数字加灯色下划线（红 --red／亮黄 --lamp-yellow）。
+        self.assertIn('.px-chg.chg-red{text-decoration:underline;text-decoration-color:var(--red);'
+                      'text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
+        self.assertIn('.px-chg.chg-yellow{text-decoration:underline;text-decoration-color:var(--lamp-yellow);'
+                      'text-decoration-thickness:1.5px;text-underline-offset:2px}', css)
+        # 同轮：主表持仓个股的仓位占比白色下划线去掉。
+        self.assertNotIn('[data-zone="long"] td.cost-line > span:last-child',
+                         (ROOT / 'cost_panel.css').read_text(encoding='utf-8'))
+        self.assertIn('chg_level = next(', (ROOT / 'monitor_render.py').read_text(encoding='utf-8'))
         # 2026-11-13 19:35：四列成组不变，分隔符独立成 .target-sep 真元素且左右等距（· 在两数中点）；
         # 20:51「· N月」整块定值 13px 灰（--tgs-month-font + var(--dim)），不再随 --tgs-font 联动。
         # 分隔符 .target-sep 的 color:inherit 保持不动，跟着月份一起成为次要灰标注。
@@ -911,8 +920,10 @@ if (JSON.stringify(result.members[0].details[1].e)!==JSON.stringify(e)) throw ne
                       'background:var(--dim);border-radius:1px;vertical-align:baseline;'
                       'position:relative;top:-0.4em}', track_css)
         self.assertNotIn('.release-minus{font-size:1.25em', track_css)
-        self.assertIn("line.append(make('span','release-minus'),' '+names[kind]+' · ');",
-                      page_assets.TRACK_JS)
+        # 2026-12-18 用户：统计「今解除」与个股解除描述一并撤掉，解除事件不再上屏。
+        self.assertIn("if(e[0]==='解除')continue;", page_assets.TRACK_JS)
+        self.assertNotIn("'今解除'", page_assets.TRACK_JS)
+        self.assertNotIn("release-main", page_assets.TRACK_JS)
         self.assertNotIn("make('span','release-minus','—')", page_assets.TRACK_JS)
         for rule in ('#dualRow > #macroCard:not([open])[data-risk-level="yellow"]{border-color:var(--yellow)}',
                      '#dualRow > #macroCard:not([open])[data-risk-level="red"]{border-color:var(--red)}',
@@ -3513,17 +3524,21 @@ class PaletteSpacing1126Regression(unittest.TestCase):
         self.assertIn('#costCancel:hover { background: #2b303c; }', cost_css)
 
     def test_signal_filter_head_14px_and_clear_button_no_wrap(self):
-        """2026-11-27 用户：多选结果头一排两档 14px、只写「已选：」，清除按钮不许被压窄折行。"""
+        """2026-12-18 用户：两排字号跟描述文字同一变量（手机 15px／桌面 13px）；清除按钮不许折行。"""
         src = (ROOT / 'page_assets.py').read_text(encoding='utf-8')
-        self.assertIn('#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:14px}', src)
-        self.assertIn('#signalCounts .signal-filter-head>span{line-height:19.5px}', src)
+        self.assertIn('#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:var(--track-note-size,13px)}', src)
+        self.assertIn('#signalCounts .signal-filter-head>span{line-height:20.25px}', src)
         self.assertIn('cursor:pointer;flex:0 0 auto;white-space:nowrap}', src)
-        self.assertIn('font:inherit;font-size:14px;font-weight:400', src)
-        self.assertIn('#signalCounts .signal-filter-clear{font-size:14px;line-height:24px}', src)
-        # 标题只留「已选：…」，引导句和另一前缀都删掉；条件名与数量照旧。
-        self.assertIn('title.textContent = "已选：" + names[0];', src)
-        self.assertIn('title.textContent = "已选：" + names.join(" + ");', src)
-        self.assertIn('title.textContent = "已选：" + names.join(" + ") + " · " + result.members.length + " 只";', src)
+        self.assertIn('font:inherit;font-size:var(--track-note-size,13px);font-weight:400', src)
+        self.assertIn('#signalCounts .signal-filter-clear{font-size:var(--track-note-size,13px);line-height:24px}', src)
+        # 2026-12-18 用户：第一排不写「已选」，只写条件链＋当前只数；第二排列有重叠的候选指标。
+        self.assertIn('title.textContent = names[0] + " · " + one;', src)
+        self.assertIn('renderSignalCandidates(box, scope, kinds);', src)
+        self.assertIn('title.textContent = names.join(" + ");', src)
+        self.assertIn('title.textContent = names.join(" + ") + " · " + result.members.length;', src)
+        self.assertNotIn('title.textContent = "已选："', src)
+        self.assertIn('#signalCounts .signal-filter-candidates{display:flex;', src)
+        self.assertIn('font-size:var(--track-note-size,13px);line-height:20.25px;color:var(--text)}', src)
         self.assertNotIn('再点一项信号', src)
         self.assertNotIn('"同时满足："', src)
 

@@ -2562,7 +2562,8 @@ const deadline = setTimeout(() => {
       await evaluate(`document.querySelector('.signal-filter-toggle[data-kind="ma"]').click()`);
       const triple=await evaluate(`(()=>{const kinds=[...document.querySelectorAll('.signal-filter-toggle[aria-pressed="true"]')].map(b=>b.dataset.kind);const r=kinds.length>=2?intersectSignals(signalFilterData(),kinds):{members:[]};return {kinds,symbols:(r.members||[]).map(m=>m.s),text:document.getElementById('signalFilterResult').textContent};})()`);
       assertions.push({ok:triple.kinds.length===3&&['target_purple','earnings_week','ma'].every(k=>triple.kinds.includes(k))
-        &&triple.symbols.length===2&&triple.text.includes('已选：')&&!triple.text.includes('同时满足：'),name:width+'px紫灯财报和技术条件三选交集保持',actual:triple});
+        &&triple.symbols.length===2&&!triple.text.includes('已选：')&&!triple.text.includes('同时满足：')
+        &&triple.text.includes(' + '),name:width+'px紫灯财报和技术条件三选交集保持',actual:triple});
     }
     const timeTree=await cdp('Page.getFrameTree');
     await cdp('Page.setDocumentContent',{frameId:timeTree.frameTree.frame.id,html:syntheticPage(input.timePage)});

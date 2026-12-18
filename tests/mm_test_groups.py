@@ -7893,9 +7893,10 @@ const buttons = ['rsi', 'boll', 'boll_rsi', 'chg', 'vol_ratio'].map(kind => ({
 const document = {querySelectorAll() {return buttons;}};
 let renders = 0;
 function renderSignalFilter() {renders++;}
-const click = new Function('event', 'document', 'renderSignalFilter', BRANCH);
+const closeSignalMemberPanels = () => {};
+const click = new Function('event', 'document', 'renderSignalFilter', 'closeSignalMemberPanels', BRANCH);
 function tap(kind) {
-  click({target: {closest() {return buttons.find(b => b.dataset.kind === kind);}}}, document, renderSignalFilter);
+  click({target: {closest() {return buttons.find(b => b.dataset.kind === kind);}}}, document, renderSignalFilter, closeSignalMemberPanels);
 }
 function selected() {return buttons.filter(b => b.pressed === 'true').map(b => b.dataset.kind);}
 tap('chg'); tap('vol_ratio');
@@ -8269,7 +8270,7 @@ for (const level of ['red', 'yellow', 'gray', undefined]) {
         self.assertIn('link.className = "signal-member-jump";', script)
         self.assertIn('link.setAttribute("href", "#" + m.a);', script)
         self.assertIn('link.append(note);', script)
-        self.assertIn('group.className = "signal-member-belong";', script)
+        self.assertIn('group.className = "signal-member-belong" + (/^(长持|短持)$/.test(m.g) ? " belong-pos" : "");', script)
         self.assertIn('group.textContent = "（" + m.g + "）";', script)
         self.assertNotIn('signal-filter-group', monitor.PAGE_CSS)
 

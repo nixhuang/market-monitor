@@ -382,13 +382,8 @@
 .cb-total .cb-total-amt { color: var(--text); }
 .cb-total .cb-total-pnl.is-up { color: var(--up); }
 .cb-total .cb-total-pnl.is-down { color: var(--down); }
-/* 2026-11-20：清单搬进 .zone-panel，用 data-zone 认长短持仓（标题仍是原来的两个 id）。 */
-[data-zone="long"] td.cost-line > span:last-child,
-[data-zone="short"] td.cost-line > span:last-child {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
+/* 2026-12-18 用户：主表持仓个股的仓位占比（成本行最后一个 span）去掉白色下划线。
+   原本用 data-zone 给长短持仓整行的末位 span 画线，这里整条撤掉，不另加覆盖。 */
 /* 共用说明文本，不含已退役交互。 */
 #signalRules.rules-body { padding: 2px 0 8px; }
 .rules-body h4 { margin: 10px 0 4px; font-size: 12.5px; color: var(--head-blue); font-weight: 600; }

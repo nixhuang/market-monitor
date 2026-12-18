@@ -235,6 +235,41 @@ class LampRuleConsistency(unittest.TestCase):
         self.assertNotIn('52周低位价', monitor._page_renderer._signals_html(d))
         self.assertIn('60日回撤 所有分组', page_assets.rules_body(monitor.S, monitor._rule_constants()))
 
+    def test_range52_ma_dot_and_dd_only_when_alert(self):
+        """2026-12-18 用户：均线价品红点贴横条下方、区间外变贴边三角，「均 n」常驻；
+        60 日回撤比例只在达标报灯时出现。"""
+        date = '2026-12-15'
+        base = dict(symbol='DD', group='position', level='red', price=100, data_date=date,
+                    signal_marks=[], signals=[],
+                    range52=dict(low=80, high=150, scope='52周', position=28.6,
+                                 **{'from': '2025-12-16', 'to': date}))
+        rail = monitor._page_renderer._range52_row(dict(base, drawdown60=-3.0,
+            ma_settings={'ma_long': 200}, ma_values={'200': 100.0}))
+        self.assertNotIn('aria-hidden="true">撤 ', rail)  # aria-label 里的「回撤」说明不算
+        self.assertNotIn('dd-alert', rail)
+        self.assertIn('class="range52-ma"', rail)
+        self.assertIn('均 100.00', rail)
+        hit = monitor._page_renderer._range52_row(dict(base, drawdown60=-31.2,
+            ma_settings={'ma_long': 200}, ma_values={'200': 100.0}))
+        self.assertIn('撤 <span class="dd-alert">-31.2%</span>', hit)
+        self.assertIn('均 100.00', hit)
+        outside = monitor._page_renderer._range52_row(dict(base, drawdown60=-3.0,
+            ma_settings={'ma_long': 200}, ma_values={'200': 200.0}))
+        self.assertIn('range52-ma out-hi', outside)
+        self.assertIn('均 200.00', outside)
+        below = monitor._page_renderer._range52_row(dict(base, drawdown60=-3.0,
+            ma_settings={'ma_long': 200}, ma_values={'200': 50.0}))
+        self.assertIn('range52-ma out-lo', below)
+        self.assertIn('长均线价 50.00', below)
+        self.assertIn('.range52-ma{', page_assets.PAGE_CSS)
+        self.assertIn('.range52-ma.out-lo{border-right:4px solid var(--target-high);'
+                      'transform:translateX(calc(-100% - 2px))}', page_assets.PAGE_CSS)
+        # 2026-12-18 定稿：区间内圆点 5px；区间外改小三角，与成本黄三角同一竖线、放在其正下方。
+        self.assertIn('width:5px;height:5px;border-radius:50%', page_assets.PAGE_CSS)
+        self.assertIn('top:calc(100% + 3px);border-top:3.2px solid transparent', page_assets.PAGE_CSS)
+        self.assertIn('border-top:4px solid transparent;border-bottom:4px solid transparent;'
+                      'right:calc(100% + 1px);border-right:5px solid var(--lamp-yellow)', page_assets.PAGE_CSS)
+
     def test_high52_hits_join_the_panel(self):
         """持仓股贴近52周高点按同一门槛进「高/低/撤」清单，非持仓不进。"""
         from unittest.mock import patch

@@ -1536,6 +1536,56 @@ assert.equal(htmlWrites,0);assert(parent.children.some(n=>n.textContent.includes
         # 2026-12-17 用户：共识价「变」展开的昨日／今日／调整幅度同排显示，不再强制拆三排。
         self.assertIn("' · '+(snap.mode==='closed'?'今日':'盘中')", assets.TRACK_JS)
         self.assertNotIn("+before+'\\n'", assets.TRACK_JS)
+        # 2026-12-18 用户：「全部」「仅变化」两颗按钮管显示范围，右侧下拉只管分组（默认「全组」）；
+        # 持仓不拆长短持，筛选时个股清单与数字胶囊一起按组重算。
+        for rule in ('.track-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:max-content;gap:6px;margin-left:auto;margin-right:-10.5px;',
+                     '@media(max-width:600px){.track-switch{margin-right:-4.5px}}',
+                     '#signalCounts li.group-filtered-out{display:none!important}',
+                     '#signalCounts .signal-member-belong.belong-pos{color:var(--text)}',
+                     'text-overflow:ellipsis;outline:none;'):  # 去掉浏览器自带的焦点描边
+            self.assertIn(rule, assets.TRACK_STYLE)
+        for js in ("for(const [i,text] of ['全部','仅变化'].entries()){",
+                   "const groupSel=make('select','track-group-select');",
+                   "const allOpt=make('option','','全组');",
+                   "const groupOfOwner=owner=>owner==='long'||owner==='short'?'持仓':owner==='focus'?'重点':'其他';",
+                   "for(const label of ['持仓','重点','其他']){",
+                   'window.__mmRefreshGroupFilter=applyGroupFilter;'):
+            self.assertIn(js, assets.TRACK_JS)
+        self.assertNotIn('opt.title=', assets.TRACK_JS)  # 悬停提示是长期禁忌
+        # 2026-12-18 用户：抬头三控件右移到「下拉右边距＝上边距」，两档 CSS 固定值，不用运行时测量。
+        self.assertNotIn('alignSwitch', assets.TRACK_JS)
+        # 2026-12-18 用户：分类筛选后没有个股的分组标题一起藏掉。
+        self.assertIn("block.hidden=!!key&&members.length>0&&", assets.TRACK_JS)
+        self.assertIn('window.__mmStatGroup=()=>groupSel.value;', assets.TRACK_JS)
+        # 2026-12-18 用户：统计「今解除」与个股解除描述一并撤掉。
+        self.assertIn("if(e[0]==='解除')continue;", assets.TRACK_JS)
+        self.assertNotIn("'今解除'", assets.TRACK_JS)
+        self.assertNotIn('releaseText(', assets.TRACK_JS)
+        # 下拉三角不再用各平台原生外观，统一一枚向下单三角。
+        self.assertIn('-webkit-appearance:none;appearance:none;', assets.TRACK_STYLE)
+        self.assertIn("add_overlay_filter(\"target_purple\", \"共识价\"",
+                      (ROOT / 'monitor_render.py').read_text(encoding='utf-8'))
+        js = assets.PAGE_INTERACTION_JS
+        # 2026-12-18 用户：两排显示（第一排条件链＋只数，第二排只列有重叠的指标）、
+        # 点条件收起灯清单、展开灯清单清掉多选条件。
+        for text in ('function signalCandidates(data, kinds) {',
+                     'if (chosenTech && technical.indexOf(kind) >= 0) return;',
+                     'if (result.pending || !result.members || !result.members.length) return;',
+                     'function renderSignalCandidates(box, data, kinds) {',
+                     'title.textContent = names[0] + " · " + one;',
+                     'closeSignalMemberPanels();\n    renderSignalFilter();',
+                     'if (opening) clearSignalFilters();'):
+            self.assertIn(text, js)
+        # 2026-12-18 用户：候选顺序沿用统计表格（涨跌幅→量比→布林+RSI→…→财报），不按只数重排。
+        # 2026-12-18 用户：单独栏目（均线／高低撤／共识价／财报）与多选条件互斥，和灯展开同口径。
+        self.assertIn('if (typeof closeSignalExtras === "function") closeSignalExtras(null);', js)
+        self.assertIn('if (typeof clearSignalFilters === "function") clearSignalFilters();', js)
+        self.assertNotIn('out.sort(', js)
+        self.assertIn('顺序跟统计表格一致', js)
+        self.assertIn('#signalCounts .signal-filter-candidates{display:flex;', assets.PAGE_CSS)
+        self.assertIn('#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:var(--track-note-size,13px)}',
+                      assets.PAGE_CSS)
+        self.assertIn('if (window.__mmRefreshGroupFilter) window.__mmRefreshGroupFilter();', js)
         for source in ('page_assets.py', 'tests/mm_test_build.py'):
             ast.parse((ROOT / source).read_text(encoding='utf-8'), feature_version=(3, 11))
         if not shutil.which('node'):

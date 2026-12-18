@@ -978,9 +978,23 @@ class PageRenderer:
         dd = d.get('drawdown60')
         dd_text = gap_text(dd) if type(dd) in (int,float) and math.isfinite(dd) and -100<=dd<=0 else '—'
         caption += f'；距近60个交易日最高价回撤 {dd_text}'
-        # 只给数字标红；清单和状态追踪由统计层统一判定。
-        if drawdown_alert(dd):
-            dd_text = f'<span class="dd-alert">{dd_text}</span>'
+        # 2026-12-18 用户：60 日回撤比例只在达标报灯时才出现在横条下方。
+        dd_html = f'撤 <span class="dd-alert">{dd_text}</span>' if drawdown_alert(dd) else ''
+        # 长均线价（与个股描述里「长均线价」同一份 ma_values）：横条下方紧贴横线画品红点，
+        # 落在 52 周区间外改成贴边三角；「均 n」固定写在撤的右边，不受达标与否影响。
+        ma_settings = d.get('ma_settings') or {}
+        period = ma_settings.get('ma_long') or 200
+        values = d.get('ma_values') or {}
+        ma_price = values.get(str(period)) if isinstance(values, dict) else None
+        ma_html, ma_label = '', ''
+        if isinstance(ma_price, (int, float)) and not isinstance(ma_price, bool) and math.isfinite(ma_price) and ma_price > 0:
+            ma_pos = (ma_price - low) / (high - low) * 100
+            outside = ma_pos < 0 or ma_pos > 100
+            ma_cls = 'range52-ma' + (' out-lo' if ma_pos < 0 else ' out-hi' if ma_pos > 100 else '')
+            ma_html = (f'<span class="{ma_cls}" style="left:{min(100.0, max(0.0, ma_pos)):.1f}%"></span>')
+            ma_label = f'<span class="range52-ma-label">均 {self._context.fmt(ma_price)}</span>'
+            caption += f'；长均线价 {ma_price:.2f} 位于区间 {ma_pos:.1f}%' + ('（区间外贴边）' if outside else '')
+        dd_label = dd_html + ('　' if dd_html and ma_label else '') + ma_label
         # 52周低位不再写进个股描述，改由横条左端两排数字与竖线表达（统计事实不变）。
         low52_hit = any(isinstance(mark, (list, tuple)) and len(mark) >= 2 and mark[0] == 'low52'
                         and mark[1] in ('red', 'yellow', 'purple')
@@ -992,8 +1006,8 @@ class PageRenderer:
         rail = (f'<div class="range52-rail" role="img" aria-label="{caption}" style="--range-pos:{pos:.1f}%">'
                 f'<span{lo_cls} aria-hidden="true">{self._context.fmt(low)}{low_gap_html}</span>'
                 f'<div class="range52-track">'
-                f'<span class="range52-marker" style="left:{pos:.1f}%"></span></div>'
-                f'<span class="range52-dd" aria-hidden="true">撤 {dd_text}</span>'
+                f'<span class="range52-marker" style="left:{pos:.1f}%"></span>{ma_html}</div>'
+                f'<span class="range52-dd" aria-hidden="true">{dd_label}</span>'
                 f'<span{hi_cls} aria-hidden="true">{self._context.fmt(high)}{high_gap_html}</span>'
                 f'</div>')
         return self._range52_cell(rail, earn_band)
@@ -1043,6 +1057,11 @@ class PageRenderer:
         chg = d.get("chg")
         chg_cls = "up" if (chg or 0) > 0 else "down" if (chg or 0) < 0 else ""
         chg_txt = f"{chg:+.2f}%" if chg is not None else "—"
+        # 2026-12-18 用户：报了涨跌幅灯的个股，主表涨跌幅数字加灯色下划线；只认规则层的灯级，不重算门槛。
+        chg_level = next((level for kind, level in d.get("signal_marks") or []
+                          if kind == "chg" and level in ("red", "yellow")), "")
+        if chg_level and chg is not None:
+            chg_cls += " chg-" + chg_level
         raw_amt = day_change_amount(price, d.get("prev_close"))
         if not raw_amt:
             amt_txt, amt_cls = "—", ""
@@ -2014,8 +2033,8 @@ class PageRenderer:
         if isinstance(overlays, dict):
             purple_entries = self._context._target_overlay_union(overlays)
             if purple_entries:
-                add_overlay_filter("target_purple", "空间 / 达到", purple_entries, len(purple_entries),
-                                   lambda d: _strip_target_reached_words(str(d.get("detail") or "空间 / 达到")))
+                add_overlay_filter("target_purple", "共识价", purple_entries, len(purple_entries),
+                                   lambda d: _strip_target_reached_words(str(d.get("detail") or "共识价")))
 
         earnings = snapshot.get("earnings_week")
         if isinstance(earnings, dict):

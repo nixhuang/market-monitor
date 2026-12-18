@@ -1014,10 +1014,16 @@ tr[id^="s-"]{scroll-margin-top:64px}
 #signalCounts .signal-filter[hidden]{display:none}
 #signalCounts .signal-filter-head{display:flex;align-items:center;gap:8px;color:var(--head-blue);font-weight:600}
 /* 2026-11-27 用户：这排「已选」提示两档统一 14px；提示可收缩、清除按钮不许收缩也不许折行，
-   否则手机上长条件名（紫灯=空间 / 达到、财报=未来15天财报）会把按钮压到只剩一个字的宽度，
+   否则手机上长条件名（紫灯原名「空间 / 达到」已改「共识价」、财报=未来15天财报）会把按钮压到只剩一个字的宽度，
    「清除」被拆成两行、第二个字掉出 26px 高的框。 */
-#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:14px}
-#signalCounts .signal-filter-clear{margin-left:auto;box-sizing:border-box;height:26px;padding:0 24px;font:inherit;font-size:14px;font-weight:400;color:var(--text);background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;flex:0 0 auto;white-space:nowrap}
+#signalCounts .signal-filter-head>span{min-width:0;flex:1 1 auto;font-size:var(--track-note-size,13px)}
+/* 2026-12-18 用户：多选条件的第二排只列「与当前已选条件确实有重叠」的指标和剩余只数，
+   0 只的不出现；横排可换行，字号跟第一排同号，不加悬停提示。 */
+#signalCounts .signal-filter-candidates{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 2px;font-size:var(--track-note-size,13px);line-height:20.25px;color:var(--text)}
+#signalCounts .signal-filter-candidates .cand-item{white-space:nowrap}
+#signalCounts .signal-filter-candidates .cand-name{color:var(--head-blue-on)}
+#signalCounts .signal-filter-candidates .cand-num{color:var(--text);font-variant-numeric:tabular-nums}
+#signalCounts .signal-filter-clear{margin-left:auto;box-sizing:border-box;height:26px;padding:0 24px;font:inherit;font-size:var(--track-note-size,13px);font-weight:400;color:var(--text);background:transparent;border:1px solid var(--button-border);border-radius:6px;cursor:pointer;flex:0 0 auto;white-space:nowrap}
 #signalCounts .signal-filter p{margin:6px 0 0;color:var(--dim)}
 #signalCounts .signal-filter ul{list-style:none;margin:4px 0 0;padding:0}
 #signalCounts .signal-filter li{padding:3px 0;overflow-wrap:anywhere}
@@ -1051,9 +1057,19 @@ tr[id^="s-"]{scroll-margin-top:64px}
 .range52-cost{position:absolute;top:50%;width:2.2px;height:10.5px;border-radius:1px;background:var(--lamp-yellow);transform:translate(-50%,-50%);z-index:2}
 .range52-cost.out-lo{left:0;opacity:.85}
 .range52-cost.out-hi{left:100%;opacity:.85}
-.range52-cost.out-lo::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4.2px solid transparent;border-bottom:4.2px solid transparent;right:calc(100% + 1px);border-right:5px solid var(--lamp-yellow)}
-.range52-cost.out-hi::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4.2px solid transparent;border-bottom:4.2px solid transparent;left:calc(100% + 1px);border-left:5px solid var(--lamp-yellow)}
+.range52-cost.out-lo::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4px solid transparent;border-bottom:4px solid transparent;right:calc(100% + 1px);border-right:5px solid var(--lamp-yellow)}
+.range52-cost.out-hi::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border-top:4px solid transparent;border-bottom:4px solid transparent;left:calc(100% + 1px);border-left:5px solid var(--lamp-yellow)}
 .range52-missing{display:block;color:var(--dim);font-size:11px;line-height:15px}
+/* 2026-12-18 用户：长均线价的小品红点贴在横条下方（上方现价三角不动），压在成本黄线之上；
+   落在 52 周区间外改成贴边三角。色用共识价高空间的品红 --target-high #dc62b8。
+   同日定稿：区间内圆点 5px；成本黄三角 4/4/5；区间外改小三角，与黄三角同一竖线、放在其正下方。 */
+.range52-ma{position:absolute;top:100%;width:5px;height:5px;border-radius:50%;background:var(--target-high);transform:translateX(-50%);z-index:3;pointer-events:none}
+/* 2026-12-18 定稿：区间外不用圆点，改小三角；与成本价黄三角在同一条竖线上（正下方），
+   不再放到很远的左侧／右侧，也不压成本竖线。 */
+.range52-ma.out-lo,.range52-ma.out-hi{width:0;height:0;border-radius:0;background:none;top:calc(100% + 3px);border-top:3.2px solid transparent;border-bottom:3.2px solid transparent}
+.range52-ma.out-lo{border-right:4px solid var(--target-high);transform:translateX(calc(-100% - 2px))}
+.range52-ma.out-hi{border-left:4px solid var(--target-high);transform:translateX(2px)}
+.range52-ma-label{color:var(--range52-label)}
 .up{color:var(--up)}
 .down{color:var(--down)}
 /* 描述/统计里带正负号的百分比数字（+8.3% / -9.8%）：只有数字用涨跌色，文字和灯条仍按条件灯级 */
@@ -1562,6 +1578,10 @@ table.stk tr[data-symbol][data-pxfit] > td.px .px-row-main{gap:0}
 .px-metric:is(:has(> .px-v.vol-red),:has(> .px-v.vol-yellow),:has(> .px-v.ma-dev-hit)) :is(.px-k,.px-v){text-decoration:underline;text-decoration-color:var(--down);text-decoration-thickness:1.5px;text-underline-offset:2px}
 .px-metric:has(> .px-v.vol-red) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-red) :is(.px-k,.px-v){text-decoration-color:var(--red)}
 .px-metric:has(> .px-v.vol-yellow) :is(.px-k,.px-v),.px-metric:has(> .px-v.ma-dev-hit.ma-dev-yellow) :is(.px-k,.px-v){text-decoration-color:var(--lamp-yellow)}
+/* 2026-12-18 用户：报了涨跌幅灯的主表个股，涨跌幅数字加灯色 1.5px 下划线；
+   红用 --red、黄用亮黄 --lamp-yellow，与「均／量」达标下划线同一套口径。字色仍按涨跌绿/红，不受影响。 */
+.px-chg.chg-red{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:1.5px;text-underline-offset:2px}
+.px-chg.chg-yellow{text-decoration:underline;text-decoration-color:var(--lamp-yellow);text-decoration-thickness:1.5px;text-underline-offset:2px}
 .px-metric{display:inline-flex;align-items:baseline;gap:2px}
 /* 11-17 用户「周涨跌幅和日涨跌幅拉开点距离」：整组（含「周」标签）一起右移，
    组内 2px 与「周」的灰色都不动；振／量共用 .px-metric 类，但只在 .px-week 上生效。 */
@@ -1911,8 +1931,8 @@ table.stk tr.range52-row>td:first-child{padding:0 6px 2px 6px}
 #signalCounts .signal-filter-condition{font-size:15px;line-height:20.25px}
 #signalCounts .earnings-week-meta{font-size:15px;line-height:20.25px}
 #signalCounts .signal-member-direction{font-size:15px;line-height:20.25px}
-#signalCounts .signal-filter-head>span{line-height:19.5px}   /* 字号继承基础规则 14px，两档同号 */
-#signalCounts .signal-filter-clear{font-size:14px;line-height:24px}   /* 清除钮：加宽变矮（高 26、横向内距 24），多选结果头一排不再占那么多上下空间；14px 与左侧提示同号 */
+#signalCounts .signal-filter-head>span{line-height:20.25px}   /* 2026-12-18 用户：两排字号跟描述文字同变量（手机 15px／桌面 13px） */
+#signalCounts .signal-filter-clear{font-size:var(--track-note-size,13px);line-height:24px}   /* 清除钮：加宽变矮（高 26、横向内距 24），字号跟两排文字同一变量 */
 #signalCounts td .signal-filter-toggle{padding:0 4px;font-size:16px;line-height:15.95px}
 #signalCounts .signal-extra-row>.signal-filter-toggle{font-size:16px;line-height:16.68px}
 #signalCounts .signal-extra-row>details>summary{font-size:16px;line-height:22px}
@@ -2067,9 +2087,26 @@ TRACK_STYLE = r"""
 #signalCounts .extra-dual details>summary.track-empty{color:var(--dim);cursor:default}
 /* 布林+RSI 联合解除：两段描述并排写，不再各占一行。 */
 #signalCounts .release-part{display:inline-block;margin-right:6px;padding-left:9px;color:var(--dim);font-size:var(--track-note-size,13px)}
-.track-switch{display:grid;grid-template-columns:repeat(2,1fr);width:max-content;gap:4px;margin-left:auto;white-space:nowrap}
-#signalCounts .track-switch button{font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
-#signalCounts .track-switch button[aria-pressed=true]{background:var(--button-bg);color:var(--cost-edit-hover);border-color:var(--frame-purple)}
+/* 2026-12-18 用户：「全部」「仅变化」两颗按钮管显示范围，右侧下拉只管分组（默认「全组」）。
+   持仓不拆长/短；2026-12-18 用户：三枚控件等宽，间距 4→6px，别把手机抬头挤换行。 */
+.track-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:max-content;gap:6px;margin-left:auto;margin-right:-10.5px;white-space:nowrap}
+#signalCounts .track-switch :is(button,select){font-size:15px;line-height:20px;padding:7px 5px;color:#bdc8da;border:1px solid #61738e;border-radius:6px;background:transparent}
+#signalCounts .track-switch button[aria-pressed=true],#signalCounts .track-switch select.group-on{background-color:var(--button-bg);color:var(--cost-edit-hover);border-color:var(--frame-purple)}
+/* 2026-12-18 用户：手机原生下拉的三角会随选中项变（全组时消失、别项变上下双三角），PC 是单三角。
+   统一去掉原生外观，自己画一枚向下的单三角，任何选中态都在；outline:none 去掉点击时
+   浏览器自带的焦点描边（PC 白、手机蓝、过几秒消失），页面自己的选中态只看 group-on 的紫框。
+   颜色同 --dim #8b93a1（data URI 无法用变量）。 */
+#signalCounts .track-switch select{-webkit-appearance:none;appearance:none;cursor:pointer;max-width:92px;padding-right:20px;text-overflow:ellipsis;outline:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%238b93a1'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 7px center}
+#signalCounts .track-switch select option{background:var(--card);color:var(--text)}
+/* 手机档标题栏更高，上边距更大，右移量相应小一些；两档都让「下拉右边距＝上边距」。 */
+@media(max-width:600px){.track-switch{margin-right:-4.5px}}
+#signalCounts .signal-count-toggle:disabled{cursor:default;opacity:.55}
+/* 分组筛选只隐藏个股条目，不改灯色、不动数字胶囊的位置；!important 压过清单自带的 display。 */
+#signalCounts li.group-filtered-out{display:none!important}
+/* 个股后面的分类备注默认灰；长持/短持单独转白，用来区分持仓与其它分组。 */
+#signalCounts .signal-member-belong.belong-pos{color:var(--text)}
 #signalCounts .track-stamp,.stk td.sig .track-tag{display:inline-block;font:inherit;text-indent:0;white-space:nowrap;color:var(--dim);padding:0;background:none;border:none;cursor:pointer;text-decoration:none}
 /* 与股票代码使用相同的点线；贴着行框底部绘制，不增加行高。 */
 #signalCounts button.track-stamp,.stk td.sig button.track-tag{position:relative}
@@ -2113,7 +2150,6 @@ TRACK_JS = r"""
  const colors={red:'红',yellow:'黄',gray:'白',info:'提示'},rows=new Map(all('tr[data-symbol]',document).map(r=>[r.dataset.symbol,r]));
  const badges=all(':scope>summary .stat-badge,:scope>summary .count-earn');
  badges.forEach(b=>b.remove());
- const released={red:[],yellow:[],gray:[]};
  function priority(li){
    const group=li.querySelector('.signal-member-belong')?.textContent||'';
    return (/长持|短持|持仓/.test(group)?0:group.includes('重点')?10:20)+Number(li.dataset.priority??6);
@@ -2121,9 +2157,6 @@ TRACK_JS = r"""
  function sortEntries(ul){
    if(!ul)return;
    ul.append(...all(':scope>li.track-entry',ul).sort((a,b)=>priority(a)-priority(b)||Number(b.dataset.distance||0)-Number(a.dataset.distance||0)));
- }
- function jointRelease(group){
-   return ['boll','rsi'].every(k=>group[k]?.[0]==='解除'&&group[k][6]==='boll_rsi')&&group.boll[2]===group.rsi[2];
  }
  function stamp(e,main,short){
    const [state,days,from,to]=e,el=make('button',main?'track-tag':'track-stamp');
@@ -2142,18 +2175,8 @@ TRACK_JS = r"""
    const row=rows.get(sym);if(!row)continue;
    for(const [kind,e] of Object.entries(byKind)){
      if(!Object.hasOwn(names,kind))continue;
-     if(e[0]==='解除'&&['chg','vol_ratio'].includes(kind))continue;
-     const joint=(kind==='boll'||kind==='rsi')&&jointRelease(byKind);
-     if(e[0]==='解除'){
-       if(!joint||kind==='boll')released[e[2]==='info'?'gray':e[2]].push([sym,joint?'boll_rsi':kind,e]);
-       const cell=row.querySelector('td.sig');
-       if(cell&&!['chg','vol_ratio','ma_dev'].includes(kind)){
-         const line=make('div','release-main');
-         line.append(make('span','release-minus'),' '+names[kind]+' · ');
-         line.append(releaseText(kind,e,true));cell.append(line);
-       }
-       continue;
-     }
+     // 2026-12-18 用户：统计「今解除」与个股描述里的解除行一并撤掉，解除事件不再上屏。
+     if(e[0]==='解除')continue;
      if(['ma_dev','vol_ratio'].includes(kind))continue;
      const items=all('.signal-item[data-signal-kind="'+kind+'"]',row),item=items.at(-1);if(!item)continue;
      const short=['boll','boll_rsi'].includes(kind)&&items.some(x=>/\d+日[上下]轨/.test(x.textContent));
@@ -2171,9 +2194,8 @@ TRACK_JS = r"""
        if(open)return;
        tag.setAttribute('aria-expanded','true');
        const cmp=comparison(e,'track-compare');
-       // 变化描述整行排在灯描述之后、解除描述之前；解除描述永远最下。
-       const release=all('.release-main',cell)[0];
-       if(release)cell.insertBefore(cmp,release);else cell.append(cmp);
+       // 变化描述整行排在所有灯描述之下。
+       cell.append(cmp);
      });
    }
  }
@@ -2186,45 +2208,6 @@ TRACK_JS = r"""
    const b=stamp(e,false,false);li.append(b);
    if(e[0]==='新增')return;
    const why=comparison(e,'track-why');why.hidden=true;li.append(why);
- }
- function releaseText(kind,e,main){
-   let old=kind==='ma'?e[4].replace(/(^|[^0-9])200日均线/g,'$1长均线'):e[4];
-   let current=e[5]||'';
-   const combo=e[6]==='boll_rsi';
-   if(kind==='boll'){
-     const side=old.match(/上轨|下轨/)?.[0]||current.match(/上轨|下轨/)?.[0];
-     if(side){
-       old=side+(side==='下轨'?'▼':'▲');
-     }
-   }
-   const previous=make('span',main?'release-history':'release-detail');
-   if(kind==='rsi'){
-     // 归档里的昨日描述有两种格式：原始「RSI 2条 ↓超卖」与简化后的「超卖2条」，都要补箭头。
-     const full=old.match(/^RSI\s*(\d+)条\s*([↑↓])?\s*(超买|超卖)$/);
-     const short=old.match(/^(超买|超卖)(\d+)条$/);
-     if(full)old=(full[2]||(full[3]==='超卖'?'↓':'↑'))+' '+full[3]+full[1]+'条';
-     else if(short)old=(short[1]==='超卖'?'↓':'↑')+' '+short[1]+short[2]+'条';
-   }
-   // 箭头/三角按正文同一套涨跌色：↑▲绿、↓▼红；其余文字保持原色。
-   const arrowClasses={'▲':'arrow-band-up','▼':'arrow-band-down','↑':'arrow-rsi-up','↓':'arrow-rsi-down'};
-   for(const part of old.split(/([\u25b2\u25bc\u2191\u2193])/)){
-     if(arrowClasses[part])previous.append(make('span',arrowClasses[part],part));
-     else if(part)previous.append(part);
-   }
-   // 1日／「昨」都不写，天数从2日起，排在描述之后、灯级之前。
-   if(e[1]>1){
-     const days=e[1]+'日';
-     previous.append(' · ',!main?make('span','track-duration',days):days);
-   }
-   if(colors[e[2]]&&e[2]!=='info'){
-     const lamp=make('span','track-'+e[2],colors[e[2]]+'灯');
-     if(combo){
-       lamp.title='解除前布林与RSI共同触发的'+colors[e[2]]+'灯';
-       lamp.setAttribute('aria-label',lamp.title);
-     }
-     previous.append(' · ',lamp);
-   }
-   return previous;
  }
  function appendLamp(node,c){
    if(colors[c]&&c!=='info')node.append(' · ',make('span','track-'+c,colors[c]+'灯'));
@@ -2248,27 +2231,6 @@ TRACK_JS = r"""
    }
    // 高/低/撤是信息栏：不计持续／变化／新增状态，切换时数字和位置都不变。
    if(kind!=='low52')buttons.push([b,b.textContent,n,panel]);
- }
- if(Object.values(released).some(a=>a.length)){
-   const table=root.querySelector('table'),head=table.insertRow(),body=table.insertRow();body.className='signal-members-row';const host=body.insertCell();host.colSpan=4;head.insertCell().append(make('span','release-label','今解除'));
-   for(const [tone,list] of Object.entries(released)){
-     const cell=head.insertCell();cell.className='num';if(!list.length){cell.textContent='—';continue}
-     const panel=make('div','signal-members-panel tone-'+tone);panel.hidden=true;panel.id='released-'+tone;host.append(panel);
-     const b=make('button','signal-count-toggle',String(list.length));b.type='button';b.dataset.target=panel.id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',panel.id);cell.append(b);
-     for(const [kind,name] of Object.entries(names)){
-       const group=list.filter(x=>x[1]===kind);if(!group.length)continue;
-       const block=make('div','signal-member-block'),ul=make('ul','signal-member-list');block.append(make('h5','',name),ul);panel.append(block);
-       for(const [sym,,e] of group){const row=rows.get(sym),current=['red','yellow','green','gray'].find(c=>row.querySelector('.sym-box')?.classList.contains(c))||'gray',li=make('li','lamp-'+current),a=make('a','signal-member-jump');a.href='#'+row.id;a.append(make('span','signal-member-symbol',sym),make('span','note',row.querySelector('.sym .note')?.textContent));li.classList.add('track-entry');
-         li.append(a);
-         if(kind==='boll_rsi'&&jointRelease(events[sym])){
-           for(const part of ['boll','rsi']){
-             const line=make('div','release-part',names[part]+' · ');
-             line.append(releaseText(part,events[sym][part],false));li.append(line);
-           }
-         }else li.append(releaseText(kind,e,false));
-         ul.append(li)}
-     }
-   }
  }
  const revisions=Object.entries(snap.target_changes||{}).filter(([sym])=>rows.has(sym));
  let target=root.querySelector('.purple-extra details');
@@ -2321,14 +2283,65 @@ TRACK_JS = r"""
  }
  root.addEventListener('click',ev=>{if(ev.target.closest('.track-empty')){ev.preventDefault();ev.stopPropagation()}},true);
  root.classList.add('tracked');const bar=make('span','track-switch');root.querySelector('summary').append(bar);
+ // 2026-12-18 用户：报灯多、要按分组筛信息。「全部」「仅变化」两颗按钮管显示范围，语义不动；
+ // 右侧下拉只管分组，默认项写「全组」，不与「全部」按钮重名，也不会把仅变化抵消成全部。
  for(const [i,text] of ['全部','仅变化'].entries()){
    const opt=make('button','',text);opt.type='button';opt.setAttribute('aria-pressed',String(!i));bar.append(opt);
-   opt.title=i?'仅显示变化，含今解除、共识价新增与改价':'显示全部';
    opt.onclick=ev=>{ev.preventDefault();ev.stopPropagation();closeTracking();root.open=true;root.classList.toggle('changes',!!i);
-     for(const x of bar.children)x.setAttribute('aria-pressed',String(x===opt));
-     for(const [b,original,n,p] of buttons){const empty=i?!n:original==='—';b.textContent=i?(n||'—'):original;b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}}
-   };
+     for(const x of bar.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===opt));refreshCounts();};
  }
+ const groupSel=make('select','track-group-select');groupSel.setAttribute('aria-label','筛选统计分组');bar.append(groupSel);
+ groupSel.addEventListener('click',ev=>ev.stopPropagation());
+ const allOpt=make('option','','全组');allOpt.value='';groupSel.append(allOpt);
+ // 2026-12-18 用户：分类只分四类——长短持合「持仓」、重点单独、其余全部并成「其他」。
+ const groupOfOwner=owner=>owner==='long'||owner==='short'?'持仓':owner==='focus'?'重点':'其他';
+ for(const label of ['持仓','重点','其他']){
+   const opt=make('option','',label);opt.value=label;groupSel.append(opt);
+ }
+ function ownerOf(li){
+   const a=li.querySelector('.signal-member-jump'),href=a?.getAttribute('href')||'';
+   const row=(href.startsWith('#')?document.getElementById(href.slice(1)):null)
+     ||rows.get(li.querySelector('.signal-member-symbol')?.textContent.trim());
+   return row?.closest('[data-owner]')?.dataset.owner||'';
+ }
+ function liGroup(li){const owner=ownerOf(li);return owner?groupOfOwner(owner):''}
+ function markBelong(){
+   for(const b of all('.signal-member-belong'))b.classList.toggle('belong-pos',/^[（(](长持|短持)[）)]$/.test(b.textContent.trim()));
+ }
+ function refreshCounts(){
+   const key=groupSel.value,onlyChanges=root.classList.contains('changes');
+   for(const [b,original,n,p] of buttons){
+     const num=key?p.querySelectorAll('li:not(.signal-member-split):not(.group-filtered-out)').length:0;
+     const empty=key?!num:(onlyChanges?!n:original==='—');
+     b.textContent=key?(num||'—'):(onlyChanges?(n||'—'):original);
+     b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;
+     if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}
+   }
+ }
+ let refreshing=false;
+ function applyGroupFilter(){
+   const key=groupSel.value;root.dataset.group=key||'';
+   for(const li of all('li'))if(li.querySelector('.signal-member-jump'))li.classList.toggle('group-filtered-out',!!key&&liGroup(li)!==key);
+   // 2026-12-18 用户：筛掉个股后，没有可见个股的分组标题一起藏掉，不留空标题。
+   for(const block of all('.signal-member-block')){
+     const members=all('li',block).filter(x=>x.querySelector('.signal-member-jump'));
+     block.hidden=!!key&&members.length>0&&members.every(x=>x.classList.contains('group-filtered-out'));
+   }
+   for(const b of all('.signal-count-toggle')){
+     const panel=document.getElementById(b.dataset.target);
+     const n=panel?panel.querySelectorAll('li:not(.signal-member-split):not(.group-filtered-out)').length:0;
+     b.textContent=n?String(n):'—';b.disabled=!n;
+     if(!n){b.setAttribute('aria-expanded','false');if(panel)panel.hidden=true}
+   }
+   markBelong();refreshCounts();
+   // 分组变了，两排候选数字也要跟着重算；refreshing 挡住末尾回调造成的往返。
+   if(!refreshing&&typeof renderSignalFilter==='function'){refreshing=true;renderSignalFilter();refreshing=false;}
+ }
+ markBelong();
+ window.__mmRefreshGroupFilter=applyGroupFilter;
+ window.__mmStatGroup=()=>groupSel.value;
+ window.__mmGroupOf=sym=>{const owner=rows.get(sym)?.closest('[data-owner]')?.dataset.owner||'';return owner?groupOfOwner(owner):''};
+ groupSel.onchange=ev=>{ev.stopPropagation();closeTracking();root.open=true;applyGroupFilter();groupSel.classList.toggle('group-on',!!groupSel.value)};
  function closeTracking(scope=document){
    for(const b of all('.track-stamp[aria-expanded="true"],.track-tag[aria-expanded="true"]',scope)){
      b.setAttribute('aria-expanded','false');
@@ -2736,6 +2749,8 @@ document.addEventListener("toggle", function(event) {
   const d = event.target;
   if (!(d instanceof HTMLDetailsElement) || !d.open || !d.parentElement
       || !d.parentElement.classList.contains("signal-extra-row")) return;
+  // 2026-12-18 用户：单独栏目展开与灯展开同口径，清掉已选的多选条件（不受单开设置影响）。
+  if (typeof clearSignalFilters === "function") clearSignalFilters();
   if (window.MM_SETTINGS && window.MM_SETTINGS.signal_single_open === 0) return;
   const topBefore = d.getBoundingClientRect().top;
   closeSignalExtras(d);
@@ -2993,13 +3008,61 @@ function signalMemberKey(member) {
   return [bucket, -(weights[member.l] || 0), -red, -score, -count, -magnitude, order, member.s];
 }
 
+// 2026-12-18 用户：第二排候选只列与「当前整串已选条件」交集非空的指标，顺序沿用表格；
+// 互斥的技术类（RSI／布林／布林+RSI）不列会被现有互斥规则立刻取消的项。
+function signalCandidates(data, kinds) {
+  const technical = ["rsi", "boll", "boll_rsi"];
+  const chosenTech = kinds.some(function(k) { return technical.indexOf(k) >= 0; });
+  const out = [];
+  Object.keys(data).forEach(function(kind) {
+    if (kinds.indexOf(kind) >= 0) return;
+    if (chosenTech && technical.indexOf(kind) >= 0) return;
+    const result = intersectSignals(data, kinds.concat([kind]));
+    if (result.pending || !result.members || !result.members.length) return;
+    out.push({kind: kind, label: data[kind] ? data[kind].label : kind, n: result.members.length});
+  });
+  // 2026-12-18 用户：顺序跟统计表格一致（涨跌幅→量比→布林+RSI→…→财报），不按只数重排。
+  return out;
+}
+function renderSignalCandidates(box, data, kinds) {
+  const list = signalCandidates(data, kinds);
+  if (!list.length) return;
+  const row = document.createElement("div");
+  row.className = "signal-filter-candidates";
+  list.forEach(function(item) {
+    const cell = document.createElement("span");
+    cell.className = "cand-item";
+    const name = document.createElement("span");
+    name.className = "cand-name"; name.textContent = item.label;
+    const num = document.createElement("span");
+    num.className = "cand-num"; num.textContent = String(item.n);
+    cell.append(name, document.createTextNode(" "), num);
+    row.append(cell);
+  });
+  box.append(row);
+}
 function renderSignalFilter() {
   const box = document.getElementById("signalFilterResult");
   if (!box) return;
-  const buttons = Array.from(document.querySelectorAll(".signal-filter-toggle[aria-pressed='true']"));
+  // 第一排按点选先后写条件链，不按表格里的固定顺序。
+  const buttons = Array.from(document.querySelectorAll(".signal-filter-toggle[aria-pressed='true']"))
+    .sort(function(a, b) { return Number(a.dataset.order || 0) - Number(b.dataset.order || 0); });
   box.textContent = "";
   if (!buttons.length) { box.hidden = true; return; }
   const data = signalFilterData() || {};
+  // 统计抬头选了分组时，两排数字与交集清单用同一份缩窄后的数据。
+  const groupKey = (window.__mmStatGroup && window.__mmStatGroup()) || "";
+  const groupOf = window.__mmGroupOf;
+  let scope = data;
+  if (groupKey && groupOf) {
+    scope = {};
+    Object.keys(data).forEach(function(k) {
+      const v = data[k];
+      scope[k] = v && v.members
+        ? Object.assign({}, v, {members: v.members.filter(function(m) { return groupOf(m.id) === groupKey; })})
+        : v;
+    });
+  }
   const kinds = buttons.map(function(b) { return b.dataset.kind; });
   const names = kinds.map(function(kind) { return data[kind] ? data[kind].label : kind; });
   const head = document.createElement("div");
@@ -3012,20 +3075,23 @@ function renderSignalFilter() {
   head.append(title, clear);
   box.append(head);
   box.hidden = false;
-  // 2026-11-27 用户：这排只写「已选：…」，删掉引导句与另一前缀，条件名和数量照旧。
+  // 2026-12-18 用户：第一排不写「已选」，只写条件链与当前只数；第二排列有重叠的候选指标。
   if (kinds.length < 2) {
-    title.textContent = "已选：" + names[0];
+    const one = scope[kinds[0]] && scope[kinds[0]].members ? scope[kinds[0]].members.length : 0;
+    title.textContent = names[0] + " · " + one;
+    renderSignalCandidates(box, scope, kinds);
     return;
   }
-  const result = intersectSignals(data, kinds);
+  const result = intersectSignals(scope, kinds);
   if (result.pending) {
-    title.textContent = "已选：" + names.join(" + ");
+    title.textContent = names.join(" + ");
     const p = document.createElement("p");
     p.textContent = result.pending.join("、") + " 明细待下次更新，暂不计算";
     box.append(p);
     return;
   }
-  title.textContent = "已选：" + names.join(" + ") + " · " + result.members.length + " 只";
+  title.textContent = names.join(" + ") + " · " + result.members.length;
+  renderSignalCandidates(box, scope, kinds);
   if (!result.members.length) {
     const p = document.createElement("p");
     p.textContent = "无同时满足的标的";
@@ -3077,7 +3143,8 @@ function renderSignalFilter() {
       link.append(note);
     }
     const group = document.createElement("span");
-    group.className = "signal-member-belong";
+    // 长持/短持的分类名转白，用来区分持仓与其它分组（与统计抬头分组下拉同一口径）。
+    group.className = "signal-member-belong" + (/^(长持|短持)$/.test(m.g) ? " belong-pos" : "");
     group.textContent = "（" + m.g + "）";
     li.append(link, group);
     const detail = document.createElement("span");
@@ -3143,6 +3210,8 @@ function renderSignalFilter() {
     block.append(heading, list);
     box.append(block);
   });
+  // 新生成的多选清单也要套用统计抬头上已选的分组筛选。
+  if (window.__mmRefreshGroupFilter) window.__mmRefreshGroupFilter();
 }
 /* ==== MM_FLOAT_FOLD_BEGIN ==== */
 /* 2026-11-21：▲ 平时就是清单最底下那条普通按钮，跟着分组一起滚。
@@ -3200,6 +3269,24 @@ function renderSignalFilter() {
   schedule();
 })();
 /* ==== MM_FLOAT_FOLD_END ==== */
+// 2026-12-18 用户：点多选条件就收起展开的灯清单和单独栏目（均线／高低撤／共识价／财报）；
+// 展开灯清单或任一单独栏目就清掉多选条件，两边不并存。
+function closeSignalMemberPanels() {
+  document.querySelectorAll("#signalCounts .signal-count-toggle[aria-expanded='true']").forEach(function(b) {
+    const panel = document.getElementById(b.dataset.target);
+    if (panel) panel.hidden = true;
+    b.setAttribute("aria-expanded", "false");
+  });
+  if (typeof closeSignalExtras === "function") closeSignalExtras(null);
+}
+function clearSignalFilters() {
+  let changed = false;
+  document.querySelectorAll(".signal-filter-toggle[aria-pressed='true']").forEach(function(b) {
+    b.setAttribute("aria-pressed", "false");
+    changed = true;
+  });
+  if (changed) renderSignalFilter();
+}
 document.addEventListener("click", function(event) {
   if (!(event.target instanceof Element)) return;
   const closeButton = event.target.closest(".collapse-group");
@@ -3278,6 +3365,11 @@ document.addEventListener("click", function(event) {
       });
     }
     filterButton.setAttribute("aria-pressed", String(selecting));
+    if (selecting) {
+      filterButton.dataset.order = String(document.querySelectorAll(".signal-filter-toggle").length
+        + document.querySelectorAll(".signal-filter-toggle[aria-pressed='true']").length + 1);
+    } else delete filterButton.dataset.order;
+    closeSignalMemberPanels();
     renderSignalFilter();
     return;
   }
@@ -3292,6 +3384,7 @@ document.addEventListener("click", function(event) {
   if (!panel || !panel.classList.contains("signal-members-panel")) return;
   const owner = button.closest("tr");
   const opening = panel.hidden;
+  if (opening) clearSignalFilters();
   const buttonTopBefore = button.getBoundingClientRect().top;
   // 设置里的 signal_single_open=1（默认）时，展开新的灯详情会收起整块统计面板里已打开的那些；
   // 关掉后只收同一行的，其它行的可以同时开着对比。
