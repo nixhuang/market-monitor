@@ -1552,8 +1552,24 @@ assert.equal(htmlWrites,0);assert(parent.children.some(n=>n.textContent.includes
                    'window.__mmRefreshGroupFilter=applyGroupFilter;'):
             self.assertIn(js, assets.TRACK_JS)
         self.assertNotIn('opt.title=', assets.TRACK_JS)  # 悬停提示是长期禁忌
+        # 2026-12-18 用户：变化描述两行补齐布林三角／RSI 箭头并按涨跌色上色。
+        for text in ('function compareText(text){',
+                     "const arrowClasses={'▲':'arrow-band-up','▼':'arrow-band-down',"
+                     "'↑':'arrow-rsi-up','↓':'arrow-rsi-down'};",
+                     r"s=s.replace(/(上轨|下轨)(?![\u25b2\u25bc])/g",
+                     "node.append(compareText(e[4]))", "node.append(compareText(e[5]))"):
+            self.assertIn(text, assets.TRACK_JS)
         # 2026-12-18 用户：抬头三控件右移到「下拉右边距＝上边距」，两档 CSS 固定值，不用运行时测量。
         self.assertNotIn('alignSwitch', assets.TRACK_JS)
+        # 2026-12-18 用户：达到态百分比改涨跌色；高/低/撤的数字跟着分组筛选重算。
+        self.assertIn('--tgt-neg-on:#ff4dcb;', assets.PAGE_CSS)
+        self.assertIn('--tgt-pos-on:var(--tgt-pos);', assets.PAGE_CSS)
+        self.assertIn("buttons.push([b,b.textContent,n,panel,kind==='low52']);", assets.TRACK_JS)
+        self.assertIn('for(const [b,original,n,p,infoOnly] of buttons)', assets.TRACK_JS)
+        # 分组＋仅变化叠加：数字只数点开后真能看见的条目。
+        self.assertIn('function visibleMembers(p){', assets.TRACK_JS)
+        self.assertIn('const n=panel?visibleMembers(panel):0;', assets.TRACK_JS)
+        self.assertIn('const num=key?visibleMembers(p):0;', assets.TRACK_JS)
         # 2026-12-18 用户：分类筛选后没有个股的分组标题一起藏掉。
         self.assertIn("block.hidden=!!key&&members.length>0&&", assets.TRACK_JS)
         self.assertIn('window.__mmStatGroup=()=>groupSel.value;', assets.TRACK_JS)

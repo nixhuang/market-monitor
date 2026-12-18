@@ -219,11 +219,12 @@ details.fold>summary,details.set>summary{gap:8px}
                            现在分隔符独立成 .target-sep，左右 margin 都用这一个变量，· 的中心严格落在
                            「共识价右缘 ↔ 月份数字左缘」的中点；压缩态在 table[data-tgs-cut] 上归零。 */
   --section-line:rgba(139,147,161,.32);
-  --tgt-solid:color-mix(in srgb,var(--purple) 32%,transparent);
+  --tgt-solid-purple:#ad75ff;   /* 2026-12-19 用户：达到底色明度退回 73%，饱和度 100% 不动 */
+  --tgt-solid:color-mix(in srgb,var(--tgt-solid-purple) 32%,transparent);   /* 2026-12-19 用户：达到底色再亮一点，靠浓度提亮、基色纯度不动 */
   --tgt-pos:#4dd0e1;
   --tgt-neg:#ff5c8d;
-  --tgt-pos-on:#8eecf7;
-  --tgt-neg-on:#ffa3c4;
+  --tgt-pos-on:var(--tgt-pos);   /* 达到态 +N% 与空间档同为青色 */
+  --tgt-neg-on:#ff4dcb;   /* 2026-12-19 用户：在高空间外框紫红 #dc62b8 基础上再纯一点、亮一点 */
   --orange:#ffa94d;
   --cyan:#4dd0e1;
   --positions-collapse:rgba(46,160,67,.15);

@@ -2368,7 +2368,7 @@ const deadline = setTimeout(() => {
       assertions.push({ok: actual.originalSize[0] > 0 && actual.originalSize[1] > 0
         && JSON.stringify(actual.originalSize) === JSON.stringify(actual.priorSize)
         && actual.spaceColor === 'rgb(176, 132, 255)' && actual.spaceBorder === 'rgb(176, 132, 255)'
-        && actual.hitColor === 'rgb(255, 255, 255)' && actual.hitBackground === 'color(srgb 0.690196 0.517647 1 / 0.32)'
+        && actual.hitColor === 'rgb(255, 255, 255)' && actual.hitBackground === 'color(srgb 0.678431 0.458824 1 / 0.32)'
         && actual.hitFrame.border === '0px' && actual.hitFrame.radius === '0px'
         && actual.hitAfter === 'none' && actual.hitClass.includes('pur-hit') && !actual.hitClass.includes('pur-high')
         && actual.badColor === 'rgb(139, 147, 161)' && actual.badBorderStyle === 'none'

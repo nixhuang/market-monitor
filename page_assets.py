@@ -720,11 +720,12 @@ PAGE_PALETTE = """:root{
                            现在分隔符独立成 .target-sep，左右 margin 都用这一个变量，· 的中心严格落在
                            「共识价右缘 ↔ 月份数字左缘」的中点；压缩态在 table[data-tgs-cut] 上归零。 */
   --section-line:rgba(139,147,161,.32);
-  --tgt-solid:color-mix(in srgb,var(--purple) 32%,transparent);
+  --tgt-solid-purple:#ad75ff;   /* 2026-12-19 用户：达到底色明度退回 73%，饱和度 100% 不动 */
+  --tgt-solid:color-mix(in srgb,var(--tgt-solid-purple) 32%,transparent);   /* 2026-12-19 用户：达到底色再亮一点，靠浓度提亮、基色纯度不动 */
   --tgt-pos:#4dd0e1;
   --tgt-neg:#ff5c8d;
-  --tgt-pos-on:#8eecf7;
-  --tgt-neg-on:#ffa3c4;
+  --tgt-pos-on:var(--tgt-pos);   /* 达到态 +N% 与空间档同为青色 */
+  --tgt-neg-on:#ff4dcb;   /* 2026-12-19 用户：在高空间外框紫红 #dc62b8 基础上再纯一点、亮一点 */
   --orange:#ffa94d;
   --cyan:#4dd0e1;
   --positions-collapse:rgba(46,160,67,.15);
@@ -2212,9 +2213,26 @@ TRACK_JS = r"""
  function appendLamp(node,c){
    if(colors[c]&&c!=='info')node.append(' · ',make('span','track-'+c,colors[c]+'灯'));
  }
+ // 2026-12-18 用户：变化描述里归档的「盘中/今日」文字是简化格式，缺布林三角与 RSI 箭头；
+ // 两行都补齐符号，并按绿↑▲／红↓▼上色（与页面其它箭头同一套规则）。
+ const arrowClasses={'▲':'arrow-band-up','▼':'arrow-band-down','↑':'arrow-rsi-up','↓':'arrow-rsi-down'};
+ function compareText(text){
+   let s=String(text||'');
+   s=s.replace(/(上轨|下轨)(?![\u25b2\u25bc])/g,(m,side)=>side+(side==='下轨'?'▼':'▲'));
+   s=s.replace(/RSI\s*(\d+)条\s*(?![\u2191\u2193])(超买|超卖)/g,
+     (m,n,dir)=>'RSI '+n+'条 '+(dir==='超卖'?'↓':'↑')+dir);
+   s=s.replace(/(^|[^\u2191\u2193])(超买|超卖)(\d+)条/g,
+     (m,pre,dir,n)=>pre+(dir==='超卖'?'↓':'↑')+' '+dir+n+'条');
+   const frag=document.createDocumentFragment();
+   for(const part of s.split(/([\u25b2\u25bc\u2191\u2193])/)){
+     if(arrowClasses[part])frag.append(make('span',arrowClasses[part],part));
+     else if(part)frag.append(part);
+   }
+   return frag;
+ }
  function comparison(e,cls){
-   const node=make('span',cls,'昨日　'+e[4]);appendLamp(node,e[2]);
-   node.append('\n'+(snap.mode==='closed'?'今日':'盘中')+'　'+e[5]);appendLamp(node,e[3]);
+   const node=make('span',cls,'昨日　');node.append(compareText(e[4]));appendLamp(node,e[2]);
+   node.append('\n'+(snap.mode==='closed'?'今日':'盘中')+'　');node.append(compareText(e[5]));appendLamp(node,e[3]);
    return node;
  }
  for(const b of all('.signal-count-toggle[data-target],.ma-dev-extra summary,.low52-extra summary')){
@@ -2229,8 +2247,8 @@ TRACK_JS = r"""
    for(const ul of all('ul',panel)){
      sortEntries(ul);
    }
-   // 高/低/撤是信息栏：不计持续／变化／新增状态，切换时数字和位置都不变。
-   if(kind!=='low52')buttons.push([b,b.textContent,n,panel]);
+   // 高/低/撤是信息栏：不计持续／变化／新增状态；但要跟着分组筛选重算数字（infoOnly 标记）。
+   buttons.push([b,b.textContent,n,panel,kind==='low52']);
  }
  const revisions=Object.entries(snap.target_changes||{}).filter(([sym])=>rows.has(sym));
  let target=root.querySelector('.purple-extra details');
@@ -2305,15 +2323,26 @@ TRACK_JS = r"""
    return row?.closest('[data-owner]')?.dataset.owner||'';
  }
  function liGroup(li){const owner=ownerOf(li);return owner?groupOfOwner(owner):''}
+ // 2026-12-18 用户：分组筛选＋仅变化叠加时，数字必须按「点开后真能看见的条目」算，
+ // 把分组筛掉的、仅变化隐藏的静默条目、以及被隐藏的分组块一起扣掉。
+ function visibleMembers(p){
+   const changes=root.classList.contains('changes');
+   return all('li:not(.signal-member-split)',p).filter(li=>{
+     if(li.classList.contains('group-filtered-out'))return false;
+     if(changes&&li.classList.contains('track-quiet'))return false;
+     const block=li.closest('.signal-member-block');
+     return !block||( !block.hidden && getComputedStyle(block).display!=='none' );
+   }).length;
+ }
  function markBelong(){
    for(const b of all('.signal-member-belong'))b.classList.toggle('belong-pos',/^[（(](长持|短持)[）)]$/.test(b.textContent.trim()));
  }
  function refreshCounts(){
    const key=groupSel.value,onlyChanges=root.classList.contains('changes');
-   for(const [b,original,n,p] of buttons){
-     const num=key?p.querySelectorAll('li:not(.signal-member-split):not(.group-filtered-out)').length:0;
-     const empty=key?!num:(onlyChanges?!n:original==='—');
-     b.textContent=key?(num||'—'):(onlyChanges?(n||'—'):original);
+   for(const [b,original,n,p,infoOnly] of buttons){
+     const num=key?visibleMembers(p):0;
+     const empty=key?!num:(infoOnly?original==='—':(onlyChanges?!n:original==='—'));
+     b.textContent=key?(num||'—'):(infoOnly?original:(onlyChanges?(n||'—'):original));
      b.classList.toggle('track-empty',empty);b.setAttribute('aria-disabled',String(empty));b.tabIndex=empty?-1:0;
      if(empty){if(b.dataset.target){p.hidden=true;b.setAttribute('aria-expanded','false')}else p.open=false}
    }
@@ -2325,11 +2354,14 @@ TRACK_JS = r"""
    // 2026-12-18 用户：筛掉个股后，没有可见个股的分组标题一起藏掉，不留空标题。
    for(const block of all('.signal-member-block')){
      const members=all('li',block).filter(x=>x.querySelector('.signal-member-jump'));
-     block.hidden=!!key&&members.length>0&&members.every(x=>x.classList.contains('group-filtered-out'));
+     const changes=root.classList.contains('changes');
+     const shown=members.filter(x=>!x.classList.contains('group-filtered-out')
+       &&!(changes&&x.classList.contains('track-quiet')));
+     block.hidden=!!key&&members.length>0&&shown.length===0;
    }
    for(const b of all('.signal-count-toggle')){
      const panel=document.getElementById(b.dataset.target);
-     const n=panel?panel.querySelectorAll('li:not(.signal-member-split):not(.group-filtered-out)').length:0;
+     const n=panel?visibleMembers(panel):0;
      b.textContent=n?String(n):'—';b.disabled=!n;
      if(!n){b.setAttribute('aria-expanded','false');if(panel)panel.hidden=true}
    }
